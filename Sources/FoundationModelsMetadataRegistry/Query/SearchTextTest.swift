@@ -43,9 +43,28 @@ extension SearchQuery {
   /// Each term is a test: the text of the item must have each plain word that
   /// is not excluded. A term whose key the item does not have is a miss.
   ///
+  /// No default query applies. For a catalog that has one, use
+  /// `matches(_:defaultQuery:)`.
+  ///
   /// - Parameter item: the item.
   /// - Returns: `true` when the item passes.
   public func matches(_ item: some SearchableMetadata) -> Bool {
+    matches(item, defaultQuery: nil)
+  }
+
+  /// Whether one item passes this query and the default query of its catalog,
+  /// with no index and no ranking.
+  ///
+  /// The default query applies as in a `MetadataSearcher` that has it: each of
+  /// its terms applies on its own, when this query does not name its key. The
+  /// rest is the same as in `matches(_:)`.
+  ///
+  /// - Parameters:
+  ///   - item: the item.
+  ///   - defaultQuery: the default query of the catalog, or `nil`.
+  /// - Returns: `true` when the item passes.
+  public func matches(_ item: some SearchableMetadata, defaultQuery: SearchQuery?) -> Bool {
+    let expression = Expression.and(applicableParts(of: defaultQuery) + [expression])
     let metadata = item.searchMetadata
     let tester = SearchMetadataTester(timeZone: timeZone)
     let byMetadata = expression.value {

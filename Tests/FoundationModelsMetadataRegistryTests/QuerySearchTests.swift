@@ -246,6 +246,22 @@ struct QuerySearchTests {
     #expect(SearchCursor("no cursor") == nil)
   }
 
+  /// The exact JSON shows that the keys are sorted. A comparison of two texts
+  /// alone can pass by luck.
+  @Test
+  func twoEqualCursorsHaveTheSameText() throws {
+    func cursor() -> SearchCursor {
+      SearchCursor(tier: .retrieval, place: .offset(2), fingerprint: Data([1, 2]))
+    }
+    let data = try #require(Data(base64Encoded: cursor().description))
+
+    #expect(
+      String(decoding: data, as: UTF8.self)
+        == #"{"fingerprint":"AQI=","place":{"offset":{"_0":2}},"tier":"retrieval"}"#)
+    #expect(cursor().description == cursor().description)
+    #expect(SearchCursor(cursor().description) == cursor())
+  }
+
   // MARK: - Groups
 
   @Test
@@ -287,6 +303,37 @@ struct QuerySearchTests {
   ])
   func aQueryTestsOneItemWithNoIndex(text: String, expected: Bool) throws {
     #expect(try SearchQuery.gmt(text).matches(Self.items[0]) == expected)
+  }
+
+  /// A query with no word that only ranks gives each item that passes, so the
+  /// two answers must be the same set.
+  @Test(
+    arguments: [
+      "#bug", "-#bug", "@todo", "-@nobody", "unknown:key", "-unknown:key", "is:archived",
+      "not:archived", "archived:false", "-is:archived", "is:archived || #docs", "\"login\"",
+      "login || #bug", "-budget", "after:2026-01-02", "priority:1 || priority:2",
+    ],
+    [nil, "not:archived", "not:archived #bug", "not:archived || #docs", "-login after:2026-01-02"]
+  )
+  func theTestOfOneItemAcceptsTheItemsOfTheSearch(text: String, defaultText: String?)
+    async throws
+  {
+    let query = try SearchQuery.gmt(text)
+    let defaultQuery = try defaultText.map(SearchQuery.gmt)
+
+    let accepted = Self.items.filter { query.matches($0, defaultQuery: defaultQuery) }.map(\.id)
+
+    #expect(Set(accepted) == Set(try await Self.ids(text, defaultQuery: defaultText)))
+  }
+
+  @Test
+  func theDefaultQueryAppliesToOneItemUntilTheQueryNamesItsKey() throws {
+    let archived = Self.items[3]
+    let defaultQuery = try SearchQuery.gmt("not:archived")
+
+    #expect(try !SearchQuery.gmt("login").matches(archived, defaultQuery: defaultQuery))
+    #expect(try SearchQuery.gmt("login is:archived").matches(archived, defaultQuery: defaultQuery))
+    #expect(try SearchQuery.gmt("login").matches(archived))
   }
 
   // MARK: - The search that stays
