@@ -39,3 +39,6 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 - The default query, and a query that names its key.
 - The grouping by `parent`.
 - `search(intent:limit:)` gives the same matches as before, for a fixed catalog.
+## No scores (decision of the user, 2026-12-06)
+
+'we should NOT return scores from metadata registry - it's just a temptation to put meaning into a value that is only useful for ranking'. The public result of a search is the items in their order, each with its snippet and ranges, and the cursor. A match has no public score, no signal values and no probability. Remove them from the public `Match` type (also the probability of the decision tier: the tier gives the items that it selects, in order). Scores stay internal; a test or a benchmark reads them through a test-only or diagnostic path that is not part of the result. List each caller in the workspace that reads a score today and send the list to the coordinator.
