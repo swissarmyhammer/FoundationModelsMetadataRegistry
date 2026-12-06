@@ -88,15 +88,9 @@ Two things are not a part of the syntax. They are the same for each noun.
 
 A catalog can have a default query, as data. It applies when the query does not name its key. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
-## The old forms
+## No old forms
 
-These forms of the task filter stay accepted as aliases, so a filter that a board has stored does not break. A new query uses the general form.
-
-| Old form | General form |
-|---|---|
-| `%<column>` | `@<column>` |
-| `$<project>` | `@<project>` |
-| `~<type>` | `type:<type>` |
+There is one form for each thing. This package accepts no older form of a filter or a query, because there is nothing to be compatible with (decision of the user, 2026-12-06). The task filter forms `%<column>`, `$<project>` and `~<type>` do not exist: use `@<column>`, `@<project>` and `type:<type>`.
 
 ## Numbers
 
