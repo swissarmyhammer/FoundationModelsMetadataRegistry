@@ -1,0 +1,103 @@
+# The query syntax of the metadata search
+
+This document is the one definition of the query syntax. It is the same for each noun: a session, a skill, an agent, a rule, a task, a file, and each noun that comes later.
+
+No noun has a query parser, a list of keys, or a filter of its own. A noun gives the metadata of its items to this package, and gives the text of a query to the search. It does nothing more with that text.
+
+The decisions here are from the user, 2026-12-06. The contract of the tools and the endpoints is in `TestudoApp/features/catalog-contract.md`, section "The search".
+
+State: this is the specification. The tasks Search 1 to Search 5 of this package build it. Until they are done, `search(intent:limit:)` reads a query as plain words.
+
+## The metadata of an item
+
+A term of a query reads the metadata of an item. The metadata is general:
+
+| Metadata | Meaning |
+|---|---|
+| `id` | The id of the item. |
+| `name` | The display name. A noun maps its own name to it: the `title` of a session is its `name`. |
+| `description` | The description. |
+| `tags` | A list of tags. |
+| `created`, `updated` | The dates of the item. |
+| Each other key | The YAML metadata of the item as it is, and each fact that the noun has as data, for example `layer` or `folder`. A value is a text, a number, true or false, a date, or a list of these. |
+| Cross references | The other items that this item refers to. Each one has the noun, the id and the moniker of the other item, and can have a role. |
+
+An item with no metadata is searched through its text only.
+
+## The terms
+
+| Term | Meaning |
+|---|---|
+| `word` | A plain word. It goes into the ranking. |
+| `"two words"` | A phrase. The text of a match must have these words one after the other. |
+| `#<tag>` | The items with this tag. The same as `tags:<tag>`. |
+| `^<id>` | The item with this id. The same as `id:<id>`. |
+| `@<moniker or id>` | A cross reference. The items that refer to the item with this moniker or this id. The other item can be of any noun. |
+| `<key>:<value>` | The items whose metadata `key` has this value. |
+| `after:<date>`, `before:<date>` | A range on `updated`. |
+| `created:<date>`, `updated:<date>` | A date, or a range with `..`. |
+| `is:<key>` | The key is true. The same as `<key>:true`. |
+| `not:<key>` | The key is false, or the item does not have the key. |
+
+## The booleans
+
+The booleans are general. They apply to each term.
+
+| Form | Meaning |
+|---|---|
+| `a b` | And. A space between two terms is "and". |
+| `a && b` | And. |
+| `a \|\| b` | Or. |
+| `!a`, `-a` | Not. |
+| `( a b )` | A group. |
+
+## The cross reference
+
+`@` is one mechanism for each noun. An item gives its cross references as metadata, and `@x` matches each item that refers to `x`.
+
+| Query | Result |
+|---|---|
+| `@todo` | The tasks that refer to the column `todo`. |
+| `@alice` | The tasks that refer to the person `alice`. |
+| `@<session>` | The messages that refer to that session. |
+| `@<marketplace>` | The skills and the agents that refer to that marketplace. |
+
+Thus the task filter needs no separate form for a column: a column is `@<column>`.
+
+A moniker can name more than one item, for example a column and a person with the same name. The design of this case is a part of the task Search 2.
+
+## The rules
+
+- The keys are in any letter case.
+- A match of a text value does not use letter case. For a list, a match of one value of the list is a match.
+- A term in quotes is a phrase. It is not a field term.
+- A key that no item of the catalog has is a plain word. So `http://example.com` and `error: text` are plain words.
+- The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
+- A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
+- The terms apply inside the search, before the limit cuts the matches. So a page is full when enough items pass, and no caller filters after the search.
+- The same expression can test one item with no index and no ranking. A change feed and a history use this.
+
+## What is not in the query
+
+Two things are not a part of the syntax. They are the same for each noun.
+
+- **Access.** The caller gives the items that the viewer can see. A query cannot change this.
+- **A value that depends on the caller.** The caller resolves it before the search. Example: `folder:.` is the folder of the caller, and the caller writes the full path into the query.
+
+## The default query of a catalog
+
+A catalog can have a default query, as data. It applies when the query does not name its key. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
+
+## The old forms
+
+These forms of the task filter stay accepted as aliases, so a filter that a board has stored does not break. A new query uses the general form.
+
+| Old form | General form |
+|---|---|
+| `%<column>` | `@<column>` |
+| `$<project>` | `@<project>` |
+| `~<type>` | `type:<type>` |
+
+## Numbers
+
+A size or a limit in this package has a named source: a real constraint, a measurement, or a decision of the user. Example: the index cuts a long text for the embedder from the real input limit of the embedder that is in use, and not from a fixed number of characters.
