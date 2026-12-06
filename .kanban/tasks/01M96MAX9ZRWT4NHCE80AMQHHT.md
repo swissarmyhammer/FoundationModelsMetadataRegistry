@@ -3,30 +3,39 @@ depends_on:
 - 01M96MAWY6FJC99Y33MYYD7RTT
 position_column: todo
 position_ordinal: '8180'
-title: 'Search 2: the general query parser'
+title: 'Search 2: the one query parser'
 ---
 ## Context
 
-Decision of the user (2026-12-06): the query syntax of a search and the fields `name`, `description` and `tags` are general concepts. They belong in FoundationModelsMetadataRegistry, not in the code of one noun. Today only the session search has a query syntax: Multitool parses it (`Capabilities/Sessions/SessionSearchQueryParser.swift`, `SessionSearchQuery.swift`), and ACPAgent filters the matches after the ranking (`Search/TranscriptSearchFilter.swift`). The registry has only `search(intent:limit:)` and reads each item as one opaque text (`SearchableMetadata.renderBlock()`). Skills, agents, rules and kanban tasks give the raw text to it.
+Decision of the user (2026-12-06): search is general. FoundationModelsMetadataRegistry has the one query syntax and the one search, and it works the same for each noun. No noun has a query parser, a key list or a filter of its own. The purpose of a general metadata registry is that search does not work differently for each noun.
 
-The contract is the section "The search" of `TestudoApp/features/catalog-contract.md`. Read it before you start.
+The metadata of an item is general: its YAML metadata (each key and value), `name`, `description`, `tags`, and the dates `created` and `updated`. A `key:value` term of a query matches the metadata key of the item, whatever the noun is. A noun adds nothing to the syntax: it only gives the metadata of its items to the registry.
 
-General rules: no caller breaks; `search(intent:limit:)` and an item with no declared field work as before. Make each test deterministic. Write file content in ASD-STE100 Simplified Technical English.
+The contract is the section "The search" of `TestudoApp/features/catalog-contract.md` (TestudoApp, newest `main`). Read it before you start.
+
+General rules: no caller breaks; `search(intent:limit:)` and an item with no metadata work as before. Make each test deterministic. Write file content in ASD-STE100 Simplified Technical English.
 
 ## What
 
-A public type `SearchQuery` and its parser, moved from the session parser of Multitool with the same rules and its tests.
+A public type `SearchQuery` and its parser. This is the only query parser of the family. Start from the session parser of Multitool (`Capabilities/Sessions/SessionSearchQueryParser.swift`) and its tests, and make each rule general. The parser has no list of keys of a noun and no argument for one.
 
-- `word`: a plain word, in the ranking text.
-- `"two words"`: a phrase. A quote with no closing quote makes a phrase to the end.
-- `-word`, `-"two words"`: an exclusion. A lone `-` is ignored.
-- `#<tag>`: the items with the tag.
-- `<key>:<value>`: a field token. The general keys are `name`, `description`, `tag`, `after`, `before` (`YYYY-MM-DD`, the day starts at midnight of the time zone of the parse). A caller gives the list of the keys of its domain (for example `agent`, `folder`, `from`, `is`, `layer`); the parser gives each one back as a domain token and does not interpret it. A key that is in neither list is a plain word.
-- The keys are in any letter case. A token in quotes is a phrase, not a token.
-- `rankingText` is the plain words. A query with tokens and no words is valid.
-- A wrong value of a general token (for example a date) is a typed error with the token and the reason.
+| Term | Meaning |
+|---|---|
+| `word` | A plain word, in the ranking text. |
+| `"two words"` | A phrase. A quote with no closing quote makes a phrase to the end. |
+| `-word`, `-"two words"`, `-key:value` | An exclusion. A lone `-` is ignored. |
+| `#<tag>` | The same as `tags:<tag>`. |
+| `@<id>` | The item with this id, and the items whose `parent` is this id. |
+| `<key>:<value>` | The items whose metadata `key` has the value. For a text it is a match without letter case; for a list, one value of the list. |
+| `after:<date>`, `before:<date>` | A range on `updated`. `created:` and `updated:` take a date, or a range with `..`. The date form is `YYYY-MM-DD`; the day starts at midnight of the time zone of the parse. |
+| `is:<key>` | The same as `<key>:true`. `not:<key>` is `<key>:false` or no such key. |
+
+- The parser keeps each `key:value` term as a field term. The search decides later: a key that no item of the catalog has is a plain word again (so `http://x` and `error: text` still work).
+- The keys are in any letter case. A term in quotes is a phrase, not a field term.
+- `rankingText` is the plain words. A query with field terms and no words is valid.
+- A wrong date is a typed error with the term and the reason.
 
 ## Tests
 
-- Port each test of `SessionSearchQueryParser` of Multitool that is for a general rule.
-- A domain key list: a declared key is a domain token, a key that is not declared is a word. #search-consistency
+- Port each test of `SessionSearchQueryParser` of Multitool; change only what the table changes.
+- Each row of the table.
