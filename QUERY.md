@@ -24,6 +24,17 @@ A term of a query reads the metadata of an item. The metadata is general:
 
 An item with no metadata is searched through its text only.
 
+## Short metadata and long text
+
+An item has two kinds of text, and each ranking signal reads the kind that it is good on.
+
+| Kind | What | Signals |
+|---|---|---|
+| Short metadata | `id`, `name`, `tags`, other names, short values | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
+| Long text | `description` and the body of the item | BM25 and the embedding. No trigram. |
+
+A search result is the items in their order. It has no score.
+
 ## The terms
 
 | Term | Meaning |
