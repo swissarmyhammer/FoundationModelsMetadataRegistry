@@ -8,10 +8,18 @@ comments:
     - decision: the examples print no score, because a search result is an order and has no score. The comments now say this.
     - next: the full test run, the builds of Examples and Benchmarks, then the commit. The same commit makes the meaning of `@x`, `#x` and `key:value` independent of the catalog and adds `unknownKeys` to the pages.
   timestamp: 2026-12-06T22:53:02.907901+00:00
+- actor: claude-code
+  id: 01m96vgkh96b0cnynndkct127q
+  text: |-
+    ### implement, test, commit: done
+    - evidence: 3bb2ab5 (the search), f7e1b93 (the fixes of the 18 review findings, and the new query rule), f762255 (the default query for one item, and the cursor text). `swift test` at dab9a82: 335 tests in 32 suites pass. `swift build --build-tests` of Examples and Benchmarks on `main`: exit 0.
+    - not done: the review did not run again on f7e1b93 and f762255. The real-model integration tests did not run.
+    - next: Search 5 and Search 6.
+  timestamp: 2026-12-06T23:37:33.993594+00:00
 depends_on:
 - 01M96MAX9ZRWT4NHCE80AMQHHT
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: c980
 title: 'Search 3: the one search applies the query'
 ---
 ## Context
