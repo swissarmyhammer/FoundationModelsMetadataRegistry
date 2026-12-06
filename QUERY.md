@@ -121,6 +121,8 @@ Two things are not a part of the syntax. They are the same for each noun.
 
 A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
+The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:)` uses the code of the search. No caller applies a default query on its own.
+
 ## No old forms
 
 There is one form for each thing. This package accepts no older form of a filter or a query, because there is nothing to be compatible with (decision of the user, 2026-12-06). The task filter forms `%<column>`, `$<project>` and `~<type>` do not exist: use `@<column>`, `@<project>` and `type:<type>`.

@@ -45,10 +45,18 @@ public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertib
     self = cursor
   }
 
-  /// The text of the cursor.
+  /// The text of the cursor. Two equal cursors have the same text.
   public var description: String {
     // A cursor has only text, numbers and bytes, so it always encodes.
-    (try? JSONEncoder().encode(self).base64EncodedString()) ?? ""
+    (try? Self.encoder().encode(self).base64EncodedString()) ?? ""
+  }
+
+  /// An encoder that gives the same bytes for the same value. With no sorted
+  /// keys, the order of the keys can change.
+  private static func encoder() -> JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return encoder
   }
 
   /// The digest that ties a cursor to its search.
@@ -59,8 +67,7 @@ public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertib
   /// - Returns: the digest.
   /// - Throws: an error of the encoder.
   static func fingerprint(of query: SearchQuery, isGrouped: Bool) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = .sortedKeys
+    let encoder = encoder()
     var hash = SHA256()
     hash.update(data: try encoder.encode(query))
     hash.update(data: try encoder.encode(isGrouped))
