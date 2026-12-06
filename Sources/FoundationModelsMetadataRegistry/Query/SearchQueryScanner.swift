@@ -195,11 +195,16 @@ struct SearchQueryScanner {
     text.first.flatMap(SearchQuerySigil.init(rawValue:))
   }
 
+  /// The starts of a value with no quotes that make the whole text a word: the
+  /// rest of `://` in a URL, and the rest of `::` in a name of code.
+  private static let wordValueStarts = ["//", ":"]
+
   /// What a text with no quotes is.
   ///
   /// - Parameter text: the text. Not empty.
   /// - Returns: a sigil term, a field term, or a word. A text of only one
-  ///   repeated sigil, as `##`, is a word.
+  ///   repeated sigil, as `##`, is a word. So is a URL, as `http://x.com`,
+  ///   and a name with `::`, as `std::vector`.
   private static func kind(of text: String) -> SearchQueryToken.Kind {
     if let sigil = sigil(of: text), !text.allSatisfy({ $0 == sigil.rawValue }) {
       return .sigil(sigil, value: String(text.dropFirst()))
@@ -207,8 +212,9 @@ struct SearchQueryScanner {
     guard let separator = text.firstIndex(of: keySeparator), isKey(text[..<separator]) else {
       return .word(text)
     }
-    return .field(
-      key: text[..<separator].lowercased(), value: String(text[text.index(after: separator)...]))
+    let value = text[text.index(after: separator)...]
+    guard !wordValueStarts.contains(where: value.hasPrefix) else { return .word(text) }
+    return .field(key: text[..<separator].lowercased(), value: String(value))
   }
 
   /// Whether a text can be a key: a letter, then letters, digits, `_`, `-`

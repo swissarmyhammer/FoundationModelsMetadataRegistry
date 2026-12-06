@@ -87,7 +87,7 @@ struct PooledEmbedderSearchTests {
     #expect(await loader.loadCount == 1)
     let first = try #require(matches.first)
     #expect(first.id == "a")
-    #expect(first.rankSignals?.cosine != 0.0)
+    #expect(try #require(first.rankSignals?.cosine) > 0.0)
     #expect(await searcher.index.embedding(forID: "a") == [1, 0])
     #expect(await searcher.index.embedding(forID: "b") == [0, 1])
   }

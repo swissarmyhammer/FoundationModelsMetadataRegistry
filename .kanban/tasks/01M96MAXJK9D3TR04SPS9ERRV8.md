@@ -1,4 +1,13 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96rz31vepvkjgwwm52h0kxe
+  text: |-
+    ### review — findings
+    - evidence: `review working` on the code of commit 3bb2ab5, 62 files, 18 findings. Fixed in the working tree: 8 weak cosine assertions that pass for `nil` (and 2 more of the same form), 2 force unwraps in ScaleBenchmark, 6 numbers with no name, 1 wrong parameter name in a doc comment, and the example comments that promise a score.
+    - decision: the examples print no score, because a search result is an order and has no score. The comments now say this.
+    - next: the full test run, the builds of Examples and Benchmarks, then the commit. The same commit makes the meaning of `@x`, `#x` and `key:value` independent of the catalog and adds `unknownKeys` to the pages.
+  timestamp: 2026-12-06T22:53:02.907901+00:00
 depends_on:
 - 01M96MAX9ZRWT4NHCE80AMQHHT
 position_column: doing

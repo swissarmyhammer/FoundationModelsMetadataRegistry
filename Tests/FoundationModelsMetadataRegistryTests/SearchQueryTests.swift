@@ -122,7 +122,10 @@ struct SearchQueryTests {
 
   @Test
   func aURLIsAFieldWithItsWholeText() throws {
-    #expect(try Self.parse("http://x.com/a") == Self.field("http", "//x.com/a"))
+    #expect(try Self.parse("http://x.com/a") == Self.word("http://x.com/a"))
+    #expect(try Self.parse("std::vector") == Self.word("std::vector"))
+    #expect(try Self.parse("folder:/Users/me") == Self.field("folder", "/Users/me"))
+    #expect(try Self.parse("link:\"//host/a\"") == Self.field("link", "//host/a"))
   }
 
   @Test
@@ -295,10 +298,11 @@ struct SearchQueryTests {
   }
 
   @Test
-  func aFieldTermThatIsAPlainWordRanksInItsPlace() throws {
-    let query = try SearchQuery(parsing: "retry color:red now #x", timeZone: Self.zone)
+  func aTextWithAColonThatIsAWordRanksInItsPlace() throws {
+    let query = try SearchQuery(
+      parsing: "retry http://x.com color:red std::vector error: now", timeZone: Self.zone)
 
-    #expect(query.resolved { $0.text == "color:red" }.rankingText == "retry color:red now")
+    #expect(query.rankingText == "retry http://x.com std::vector error: now")
   }
 
   @Test

@@ -273,7 +273,7 @@ struct HotReloadTests {
 
     let caughtUpMatches = try await searcher.matches(intent: "snapshot", limit: 5)
     let caughtUpMatch = try #require(caughtUpMatches.first)
-    #expect(caughtUpMatch.rankSignals?.cosine != 0.0)
+    #expect(try #require(caughtUpMatch.rankSignals?.cosine) > 0.0)
   }
 
   // MARK: - Catch-up survives a content-unchanged redundant forward
@@ -308,7 +308,7 @@ struct HotReloadTests {
     #expect(workingEmbedder.embeddedTextCount == 1)
 
     let matches = try await searcher.matches(intent: "alpha", limit: 5)
-    #expect(matches.first?.rankSignals?.cosine != 0.0)
+    #expect(try #require(matches.first?.rankSignals?.cosine) > 0.0)
   }
 
   @Test

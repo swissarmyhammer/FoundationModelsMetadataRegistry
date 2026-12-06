@@ -4,8 +4,8 @@ import Foundation
 /// definition of its syntax.
 ///
 /// The syntax is the same for each noun, so the parser has no list of keys.
-/// It keeps each `key:value` term as a field term. The search compares the
-/// key with the catalog later: a key that no item has is a plain word again.
+/// Each `key:value` term is a field term, whatever the catalog has. The page of
+/// a search names the keys that no item has.
 public struct SearchQuery: Sendable, Hashable, Codable {
   /// The expression of a query.
   ///

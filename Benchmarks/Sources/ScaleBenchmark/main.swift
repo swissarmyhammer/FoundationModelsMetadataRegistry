@@ -84,11 +84,12 @@ if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--start" {
       mode: .retrieval, embedder: embedder, onDiagnostic: { _ in })
   }
   let resident = residentBytes() - before
+  guard let child else { preconditionFailure("the block above makes the searcher") }
   var withVector = 0
   let searchTime = try await milliseconds {
     // A query with no word and no trigram ranks each item by cosine only:
     // each item with a vector.
-    withVector = try await child!.search(
+    withVector = try await child.search(
       query: SearchQuery(parsing: "a", timeZone: .gmt), limit: .max, snippetLength: nil
     ).hits.count
   }
@@ -129,9 +130,10 @@ log("stored catalog: \(folderBytes(storeFolder) >> 20) MiB")
 
 var searchTimes: [(query: String, milliseconds: Double, matches: Int)] = []
 for query in ScaleCorpus.queries(using: &generator) {
+  guard let searcher else { preconditionFailure("the searches come before the release") }
   var count = 0
   let time = try await milliseconds {
-    count = try await searcher!.search(
+    count = try await searcher.search(
       query: SearchQuery(parsing: query, timeZone: .gmt), limit: itemCount, snippetLength: nil
     ).hits.count
   }

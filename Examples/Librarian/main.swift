@@ -58,10 +58,13 @@ for tool in catalog {
 let query = "the warmest city on my trip"
 Report.write("\nQuery: \"\(query)\"\n")
 
+/// The maximum number of hits to print.
+let hitLimit = 5
+
 let searcher = MetadataSearcher(
   items: catalog,
   mode: .selection,
   selection: SelectionConfig(model: exampleSelectionModel),
 )
-let matches = try await hits(for: query, in: searcher, limit: 5)
+let matches = try await hits(for: query, in: searcher, limit: hitLimit)
 Report.write(formattedHits(matches))

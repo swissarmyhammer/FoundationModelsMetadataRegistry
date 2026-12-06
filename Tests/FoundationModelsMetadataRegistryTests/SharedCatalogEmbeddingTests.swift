@@ -127,8 +127,8 @@ struct SharedCatalogEmbeddingTests {
     let (first, second) = try await (firstMatches, secondMatches)
 
     #expect(embedder.embeddedBatches.count(where: { $0 == Self.catalogBlocks }) == 1)
-    #expect(first.first?.rankSignals?.cosine != 0.0)
-    #expect(second.first?.rankSignals?.cosine != 0.0)
+    #expect(try #require(first.first?.rankSignals?.cosine) > 0.0)
+    #expect(try #require(second.first?.rankSignals?.cosine) > 0.0)
   }
 
   // MARK: - Ranking parity
