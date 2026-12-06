@@ -90,6 +90,7 @@ extension MetadataSearcher {
       signals: Self.retrievalSignals(weights: weights, rankedCosine: queryVector != nil),
       matches: Self.matches(fromScored: scored, in: index),
       snapshot: index,
+      queryVector: queryVector,
     )
   }
 
@@ -146,6 +147,9 @@ extension MetadataSearcher {
     // means the caller doesn't want the signal, so there's no reason to
     // embed the query or warn about a missing embedder for it.
     guard weights.cosine > 0.0 else { return nil }
+    // A catalog with only short metadata has nothing to embed. This is not a
+    // degradation, so it is not reported.
+    guard index.countOfTextsToEmbed > 0 else { return nil }
     guard let embedder, index.hasEmbeddings,
       let queryEmbedding = try? await embedder.embed(texts: [intent]).first
     else {

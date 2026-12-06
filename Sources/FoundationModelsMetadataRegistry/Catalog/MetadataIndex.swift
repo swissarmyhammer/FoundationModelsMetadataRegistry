@@ -4,10 +4,9 @@ import Foundation
 ///
 /// Built per plan.md §1, §4 and §5 "Scale". Each item's `id` and rendered
 /// texts are precomputed one time, when the item is added or changed, into the
-/// data the retrieval tier scores against: the same BM25 and trigram
-/// statistics as one FoundationModelsRanker `RankedDocument` (`id` as the
-/// primary field, `renderIndexedText(from:)` as the body field), kept as
-/// sorted ids of two interned vocabularies (`DocumentFeatures`, `Lexicon`);
+/// data the retrieval tier scores against: the BM25 statistics of the long
+/// text and the trigrams of each short text, kept as sorted ids of two
+/// interned vocabularies (`DocumentFeatures`, `Lexicon`);
 /// the verbatim block; the metadata of the item; the digests of the three
 /// rendered texts and of the metadata; and an embedding slot in a contiguous matrix (`EmbeddingMatrix`). Precomputing at
 /// add time rather than per query is what makes repeated `search()` calls
@@ -49,6 +48,10 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
 
     /// The BM25 and trigram statistics of this entry, as interned ids.
     let features: DocumentFeatures
+
+    /// Whether the entry has a text to embed. An entry with only short metadata
+    /// has none, and never waits for an embed.
+    var hasTextToEmbed: Bool { digests.embeddedText != RenderedTextDigests.emptyText }
   }
 
   /// The indexed ids, in catalog order, with duplicates already resolved per the first-wins policy.
@@ -79,6 +82,9 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
   /// the digest of the text of the part. The next embed uses the vector of
   /// each part that did not change.
   private(set) var reusableVectors: [Int: [Data: [Float]]] = [:]
+
+  /// The count of entries that have a text to embed.
+  private(set) var countOfTextsToEmbed = 0
 
   /// The number of entries in this index after duplicate ids are dropped.
   public var count: Int {
@@ -148,23 +154,6 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
   /// - Returns: the metadata, or `nil` if `id` isn't indexed.
   public func metadata(forID id: String) -> SearchMetadata? {
     entry(forID: id)?.metadata
-  }
-
-  /// The BM25/trigram statistics of `id`, as one FoundationModelsRanker `RankedDocument`.
-  ///
-  /// The index keeps these statistics as interned ids, so this method makes
-  /// the `RankedDocument` again from the stored item and block (`id` as its
-  /// primary field, the rendered indexed text as its body field). The
-  /// retrieval tier scores the same statistics.
-  ///
-  /// Returns `nil` if `id` isn't indexed.
-  ///
-  /// - Parameter forID: the id to look up.
-  /// - Returns: the per-document statistics, or `nil` if `id` isn't indexed.
-  public func rankedDocument(forID id: String) -> RankedDocument? {
-    guard let entry = entry(forID: id) else { return nil }
-    return RankedDocument(
-      primaryText: id, bodyText: entry.item.renderIndexedText(from: entry.block))
   }
 
   /// The embedding stored for `id`, or `nil` if `id` isn't indexed or not yet embedded.
@@ -266,6 +255,8 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     if let slot = slotByID[id], let old = entries[slot] {
       lexicon.uncount(old.features)
       lexicon.count(entry.features)
+      if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
+      if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
       entries[slot] = entry
       if old.digests.embeddedText != entry.digests.embeddedText {
         keepVectorsForReuse(slot: slot)
@@ -285,6 +276,7 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     ids.append(id)
     slotOrder.append(slot)
     lexicon.count(entry.features)
+    if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
     vectors.set(parts, slot: slot)
   }
 
@@ -321,7 +313,10 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
         continue
       }
       removedInOrder.append(id)
-      if let old = entries[slot] { lexicon.uncount(old.features) }
+      if let old = entries[slot] {
+        lexicon.uncount(old.features)
+        if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
+      }
       entries[slot] = nil
       vectors.set([], slot: slot)
       reusableVectors[slot] = nil

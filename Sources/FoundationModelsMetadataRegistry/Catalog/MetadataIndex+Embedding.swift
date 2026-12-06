@@ -150,7 +150,8 @@ extension MetadataIndex {
     var pending = PendingEmbeddings()
     for (id, slot) in zip(ids, slotOrder) {
       guard pending.ids.count < limit else { break }
-      guard !vectors.hasParts(slot: slot), let entry = entries[slot] else { continue }
+      guard !vectors.hasParts(slot: slot), let entry = entries[slot], entry.hasTextToEmbed
+      else { continue }
       pending.ids.append(id)
       pending.texts.append(entry.item.renderEmbeddedText(from: entry.block))
       pending.digests.append(entry.digests.embeddedText)
@@ -159,9 +160,9 @@ extension MetadataIndex {
     return pending
   }
 
-  /// The count of entries with no embedding yet.
+  /// The count of entries that have a text to embed and no embedding yet.
   var pendingEmbeddingCount: Int {
-    count - vectors.count
+    countOfTextsToEmbed - vectors.count
   }
 
   /// Whether `self` and `other` index identical content (same ids, same order, same rendered-text digests).

@@ -37,6 +37,9 @@ struct RenderedTextDigests: Sendable, Equatable {
   /// an entry with no metadata.
   let metadata: Data
 
+  /// The digest of a text with no characters.
+  static let emptyText = digest(of: "")
+
   /// Digests one entry's three rendered texts and its metadata, hashing each
   /// distinct text exactly once.
   ///

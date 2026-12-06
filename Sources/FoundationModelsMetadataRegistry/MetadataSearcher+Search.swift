@@ -289,6 +289,9 @@ extension MetadataSearcher {
 
     /// The index that the tier ranked.
     let snapshot: MetadataIndex<Item>
+
+    /// The vector of the query, or `nil` when the cosine signal did not rank.
+    var queryVector: PreparedQueryVector?
   }
 
   /// The tier that `mode` selects for one search.

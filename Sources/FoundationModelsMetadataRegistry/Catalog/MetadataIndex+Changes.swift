@@ -166,7 +166,8 @@ extension MetadataIndex {
     for start in stride(from: 0, to: rendered.count, by: Self.preparationBatchSize) {
       let batch = Array(rendered[start..<min(start + Self.preparationBatchSize, rendered.count)])
       let prepared = Self.parallelMap(batch) {
-        PreparedFeatures(id: $0.item.id, indexedText: $0.indexedText)
+        PreparedFeatures(
+          shortTexts: $0.metadata.shortTexts(id: $0.item.id), longText: $0.indexedText)
       }
       for (item, features) in zip(batch, prepared) {
         store(

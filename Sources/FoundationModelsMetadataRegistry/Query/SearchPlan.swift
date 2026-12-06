@@ -124,6 +124,7 @@ private struct IndexedTextTest {
     guard let termIDs, termIDs.allSatisfy(entry.features.contains(termID:)) else { return false }
     return termIDs.count == 1
       || test.passes(
-        id: entry.item.id, indexedText: entry.item.renderIndexedText(from: entry.block))
+        shortTexts: entry.metadata.shortTexts(id: entry.item.id),
+        longText: entry.item.renderIndexedText(from: entry.block))
   }
 }

@@ -231,11 +231,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
   private static func idsAreInRange(_ features: DocumentFeatures, termCount: Int, trigramCount: Int)
     -> Bool
   {
-    let words = features.words
-    let terms = DocumentFeatures.headerCount..<(DocumentFeatures.headerCount + features.termCount)
-    let trigramStart = DocumentFeatures.headerCount + 2 * features.termCount
-    return terms.allSatisfy { Int(words[$0]) < termCount }
-      && words[trigramStart...].allSatisfy { Int($0) < trigramCount }
+    features.termIDs.allSatisfy { Int($0) < termCount }
+      && features.trigramIDs.allSatisfy { Int($0) < trigramCount }
   }
 
   /// Decodes the item of each stored entry, in parallel.
@@ -352,7 +349,9 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     }
     index.remove(Set(record.removed))
     let prepared = MetadataIndex<Item>.parallelMap(Array(zip(record.entries, items))) {
-      PreparedFeatures(id: $0.0.id, indexedText: $0.1.renderIndexedText(from: $0.0.block))
+      PreparedFeatures(
+        shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
+        longText: $0.1.renderIndexedText(from: $0.0.block))
     }
     for ((entry, item), features) in zip(zip(record.entries, items), prepared) {
       index.store(
