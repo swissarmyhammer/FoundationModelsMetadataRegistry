@@ -11,6 +11,9 @@ struct SearchPlan: Sendable {
   /// an item that the ranking does not find.
   let keepsEachItem: Bool
 
+  /// The metadata keys that the query names.
+  private let keys: [String]
+
   /// What an item must pass.
   private let filter: SearchQuery.Expression
 
@@ -22,13 +25,31 @@ struct SearchPlan: Sendable {
   /// - Parameters:
   ///   - query: the query.
   ///   - defaultQuery: the default query of the catalog, or `nil`.
-  ///   - index: the catalog, which says which terms are plain words.
-  init<Item>(_ query: SearchQuery, defaultQuery: SearchQuery?, index: MetadataIndex<Item>) {
-    let resolved = query.resolved { !index.hasKey(of: $0.test) }
-    rankingText = resolved.rankingText
-    keepsEachItem = !resolved.hasRankingOnlyWord
-    filter = .and(query.applicableParts(of: defaultQuery) + resolved.tests)
+  init(_ query: SearchQuery, defaultQuery: SearchQuery?) {
+    rankingText = query.rankingText
+    keepsEachItem = !query.hasRankingOnlyWord
+    filter = .and(query.applicableParts(of: defaultQuery) + query.tests)
+    keys = query.metadataKeys
     timeZone = query.timeZone
+  }
+
+  /// The keys of the query that no item has, in the order of the query.
+  ///
+  /// Only the items that the viewer can see count, so the keys say nothing
+  /// about the other items.
+  ///
+  /// - Parameters:
+  ///   - index: the catalog.
+  ///   - visible: whether the viewer can see the item with an id, or `nil`
+  ///     when the viewer can see each item.
+  /// - Returns: the keys.
+  func unknownKeys<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [String] {
+    keys.filter { key in
+      !index.entries.contains { entry in
+        guard let entry, entry.metadata.hasKey(key) else { return false }
+        return visible?(entry.item.id) ?? true
+      }
+    }
   }
 
   /// The positions of the items that pass, in catalog order.
@@ -104,15 +125,5 @@ private struct IndexedTextTest {
     return termIDs.count == 1
       || test.passes(
         id: entry.item.id, indexedText: entry.item.renderIndexedText(from: entry.block))
-  }
-}
-
-extension MetadataIndex {
-  /// Whether an item of the catalog has a value under the key of a test.
-  fileprivate func hasKey(of test: SearchQuery.Test) -> Bool {
-    switch test {
-    case .field(SearchMetadata.Key.id, _), .word, .phrase, .dates, .isTrue, .isNotTrue: true
-    case .field, .reference: entries.contains { $0?.metadata.hasKey(of: test) == true }
-    }
   }
 }

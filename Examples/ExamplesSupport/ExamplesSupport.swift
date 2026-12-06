@@ -5,7 +5,7 @@ import FoundationModelsMetadataRegistry
 // # Shared types and helpers for the examples.
 //
 // A simple catalog item type, a small catalog of git subcommands, a
-// formatter for ranked matches with their signals, the writer of the report
+// formatter for ranked hits, the writer of the report
 // of each example, and the two models that the examples use.
 
 /// The embedding model of the examples that embed: Qwen3 Embedding 0.6B,

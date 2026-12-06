@@ -47,7 +47,9 @@ extension MetadataSearcher {
       let (slots, next) = ranked.page(of: ranked.slots.map { [$0] }, limit: limit)
       let hits = slots.joined().compactMap { ranked.hit($0, snippetLength: snippetLength) }
       return SearchAnswer(
-        value: SearchPage(hits: hits, tier: ranked.tier, next: next), tier: ranked.tier,
+        value: SearchPage(
+          hits: hits, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys),
+        tier: ranked.tier,
         signals: ranked.signals, count: hits.count)
     }
   }
@@ -94,7 +96,9 @@ extension MetadataSearcher {
           })
       }
       return SearchAnswer(
-        value: SearchGroupPage(groups: results, tier: ranked.tier, next: next), tier: ranked.tier,
+        value: SearchGroupPage(
+          groups: results, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys),
+        tier: ranked.tier,
         signals: ranked.signals, count: results.count)
     }
   }
@@ -123,6 +127,9 @@ extension MetadataSearcher {
 
     /// The tokens of the ranking text, for the snippets.
     let queryTokens: Set<String>
+
+    /// The keys of the query that no item has.
+    let unknownKeys: [String]
 
     /// The slots of each parent, the group with the best match first.
     var groups: [[Int]] {
@@ -197,7 +204,7 @@ extension MetadataSearcher {
   ) async throws -> Ranked {
     let fingerprint = try SearchCursor.fingerprint(of: query, isGrouped: isGrouped)
     guard cursor == nil || cursor?.fingerprint == fingerprint else { throw SearchCursorMismatch() }
-    let plan = SearchPlan(query, defaultQuery: defaultQuery, index: index)
+    let plan = SearchPlan(query, defaultQuery: defaultQuery)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
     let candidates: CandidateFilter = { plan.positions(in: $0, visible: visible) }
     var offset = 0
@@ -209,7 +216,8 @@ extension MetadataSearcher {
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, offset: offset,
-        fingerprint: fingerprint, queryTokens: queryTokens)
+        fingerprint: fingerprint, queryTokens: queryTokens,
+        unknownKeys: plan.unknownKeys(in: index, visible: visible))
     }
 
     guard limit > 0 else { return result(.listing, [], index, []) }

@@ -10,15 +10,17 @@ import FoundationModelsMetadataRegistry
 // embedder, no model and no session, so this example needs no GPU and no
 // network.
 //
-// Each printed match shows its rank, its id, its fused score and the value
-// of each signal. The cosine signal is always 0 here, because no embedder
-// is configured.
+// Each printed match shows its rank and its id. A search result is an order
+// and has no score.
 //
 // Run with `swift run --package-path Examples CatalogSearch`.
 
 let query = "commit changes to git"
 Report.write("Query: \"\(query)\"\n")
 
+/// The maximum number of hits to print.
+let hitLimit = 5
+
 let searcher = MetadataSearcher(items: baseGitCommands, mode: .retrieval)
-let matches = try await hits(for: query, in: searcher, limit: 5)
+let matches = try await hits(for: query, in: searcher, limit: hitLimit)
 Report.write(formattedHits(matches))

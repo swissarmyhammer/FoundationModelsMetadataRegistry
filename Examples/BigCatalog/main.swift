@@ -67,10 +67,13 @@ let catalog: [BigCatalogItem] =
 Report.write("Synthetic catalog size: \(catalog.count) entries")
 Report.write("Query: \"\(query)\"\n")
 
+/// The maximum number of hits to print.
+let hitLimit = 10
+
 // Retrieval: time the index and the search together.
 let start = Date()
 let retrieval = MetadataSearcher(items: catalog, mode: .retrieval)
-let retrievalMatches = try await hits(for: query, in: retrieval, limit: 10)
+let retrievalMatches = try await hits(for: query, in: retrieval, limit: hitLimit)
 let elapsed = Date().timeIntervalSince(start)
 Report.write(
   String(
@@ -98,5 +101,5 @@ let selection = MetadataSearcher(
     capacityCharacterLimit: selectionCapacityCharacterLimit,
   ),
 )
-let selectedMatches = try await hits(for: query, in: selection, limit: 10)
+let selectedMatches = try await hits(for: query, in: selection, limit: hitLimit)
 Report.write(formattedHits(selectedMatches))

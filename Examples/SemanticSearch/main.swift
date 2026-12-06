@@ -7,7 +7,7 @@ import FoundationModelsMetadataRegistry
 // The same git-subcommand catalog as `CatalogSearch`, but the searcher also
 // has an embedding model. The model embeds each catalog block and the query,
 // so a third signal, cosine similarity, joins BM25 and trigram in the fusion.
-// Each printed match shows the value of the cosine signal.
+// Each printed match shows its rank and its id.
 //
 // The query "save my work" has no keyword in common with the `commit`
 // entry. Thus the keyword signals cannot rank `commit` for this query, and
@@ -51,11 +51,14 @@ let printDiagnostic: @Sendable (MetadataDiagnostic) -> Void = { diagnostic in
 /// The shared embedding model of the examples, or `nil` for `--no-embedder`.
 let embedder: PooledEmbedder? = noEmbedder ? nil : exampleEmbedder
 
+/// The maximum number of hits to print.
+let hitLimit = 5
+
 let searcher = MetadataSearcher(
   items: catalog,
   mode: .retrieval,
   embedder: embedder,
   onDiagnostic: printDiagnostic,
 )
-let matches = try await hits(for: query, in: searcher, limit: 5)
+let matches = try await hits(for: query, in: searcher, limit: hitLimit)
 Report.write(formattedHits(matches))

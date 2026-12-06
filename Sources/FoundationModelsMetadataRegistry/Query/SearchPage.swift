@@ -42,6 +42,13 @@ public struct SearchPage<Item: SearchableMetadata>: Sendable {
 
   /// The cursor of the next page, or `nil` on the last page.
   public let next: SearchCursor?
+
+  /// The metadata keys of the query that no item has, in lower case and in the
+  /// order of the query. Only the items that the viewer can see count.
+  ///
+  /// A caller can use them to say why a search found nothing: `error:x` is a
+  /// test of the key `error`, and `"error:x"` searches for the text.
+  public let unknownKeys: [String]
 }
 
 /// The matches of a search that have one parent.
@@ -67,4 +74,11 @@ public struct SearchGroupPage<Item: SearchableMetadata>: Sendable {
 
   /// The cursor of the next page, or `nil` on the last page.
   public let next: SearchCursor?
+
+  /// The metadata keys of the query that no item has, in lower case and in the
+  /// order of the query. Only the items that the viewer can see count.
+  ///
+  /// A caller can use them to say why a search found nothing: `error:x` is a
+  /// test of the key `error`, and `"error:x"` searches for the text.
+  public let unknownKeys: [String]
 }

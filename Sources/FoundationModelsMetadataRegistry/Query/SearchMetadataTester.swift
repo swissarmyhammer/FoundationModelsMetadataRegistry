@@ -79,15 +79,10 @@ struct SearchMetadataTester {
 }
 
 extension SearchMetadata {
-  /// Whether an item with this metadata has a value under the key of a test.
-  /// A term whose key no item has is a plain word.
-  func hasKey(of test: SearchQuery.Test) -> Bool {
-    switch test {
-    case .field(let key, _):
-      key == Key.id || values[key] != nil || references.contains { $0.hasKey(key) }
-    case .reference: !references.isEmpty
-    case .word, .phrase, .dates, .isTrue, .isNotTrue: true
-    }
+  /// Whether an item with this metadata has a key. Each item has an id, and a
+  /// cross reference is a value of its noun and of its role.
+  func hasKey(_ key: String) -> Bool {
+    key == Key.id || values[key] != nil || references.contains { $0.hasKey(key) }
   }
 }
 

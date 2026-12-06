@@ -85,7 +85,7 @@ extension MetadataSearcher {
   ///   - intent: the search query, which is also the state of the decision
   ///     session.
   ///   - limit: the maximum number of matches to return.
-  ///   - candidates: the positions of the snapshot to ask about, or `nil` to
+  ///   - filter: the positions of the snapshot to ask about, or `nil` to
   ///     ask about each item.
   /// - Returns: the matches, with the `decision` tier and the signals that
   ///   ranked them.

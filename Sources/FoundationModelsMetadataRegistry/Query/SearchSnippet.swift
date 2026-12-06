@@ -14,6 +14,10 @@ public struct SearchSnippet: Sendable, Hashable {
     let match: Range<Int>?
   }
 
+  /// The sides of the matched words that share the free characters: before
+  /// and after.
+  private static let sideCount = 2
+
   /// The text of the snippet.
   public let text: String
 
@@ -38,7 +42,7 @@ public struct SearchSnippet: Sendable, Hashable {
     if let core = Self.bestWindow(of: words, characters: characters, maximumLength: maximumLength) {
       // The free characters of the snippet are before and after the matched
       // words, one half at each side.
-      let before = max(0, maximumLength - core.count) / 2
+      let before = max(0, maximumLength - core.count) / Self.sideCount
       let wanted = max(0, min(core.lowerBound - before, characters.count - maximumLength))
       start = words.first { $0.span.lowerBound >= wanted }?.span.lowerBound ?? core.lowerBound
       end = max(

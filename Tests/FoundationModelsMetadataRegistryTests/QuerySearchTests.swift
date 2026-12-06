@@ -99,30 +99,77 @@ struct QuerySearchTests {
     #expect(ids.last == "search")
   }
 
+  // MARK: - Cross references
+
+  @Test
+  func aCrossReferenceDoesNotMatchTheItemThatItNames() async throws {
+    let items = [
+      QueryItem("s1", "the session", ["updated": "2026-01-01"]),
+      QueryItem(
+        "m1", "a message", ["updated": "2026-01-02"],
+        references: [MetadataReference(noun: "session", id: "s1", role: "parent")]),
+    ]
+    let searcher = MetadataSearcher(items: items, mode: .retrieval, onDiagnostic: { _ in })
+    func ids(_ text: String) async throws -> [String] {
+      try await searcher.search(query: .gmt(text), limit: Self.limit, snippetLength: nil)
+        .hits.map(\.id)
+    }
+
+    #expect(try await ids("@s1") == ["m1"])
+    #expect(try await ids("^s1") == ["s1"])
+    #expect(try await ids("@s1 || ^s1") == ["m1", "s1"])
+
+    let page = try await searcher.searchGroups(
+      query: .gmt("@s1"), limit: Self.limit, hitsPerGroup: Self.limit, snippetLength: nil)
+    #expect(page.groups.map(\.parent?.id) == ["s1"])
+    #expect(page.groups.map { $0.hits.map(\.id) } == [["m1"]])
+  }
+
+  @Test
+  func aNameThatNoItemRefersToMatchesNothingAndExcludesNothing() async throws {
+    #expect(try await Self.ids("@nobody") == [])
+    #expect(
+      try await Self.ids("-@nobody") == ["logout", "search", "login", "old", "alpha", "zero"])
+  }
+
   // MARK: - Plain words
 
   @Test
-  func aTermWhoseKeyNoItemHasIsAPlainWord() async throws {
-    let unknown = try await Self.ids("login:page")
+  func aTermWhoseKeyNoItemHasIsATestAndThePageNamesTheKey() async throws {
+    let searcher = MetadataSearcher(items: Self.items, mode: .retrieval, onDiagnostic: { _ in })
+    func page(_ text: String, visible: (@Sendable (String) -> Bool)? = nil) async throws
+      -> SearchPage<QueryItem>
+    {
+      try await searcher.search(
+        query: .gmt(text), limit: Self.limit, snippetLength: nil, visible: visible)
+    }
 
-    #expect(unknown.first == "login")
-    #expect(unknown == (try await Self.ids("\(Self.word("login:page"))")))
+    let unknown = try await page("Login:page login is:gone login:other")
+    #expect(unknown.hits.isEmpty)
+    #expect(unknown.unknownKeys == ["login", "gone"])
+
+    #expect(try await page("-login:page").hits.count == Self.items.count)
+    #expect(try await page("#none @nobody column:none ^none login").unknownKeys == [])
+    #expect(try await page("priority:1", visible: { $0 == "zero" }).unknownKeys == ["priority"])
+
+    let groups = try await searcher.searchGroups(
+      query: .gmt("login:page"), limit: Self.limit, hitsPerGroup: 1, snippetLength: nil)
+    #expect(groups.unknownKeys == ["login"])
   }
 
-  /// The text of a query whose tokens are the tokens of `text`.
-  static func word(_ text: String) -> String { text.replacing(":", with: " ") }
-
-  @Test
-  func aSigilIsAPlainWordWhenNoItemHasItsMetadata() async throws {
+  @Test(arguments: [
+    ("@Test", []), ("-@Test", ["a", "b"]), ("\"@Test\"", ["a"]),
+    ("#test", []), ("-#test", ["a", "b"]), ("\"#test\"", ["a"]),
+    ("tags:test", []), ("^test", []), ("-^test", ["a", "b"]),
+  ])
+  func aSigilIsNeverAPlainWord(text: String, expected: [String]) async throws {
+    // No item has a tag or a cross reference, and one item has the word.
     let searcher = MetadataSearcher(
-      items: [QueryItem("a", "the include of todo"), QueryItem("b", "other")], mode: .retrieval,
+      items: [QueryItem("a", "a test of login"), QueryItem("b", "other")], mode: .retrieval,
       onDiagnostic: { _ in })
 
-    for text in ["#include", "@todo"] {
-      let page = try await searcher.search(query: .gmt(text), limit: 5, snippetLength: nil)
-      #expect(page.hits.map(\.id) == ["a"])
-      #expect(page.tier == .retrieval)
-    }
+    let page = try await searcher.search(query: .gmt(text), limit: Self.limit, snippetLength: nil)
+    #expect(page.hits.map(\.id) == expected)
   }
 
   // MARK: - Default query, access and limit

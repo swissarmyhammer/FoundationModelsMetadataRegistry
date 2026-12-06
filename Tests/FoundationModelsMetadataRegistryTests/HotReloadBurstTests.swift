@@ -51,7 +51,7 @@ extension HotReloadTests {
     // The final state must reflect B's content and B's embedding, never
     // A's stale vector paired with B's (different) block hash.
     let matchingV2Query = try await searcher.matches(intent: "version two text", limit: 5)
-    #expect(matchingV2Query.first?.rankSignals?.cosine != 0.0)
+    #expect(try #require(matchingV2Query.first?.rankSignals?.cosine) > 0.0)
 
     let matchingV1Query = try await searcher.matches(intent: "version one text", limit: 5)
     #expect(matchingV1Query.first?.rankSignals?.cosine == 0.0)

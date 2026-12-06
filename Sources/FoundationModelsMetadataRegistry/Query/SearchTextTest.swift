@@ -41,8 +41,7 @@ extension SearchQuery {
   /// change feed and a history use this.
   ///
   /// Each term is a test: the text of the item must have each plain word that
-  /// is not excluded. There is no catalog here, so a term whose key the item
-  /// does not have is a miss, and not a plain word.
+  /// is not excluded. A term whose key the item does not have is a miss.
   ///
   /// - Parameter item: the item.
   /// - Returns: `true` when the item passes.

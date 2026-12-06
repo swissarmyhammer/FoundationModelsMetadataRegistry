@@ -1,17 +1,8 @@
-/// How a query applies to a catalog: which of its terms are plain words, and
-/// which part of its expression is a test.
+/// How a query applies to a catalog: which part of its expression is a test,
+/// and which keys it names.
 extension SearchQuery {
   /// The key that a cross reference term names, for a default query.
   private static let referenceKey = String(SearchQuerySigil.reference.rawValue)
-
-  /// This query, with a plain word for each term that is one.
-  ///
-  /// - Parameter isPlainWord: whether a term is a plain word, because no item
-  ///   of the catalog has its key.
-  /// - Returns: the query.
-  func resolved(_ isPlainWord: (Term) -> Bool) -> SearchQuery {
-    SearchQuery(expression: expression.resolved(isPlainWord), timeZone: timeZone)
-  }
 
   /// Whether a plain word is outside each "or" and each "not". Such a word
   /// only ranks, so the order of the ranking decides which items are matches.
@@ -40,12 +31,25 @@ extension SearchQuery {
   private static func keys(of expression: Expression) -> Set<String> {
     Set(
       expression.allTerms.compactMap { term in
-        switch term.test {
-        case .word, .phrase: nil
-        case .field(let key, _), .dates(let key, _), .isTrue(let key), .isNotTrue(let key): key
-        case .reference: referenceKey
-        }
+        if case .reference = term.test { referenceKey } else { term.test.key }
       })
+  }
+
+  /// The metadata keys that the query names, in their order, each one time.
+  var metadataKeys: [String] {
+    var seen: Set<String> = []
+    return expression.allTerms.compactMap(\.test.key).filter { seen.insert($0).inserted }
+  }
+}
+
+extension SearchQuery.Test {
+  /// The metadata key that the test reads, or `nil` for a test of the text and
+  /// for a cross reference.
+  fileprivate var key: String? {
+    switch self {
+    case .word, .phrase, .reference: nil
+    case .field(let key, _), .dates(let key, _), .isTrue(let key), .isNotTrue(let key): key
+    }
   }
 }
 
@@ -68,17 +72,6 @@ extension SearchQuery.Expression {
     case .term(let term): [term]
     case .and(let parts), .or(let parts): parts.flatMap(\.allTerms)
     case .not(let inner): inner.allTerms
-    }
-  }
-
-  /// The expression, with a plain word for each term that is one.
-  fileprivate func resolved(_ isPlainWord: (SearchQuery.Term) -> Bool) -> Self {
-    switch self {
-    case .term(let term):
-      isPlainWord(term) ? .term(SearchQuery.Term(text: term.text, test: .word)) : self
-    case .and(let parts): .and(parts.map { $0.resolved(isPlainWord) })
-    case .or(let parts): .or(parts.map { $0.resolved(isPlainWord) })
-    case .not(let inner): .not(inner.resolved(isPlainWord))
     }
   }
 

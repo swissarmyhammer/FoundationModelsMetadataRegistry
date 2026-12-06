@@ -82,6 +82,10 @@ Thus the task filter needs no separate form for a column: a column is `@<column>
 
 A moniker can name more than one item, for example a column and a person with the same name. `@x` then matches the references to each of them. To select one, use the noun or the role of the reference as a key: `column:todo`, `assignee:alice`, `parent:<id>`.
 
+`@x` does not match the item `x` itself, because an item does not refer to itself. `^x` gives the item `x`, and `@x || ^x` gives the item and the items that refer to it. A search that groups its matches by their parent names the parent of each group, so `@<session>` shows the session as the parent of its messages. The parent is then the reference that the messages give. It is not a match.
+
+A name that no item refers to is not an error. `@x` then matches no item, and `-@x` excludes no item. This is also true when no item of the catalog has a cross reference.
+
 ## The rules
 
 - The keys are in any letter case.
@@ -89,7 +93,10 @@ A moniker can name more than one item, for example a column and a person with th
 - A term in quotes is a phrase. It is not a field term. A quote with no closing quote makes a phrase to the end of the query.
 - A value can be in quotes, directly after its sigil or its `:`. Example: `@"Fix login"`, `#"two words"`, `folder:"/Users/me/my app"`.
 - A key starts with a letter. It has letters, digits, `_`, `-` and `.`. A `.` is between the keys of nested YAML maps: `metadata.author:me`.
-- A key that no item of the catalog has is a plain word. So `http://example.com` and `error: text` are plain words. In the same way, `#x` is a plain word when no item has tags, and `@x` when no item has a cross reference. The terms `after:`, `before:`, `created:`, `updated:`, `is:` and `not:` are never plain words.
+- A term with a sigil (`#x`, `^x`, `@x`) is never a plain word, and its meaning does not depend on the items of the catalog. When no item has the tag, the id or the cross reference, the term matches no item, and its exclusion excludes no item. To search for the word, write it in quotes: `"@Test"`, `"#include"`.
+- A term is `key:value` when a key, a `:` and a value follow each other with no space, and the value does not start with `//` or `:`. This depends only on the text of the query, and not on the items of the catalog. So `http://example.com` and `std::vector` are plain words, and `error: text` is the two words `error:` and `text`. A value in quotes can start with any character: `link:"//host/a"`.
+- `error:x` is always a test of the key `error`. When no item has the key, the term matches no item. The page of the search then names the key in `unknownKeys`, so the caller can tell the person why, and can show the form in quotes: `"error:x"`.
+- `unknownKeys` has the metadata keys that the query names and no visible item has. This includes the keys of `is:`, `not:` and the dates, and `tags` for `#x`. It does not have a value: `#x` is not in it when an item has another tag, and `@x` is never in it.
 - The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
 - A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
 - A query with no plain word outside each "or" and each "not" gives each item that passes. The items that the ranking does not find come last, the newest `updated` first. So `login || #bug` also gives a bug with no word `login`.

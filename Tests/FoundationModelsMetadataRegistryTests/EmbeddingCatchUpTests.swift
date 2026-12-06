@@ -77,7 +77,7 @@ extension EmbeddingTests {
 
     let first = try #require(matches.first)
     #expect(first.id == "a")
-    #expect(first.rankSignals?.cosine != 0.0)
+    #expect(try #require(first.rankSignals?.cosine) > 0.0)
   }
 
   @Test
@@ -134,8 +134,8 @@ extension EmbeddingTests {
     // instead of starting its own.
     #expect(embedder.embeddedBatches.count(where: { $0 == [item.block] }) == 1)
     #expect(recorder.diagnostics == [.embedCatchUp(pending: 1, total: 1)])
-    #expect(first.first?.rankSignals?.cosine != 0.0)
-    #expect(second.first?.rankSignals?.cosine != 0.0)
+    #expect(try #require(first.first?.rankSignals?.cosine) > 0.0)
+    #expect(try #require(second.first?.rankSignals?.cosine) > 0.0)
   }
 
   @Test
@@ -153,11 +153,13 @@ extension EmbeddingTests {
     let matches = try await searcher.matches(
       intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
-    // The tier's candidate ranking runs over the caught-up snapshot: the
-    // selected item carries a real cosine score, and no
-    // `.embeddingUnavailable` was reported on the way.
+    // The first search of this tier also embeds the catalog, and it reports
+    // no `.embeddingUnavailable`. A match of this tier has no signals, so the
+    // index shows the vectors.
     let catalogCount = Self.unembeddedItems.count
-    #expect(matches.first?.rankSignals?.cosine != 0.0)
+    #expect(matches.map(\.id) == ["a"])
+    #expect(await searcher.index.embedding(forID: "a") == [1, 0])
+    #expect(await searcher.index.embedding(forID: "b") == [0, 1])
     #expect(recorder.diagnostics == [.embedCatchUp(pending: catalogCount, total: catalogCount)])
   }
 
