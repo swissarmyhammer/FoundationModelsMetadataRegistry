@@ -4,12 +4,12 @@ import FoundationModelsExtras
 /// (plan.md §5, §8).
 ///
 /// A consumer that must build its searchers with no `await` uses
-/// `MetadataSearcher.init(index:mode:weights:embedder:selection:decision:onDiagnostic:)`
+/// `MetadataSearcher.init(index:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`
 /// over a not-yet-embedded index. Each searcher built that way embeds the
 /// whole catalog at its own first search, so two searchers over one catalog
 /// embed it two times. Build one `SharedCatalogEmbedding` from the index and
 /// the embedder, and give it to each searcher through
-/// `MetadataSearcher.init(sharing:mode:weights:selection:decision:onDiagnostic:)`.
+/// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
 /// Then the catalog is embedded one time in total:
 ///
 /// ```swift
@@ -60,7 +60,7 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   /// Makes a shared catalog embed over `index`, synchronously.
   ///
   /// Nothing is embedded here. The first search of a searcher built with
-  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:onDiagnostic:)`
+  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`
   /// over this value starts the catalog embed.
   ///
   /// - Parameters:
@@ -139,7 +139,7 @@ extension MetadataSearcher {
   /// Use this initializer when two or more searchers must search one
   /// catalog with different `mode`s or `weights`, and must be built with no
   /// `await`. Each searcher built with `init(index:mode:weights:embedder:
-  /// selection:decision:onDiagnostic:)` embeds the catalog at its own first search.
+  /// selection:decision:defaultQuery:onDiagnostic:)` embeds the catalog at its own first search.
   /// Searchers built with this initializer over one `shared` value cause
   /// one catalog embed in total.
   ///
@@ -166,6 +166,8 @@ extension MetadataSearcher {
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
   ///     (the default) to leave `.decision` unavailable.
+  ///   - defaultQuery: the query that applies when a query does not name
+  ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
   ///   - onDiagnostic: called for every diagnostic emitted while searching.
   ///     The shared catalog embed reports `.embedCatchUp` through the
   ///     `onDiagnostic` of `shared`, not through this one. Defaults to
@@ -176,6 +178,7 @@ extension MetadataSearcher {
     weights: Weights = Weights(),
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
+    defaultQuery: SearchQuery? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -187,6 +190,7 @@ extension MetadataSearcher {
       store: shared.store,
       selection: selection,
       decision: decision,
+      defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
   }

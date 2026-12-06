@@ -88,7 +88,9 @@ if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--start" {
   let searchTime = try await milliseconds {
     // A query with no word and no trigram ranks each item by cosine only:
     // each item with a vector.
-    withVector = try await child!.search(intent: "a", limit: Int.max).count
+    withVector = try await child!.search(
+      query: SearchQuery(parsing: "a", timeZone: .gmt), limit: .max, snippetLength: nil
+    ).hits.count
   }
   print("\(time) \(resident) \(withVector) \(embedder.catalogTexts.value) \(searchTime)")
   exit(EXIT_SUCCESS)
@@ -129,7 +131,9 @@ var searchTimes: [(query: String, milliseconds: Double, matches: Int)] = []
 for query in ScaleCorpus.queries(using: &generator) {
   var count = 0
   let time = try await milliseconds {
-    count = try await searcher!.search(intent: query, limit: itemCount).count
+    count = try await searcher!.search(
+      query: SearchQuery(parsing: query, timeZone: .gmt), limit: itemCount, snippetLength: nil
+    ).hits.count
   }
   searchTimes.append((query, time, count))
   log(String(format: "search %@: %.0f ms, %d matches", query, time, count))

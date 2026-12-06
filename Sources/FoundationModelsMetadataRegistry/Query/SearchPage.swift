@@ -1,0 +1,70 @@
+/// The tier that gave the order of a search.
+public enum SearchTier: String, Sendable, Hashable, Codable {
+  /// No tier: the query has no ranking text, so the newest items come first.
+  case listing
+
+  /// The retrieval tier: fused BM25, trigram and cosine signals. It makes an
+  /// order only. It makes no claim that an item is relevant.
+  case retrieval
+
+  /// The selection tier: a model session picks the matches.
+  case selection
+
+  /// The decision tier: a decision model answers one question about each
+  /// item.
+  case decision
+}
+
+/// One match of a search. It has no score: the order of the page is the
+/// result.
+public struct SearchHit<Item: SearchableMetadata>: Sendable {
+  /// The id of the item.
+  public let id: String
+
+  /// The item.
+  public let item: Item
+
+  /// The rendered block of the item, verbatim from the catalog.
+  public let block: String
+
+  /// The part of the indexed text with the words of the query, or `nil` when
+  /// the search did not ask for snippets.
+  public let snippet: SearchSnippet?
+}
+
+/// One page of a search.
+public struct SearchPage<Item: SearchableMetadata>: Sendable {
+  /// The matches, the best one first.
+  public let hits: [SearchHit<Item>]
+
+  /// The tier that gave the order.
+  public let tier: SearchTier
+
+  /// The cursor of the next page, or `nil` on the last page.
+  public let next: SearchCursor?
+}
+
+/// The matches of a search that have one parent.
+public struct SearchGroup<Item: SearchableMetadata>: Sendable {
+  /// The parent, or `nil` for an item with no parent, which is a group of its
+  /// own.
+  public let parent: MetadataReference?
+
+  /// The count of the matches of the group.
+  public let hitCount: Int
+
+  /// The best matches of the group, the best one first.
+  public let hits: [SearchHit<Item>]
+}
+
+/// One page of a search that groups its matches by their parent.
+public struct SearchGroupPage<Item: SearchableMetadata>: Sendable {
+  /// The groups, the group with the best match first.
+  public let groups: [SearchGroup<Item>]
+
+  /// The tier that gave the order.
+  public let tier: SearchTier
+
+  /// The cursor of the next page, or `nil` on the last page.
+  public let next: SearchCursor?
+}

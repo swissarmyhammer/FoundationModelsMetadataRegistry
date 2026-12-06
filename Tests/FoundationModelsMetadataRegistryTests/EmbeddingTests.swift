@@ -45,15 +45,15 @@ struct EmbeddingTests {
     )
 
     let keywordOnly = MetadataSearcher(items: [commit, status], weights: .init(cosine: 0.0))
-    let keywordOnlyMatches = try await keywordOnly.search(intent: query, limit: 5)
+    let keywordOnlyMatches = try await keywordOnly.matches(intent: query, limit: 5)
     #expect(!keywordOnlyMatches.contains { $0.id == "commit" })
 
     let searcher = MetadataSearcher(items: [commit, status], embedder: embedder)
-    let matches = try await searcher.search(intent: query, limit: 5)
+    let matches = try await searcher.matches(intent: query, limit: 5)
 
     let first = try #require(matches.first)
     #expect(first.id == "commit")
-    let signals = try #require(first.signals)
+    let signals = try #require(first.rankSignals)
     #expect(signals.bm25 == 0.0)
     #expect(signals.trigram == 0.0)
     #expect(signals.cosine > 0.0)
@@ -69,7 +69,7 @@ struct EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: "commit", limit: 5)
+    _ = try await searcher.matches(intent: "commit", limit: 5)
 
     #expect(recorder.diagnostics.contains(.embeddingUnavailable))
   }
@@ -98,7 +98,7 @@ struct EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: "commit", limit: 5)
+    _ = try await searcher.matches(intent: "commit", limit: 5)
 
     #expect(recorder.diagnostics.contains(.embeddingUnavailable))
   }
@@ -114,7 +114,7 @@ struct EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: "commit", limit: 5)
+    _ = try await searcher.matches(intent: "commit", limit: 5)
 
     #expect(!recorder.diagnostics.contains(.embeddingUnavailable))
   }
@@ -150,7 +150,7 @@ struct EmbeddingTests {
 
     let searcher = MetadataSearcher(index: index, embedder: workingEmbedder)
 
-    let cosineMatches = try await searcher.search(intent: query, limit: 5)
+    let cosineMatches = try await searcher.matches(intent: query, limit: 5)
     #expect(cosineMatches.first?.id == "commit")
 
     // A keyword query aimed at the item that carried no embedding must
@@ -158,10 +158,10 @@ struct EmbeddingTests {
     // caught that item up through `workingEmbedder`, which maps its
     // unregistered block to the all-zero vector. That vector gives a real
     // cosine of `0.0`, which ranks, but below the keyword match.
-    let keywordMatches = try await searcher.search(intent: "release health", limit: 5)
+    let keywordMatches = try await searcher.matches(intent: "release health", limit: 5)
     let firstKeywordMatch = try #require(keywordMatches.first)
     #expect(firstKeywordMatch.id == "status")
-    #expect(firstKeywordMatch.signals?.cosine == 0.0)
+    #expect(firstKeywordMatch.rankSignals?.cosine == 0.0)
   }
 
   /// Bounded because the gate has no timeout of its own: an update that
@@ -181,11 +181,11 @@ struct EmbeddingTests {
       gatedTexts: [branch.block],
     )
     let searcher = MetadataSearcher(items: [commit], embedder: embedder)
-    _ = try await searcher.search(intent: query, limit: 5)
+    _ = try await searcher.matches(intent: query, limit: 5)
     let updateTask = Task { await searcher.update(items: [commit, branch]) }
     await gate.waitForStart()
 
-    let matches = try await searcher.search(intent: query, limit: 5)
+    let matches = try await searcher.matches(intent: query, limit: 5)
     await gate.release()
     await updateTask.value
 

@@ -82,12 +82,12 @@ struct PooledEmbedderSearchTests {
       items: Self.items, embedder: PooledEmbedder(ref: Self.embeddingModel, pool: pool))
     #expect(await loader.loadCount == 0)
 
-    let matches = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+    let matches = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
     #expect(await loader.loadCount == 1)
     let first = try #require(matches.first)
     #expect(first.id == "a")
-    #expect(first.signals?.cosine != 0.0)
+    #expect(first.rankSignals?.cosine != 0.0)
     #expect(await searcher.index.embedding(forID: "a") == [1, 0])
     #expect(await searcher.index.embedding(forID: "b") == [0, 1])
   }
@@ -103,7 +103,7 @@ struct PooledEmbedderSearchTests {
     }
 
     for searcher in searchers {
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
     #expect(await loader.loadCount == 1)

@@ -8,6 +8,7 @@ selection tier lets an on-device LLM select catalog ids — never re-typed text.
 The package targets macOS 27+ and Swift 6.4 (Apple's on-device Foundation Models).
 
 ```swift
+import Foundation
 import FoundationModelsMetadataRegistry
 
 struct GitCommand: SearchableMetadata {
@@ -25,10 +26,11 @@ let commands = [
 ]
 
 let searcher = MetadataSearcher(items: commands, mode: .retrieval)
-let matches = try await searcher.search(intent: "commit changes to git", limit: 3)
+let query = try SearchQuery(parsing: "commit changes to git", timeZone: .current)
+let page = try await searcher.search(query: query, limit: 3, snippetLength: nil)
 
-for match in matches {
-    print("\(match.id)  score=\(match.score)")
+for hit in page.hits {
+    print(hit.id)
 }
 ```
 

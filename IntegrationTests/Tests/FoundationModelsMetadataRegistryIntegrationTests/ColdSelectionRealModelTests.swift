@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsMetadataRegistry
 import Testing
 import os
@@ -86,7 +87,10 @@ struct ColdSelectionRealModelTests {
     let searcher = SelectionScenario.makeSearcher(over: catalog, reporting: recorded)
 
     let matches = try await ModelAvailability.recordingEnvironmentFaults {
-      try await searcher.search(intent: intent, limit: catalog.count)
+      try await searcher.search(
+        query: SearchQuery(parsing: intent, timeZone: .gmt), limit: catalog.count,
+        snippetLength: nil
+      ).hits
     }
 
     #expect(

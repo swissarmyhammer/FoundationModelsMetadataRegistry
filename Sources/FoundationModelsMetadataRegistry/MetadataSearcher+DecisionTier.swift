@@ -85,22 +85,30 @@ extension MetadataSearcher {
   ///   - intent: the search query, which is also the state of the decision
   ///     session.
   ///   - limit: the maximum number of matches to return.
+  ///   - candidates: the positions of the snapshot to ask about, or `nil` to
+  ///     ask about each item.
   /// - Returns: the matches, with the `decision` tier and the signals that
   ///   ranked them.
   /// - Throws: what the decision session throws, or
   ///   `DecisionError.invalidResponse` when `config.question` makes a
   ///   question whose answer is not binary.
-  func decisionSearch(_ config: DecisionConfig, intent: String, limit: Int) async throws
-    -> TierAnswer
-  {
+  func decisionSearch(
+    _ config: DecisionConfig, intent: String, limit: Int, candidates filter: CandidateFilter? = nil,
+  ) async throws -> TierAnswer {
     guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .decision, signals: [], matches: [])
+      return TierAnswer(tier: .decision, signals: [], matches: [], snapshot: index)
     }
     let queryVector = await queryVector(for: intent)
     let snapshot = index
+    let positions = filter?(snapshot) ?? Array(snapshot.ids.indices)
+    guard !positions.isEmpty else {
+      return TierAnswer(tier: .decision, signals: [], matches: [], snapshot: snapshot)
+    }
     let retrieval = rankRetrieval(
-      intent: intent, queryVector: queryVector, limit: snapshot.count, over: snapshot)
-    let candidates = Self.candidates(in: snapshot, retrievalMatches: retrieval.matches)
+      intent: intent, queryVector: queryVector, limit: snapshot.count, over: snapshot,
+      candidates: positions)
+    let candidates = Self.candidates(
+      at: positions, in: snapshot, retrievalMatches: retrieval.matches)
 
     let probabilities = try await Self.probabilities(
       of: candidates, intent: intent, config: config)
@@ -110,26 +118,31 @@ extension MetadataSearcher {
       minimumProbability: config.minimumProbability,
       limit: limit,
     )
-    return TierAnswer(tier: .decision, signals: retrieval.signals + [.decision], matches: matches)
+    return TierAnswer(
+      tier: .decision, signals: retrieval.signals + [.decision], matches: matches,
+      snapshot: snapshot)
   }
 
-  /// Makes one candidate for each item of the snapshot, in catalog order.
+  /// Makes one candidate for each position, in catalog order.
   ///
   /// - Parameters:
+  ///   - positions: the positions of the candidates, in ascending order.
   ///   - snapshot: the index snapshot of the search.
   ///   - retrievalMatches: the retrieval matches over `snapshot`, in
   ///     retrieval order.
-  /// - Returns: one candidate for each item of `snapshot`, in catalog
+  /// - Returns: one candidate for each position, in catalog
   ///   order, with its retrieval signals and its tie-break rank.
   private static func candidates(
+    at positions: [Int],
     in snapshot: MetadataIndex<Item>,
     retrievalMatches: [Match<Item>],
   ) -> [DecisionCandidate] {
     let rankedByID = Dictionary(
       uniqueKeysWithValues: retrievalMatches.enumerated().map { position, match in
-        (match.id, (position: position, signals: match.signals))
+        (match.id, (position: position, signals: match.rankSignals))
       })
-    return snapshot.ids.enumerated().compactMap { catalogPosition, id in
+    return positions.compactMap { catalogPosition in
+      let id = snapshot.ids[catalogPosition]
       guard let item = snapshot.item(forID: id), let block = snapshot.block(forID: id) else {
         return nil
       }
@@ -242,8 +255,8 @@ extension MetadataSearcher {
         Match(
           id: candidate.id,
           block: candidate.block,
-          score: probability,
-          signals: candidate.signals,
+          rankScore: probability,
+          rankSignals: candidate.signals,
           item: candidate.item,
         )
       }

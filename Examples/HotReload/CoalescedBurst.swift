@@ -35,7 +35,7 @@ struct CoalescedBurstResult {
 ///     least the size of the largest catalog.
 /// - Returns: the embed calls, the catch-up diagnostics, and the final
 ///   search result.
-/// - Throws: the error of `search(intent:limit:)`.
+/// - Throws: the error of the search.
 func runCoalescedBurst(
   _ burst: [[Tool]],
   embeddingWith embedder: PooledEmbedder,
@@ -58,7 +58,7 @@ func runCoalescedBurst(
       await hold.waitUntilHeld()
     } else {
       let ids = Set(items.map(\.id))
-      while try await Set(searcher.search(intent: query, limit: limit).map(\.id)) != ids {
+      while try await Set(hits(for: query, in: searcher, limit: limit).map(\.id)) != ids {
         await Task.yield()
       }
     }
@@ -74,7 +74,7 @@ func runCoalescedBurst(
       if case .embedCatchUp = $0 { return true }
       return false
     },
-    searchResultIds: searcher.search(intent: query, limit: limit).map(\.id),
+    searchResultIds: hits(for: query, in: searcher, limit: limit).map(\.id),
   )
 }
 

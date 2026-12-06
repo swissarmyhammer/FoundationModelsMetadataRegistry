@@ -84,4 +84,19 @@ extension RegistryTelemetry {
       try await rankTimer(for: ranker).measure { try await body() }
     }
   }
+
+  /// Writes one log record for a model tier that failed, when the retrieval
+  /// tier answers in its place.
+  ///
+  /// - Parameters:
+  ///   - error: the error of the tier. The record has only its type.
+  ///   - tier: the tier.
+  static func logModelTierFailure(_ error: any Error, tier: Tier?) {
+    makeLogger().notice(
+      "a model tier failed; the retrieval tier gives the order.",
+      metadata: [
+        MetadataKey.searchTier: .string(tier?.rawValue ?? noTier),
+        MetadataKey.errorType: .string(String(reflecting: type(of: error))),
+      ])
+  }
 }

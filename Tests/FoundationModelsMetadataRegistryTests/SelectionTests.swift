@@ -72,8 +72,8 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    let first = try await searcher.search(intent: "first task", limit: 5)
-    let second = try await searcher.search(intent: "second task", limit: 5)
+    let first = try await searcher.matches(intent: "first task", limit: 5)
+    let second = try await searcher.matches(intent: "second task", limit: 5)
 
     #expect(first.map(\.id) == ["deploy"])
     #expect(second.map(\.id) == ["rollback"])
@@ -94,7 +94,7 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: [item], mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: "task", limit: 5)
+    let matches = try await searcher.matches(intent: "task", limit: 5)
 
     let call = try #require(model.calls.first)
     let instructions = try #require(call.instructions)
@@ -107,8 +107,8 @@ struct SelectionTests {
     // that picks, and a pick's score is the reciprocal of its rank in
     // the answer -- 1/1 for the only pick here -- with no per-signal
     // breakdown to carry.
-    #expect(match.score == 1.0)
-    #expect(match.signals == nil)
+    #expect(match.rankScore == 1.0)
+    #expect(match.rankSignals == nil)
   }
 
   // MARK: - Ids-only decode + verbatim lookup identity
@@ -119,7 +119,7 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: "roll back the last deploy", limit: 5)
+    let matches = try await searcher.matches(intent: "roll back the last deploy", limit: 5)
 
     #expect(matches.map(\.id) == ["rollback", "deploy"])
     #expect(
@@ -129,8 +129,8 @@ struct SelectionTests {
     // Same order-score rule as
     // `sessionPrefixUsesSummaryBlockWhileMatchesCarryTheFullRenderedBlock`:
     // the reciprocal of each pick's rank in the answer, and no signals.
-    #expect(matches.map(\.score) == [1.0, 1.0 / 2.0])
-    #expect(matches.allSatisfy { $0.signals == nil })
+    #expect(matches.map(\.rankScore) == [1.0, 1.0 / 2.0])
+    #expect(matches.allSatisfy { $0.rankSignals == nil })
   }
 
   @Test
@@ -139,7 +139,7 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: "roll back the last deploy", limit: 1)
+    let matches = try await searcher.matches(intent: "roll back the last deploy", limit: 1)
 
     #expect(matches.map(\.id) == ["rollback"])
   }
@@ -158,7 +158,7 @@ struct SelectionTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: "task", limit: 5)
+    let matches = try await searcher.matches(intent: "task", limit: 5)
 
     #expect(matches.map(\.id) == ["deploy", "rollback"])
     #expect(recorder.diagnostics.isEmpty)
@@ -174,7 +174,7 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: "task", limit: 2)
+    let matches = try await searcher.matches(intent: "task", limit: 2)
 
     #expect(matches.map(\.id) == ["deploy", "rollback"])
   }
@@ -193,7 +193,7 @@ struct SelectionTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: "nothing matches this", limit: 5)
+    let matches = try await searcher.matches(intent: "nothing matches this", limit: 5)
 
     #expect(matches.isEmpty)
     #expect(recorder.diagnostics.isEmpty)
@@ -207,7 +207,7 @@ struct SelectionTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: [FixtureItem](), mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: "anything", limit: 5)
+    let matches = try await searcher.matches(intent: "anything", limit: 5)
 
     #expect(matches.isEmpty)
     #expect(model.calls.isEmpty)
@@ -227,7 +227,7 @@ struct SelectionTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: "task", limit: 5)
+    let matches = try await searcher.matches(intent: "task", limit: 5)
 
     #expect(matches.map(\.id) == ["deploy"])
     #expect(recorder.diagnostics == [.unknownSelectedId(id: "not-a-real-id")])
@@ -239,7 +239,7 @@ struct SelectionTests {
   func selectionModeWithNoConfigStillThrowsSelectionTierUnavailable() async throws {
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection)
     await #expect(throws: SelectionTierUnavailable.self) {
-      _ = try await searcher.search(intent: "task", limit: 5)
+      _ = try await searcher.matches(intent: "task", limit: 5)
     }
   }
 }

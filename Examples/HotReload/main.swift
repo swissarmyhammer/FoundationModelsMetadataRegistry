@@ -73,7 +73,7 @@ let burstSearcher = MetadataSearcher(
 for (index, items) in burst.enumerated() {
   let before = burstLog.count
   await burstSearcher.update(items: items)
-  let found = try await burstSearcher.search(intent: query, limit: searchLimit).map(\.id)
+  let found = try await hits(for: query, in: burstSearcher, limit: searchLimit).map(\.id)
   Report.write(
     "step \(index + 1): update(items: \(items.map(\.id))) -> search(\"\(query)\") = \(found)")
   for diagnostic in burstLog.diagnostics(since: before) {
@@ -123,12 +123,12 @@ let selector = MetadataSearcher(
 /// The intent of each selection search of part 3.
 let selectionIntent = "write a file"
 
-let firstSelection = try await selector.search(intent: selectionIntent, limit: searchLimit).map(
+let firstSelection = try await hits(for: selectionIntent, in: selector, limit: searchLimit).map(
   \.id)
 Report.write("  candidates [\"toolA\"]: selected \(firstSelection)")
 
 await selector.update(items: [toolA, toolB])
-let secondSelection = try await selector.search(intent: selectionIntent, limit: searchLimit).map(
+let secondSelection = try await hits(for: selectionIntent, in: selector, limit: searchLimit).map(
   \.id)
 Report.write(
   "  after a real catalog change, candidates [\"toolA\", \"toolB\"]: selected \(secondSelection)")

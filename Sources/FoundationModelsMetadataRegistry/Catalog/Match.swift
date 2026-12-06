@@ -16,12 +16,28 @@ public struct Match<Item: SearchableMetadata>: Sendable {
   /// match. A retrieval match carries the fused, normalized score. A
   /// selection match carries the model's order as a reciprocal rank: the
   /// first pick scores `1.0`, the n-th pick `1 / n`.
-  public let score: Double
+  @available(
+    *, deprecated,
+    message:
+      "A search result has no score. Use the order of `search(query:limit:snippetLength:cursor:visible:)`."
+  )
+  public var score: Double { rankScore }
+
+  /// The value of `score`, for this package and its tests.
+  let rankScore: Double
 
   /// The raw per-signal scores that produced `score`, or `nil` for a
   /// selection match. No retrieval signal enters a selection, so a
   /// selection match always carries `nil`.
-  public let signals: Signals?
+  @available(
+    *, deprecated,
+    message:
+      "A search result has no signals. Use the order of `search(query:limit:snippetLength:cursor:visible:)`."
+  )
+  public var signals: Signals? { rankSignals }
+
+  /// The value of `signals`, for this package and its tests.
+  let rankSignals: Signals?
 
   /// The matched catalog item itself.
   public let item: Item
@@ -36,11 +52,17 @@ public struct Match<Item: SearchableMetadata>: Sendable {
   ///   - signals: the raw per-signal scores, or `nil` for a selection
   ///     match.
   ///   - item: the matched catalog item.
+  @available(*, deprecated, message: "Only a search makes a result.")
   public init(id: String, block: String, score: Double, signals: Signals?, item: Item) {
+    self.init(id: id, block: block, rankScore: score, rankSignals: signals, item: item)
+  }
+
+  /// Creates one result, as the public initializer does.
+  init(id: String, block: String, rankScore: Double, rankSignals: Signals?, item: Item) {
     self.id = id
     self.block = block
-    self.score = score
-    self.signals = signals
+    self.rankScore = rankScore
+    self.rankSignals = rankSignals
     self.item = item
   }
 }

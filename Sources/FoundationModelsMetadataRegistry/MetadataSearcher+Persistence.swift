@@ -40,6 +40,8 @@ extension MetadataSearcher where Item: Codable {
   ///     the keyword signals only.
   ///   - selection: this searcher's selection tier configuration, or `nil`.
   ///   - decision: this searcher's decision tier configuration, or `nil`.
+  ///   - defaultQuery: the query that applies when a query does not name
+  ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
   ///   - onDiagnostic: called for every diagnostic, also those of the
   ///     stored catalog. Defaults to logging via `MetadataDiagnostic.log(_:)`.
   public init(
@@ -49,6 +51,7 @@ extension MetadataSearcher where Item: Codable {
     embedder: (any PooledEmbedding)?,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
+    defaultQuery: SearchQuery? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) async {
     let store = CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic)
@@ -63,6 +66,7 @@ extension MetadataSearcher where Item: Codable {
       catchUpAtFirstSearch: false,
       selection: selection,
       decision: decision,
+      defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
     if embedder != nil, index.pendingEmbeddingCount > 0 {
@@ -94,14 +98,14 @@ extension MetadataSearcher {
 extension SharedCatalogEmbedding where Item: Codable {
   /// Makes a shared catalog embed over the catalog stored in
   /// `persistence.folder`. Each searcher built over it with
-  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:onDiagnostic:)`
+  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`
   /// saves its changes there.
   ///
   /// The stored items and vectors are read here, with no embed. The first
   /// search of any sharing searcher embeds the stored entries that have no
   /// vector, one time, as for a shared embed with no persistence. The stored
   /// catalog is dropped on the same terms as for
-  /// `MetadataSearcher.init(persistence:mode:weights:embedder:selection:decision:onDiagnostic:)`.
+  /// `MetadataSearcher.init(persistence:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`.
   ///
   /// Each sharing searcher saves after each change and each embed. A save
   /// writes only what differs from the stored catalog, so when the sharing

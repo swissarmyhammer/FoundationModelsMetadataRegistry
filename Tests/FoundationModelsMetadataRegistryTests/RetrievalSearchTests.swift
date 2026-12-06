@@ -51,7 +51,7 @@ struct RetrievalSearchTests {
   @Test
   func deployQueryRanksTheDeployItemFirstViaIdFieldWeightingAlone() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "deploy", limit: 5)
+    let matches = try await searcher.matches(intent: "deploy", limit: 5)
 
     let first = try #require(matches.first)
     #expect(first.id == "deploy")
@@ -62,11 +62,11 @@ struct RetrievalSearchTests {
   @Test
   func matchScoreIsNormalizedAndSignalsCarryRawBm25AndTrigramWithCosineAbsent() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "deploy", limit: 5)
+    let matches = try await searcher.matches(intent: "deploy", limit: 5)
 
     let first = try #require(matches.first)
-    #expect(first.score >= 0.0 && first.score <= 1.0)
-    let signals = try #require(first.signals)
+    #expect(first.rankScore >= 0.0 && first.rankScore <= 1.0)
+    let signals = try #require(first.rankSignals)
     #expect(signals.bm25 > 0.0)
     #expect(signals.trigram > 0.0)
     #expect(signals.cosine == 0.0)
@@ -78,10 +78,10 @@ struct RetrievalSearchTests {
   func searchTruncatesResultsToLimit() async throws {
     // "release" appears in both `rollback`'s and `status`'s blocks.
     let searcher = MetadataSearcher(items: Self.catalog)
-    let unlimited = try await searcher.search(intent: "release", limit: 5)
+    let unlimited = try await searcher.matches(intent: "release", limit: 5)
     #expect(unlimited.count == 2)
 
-    let limited = try await searcher.search(intent: "release", limit: 1)
+    let limited = try await searcher.matches(intent: "release", limit: 1)
     #expect(limited.count == 1)
     #expect(limited.first?.id == unlimited.first?.id)
   }
@@ -89,14 +89,14 @@ struct RetrievalSearchTests {
   @Test
   func searchWithZeroLimitReturnsNoMatches() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "deploy", limit: 0)
+    let matches = try await searcher.matches(intent: "deploy", limit: 0)
     #expect(matches.isEmpty)
   }
 
   @Test
   func searchWithNegativeLimitReturnsNoMatchesRatherThanCrashing() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "deploy", limit: -1)
+    let matches = try await searcher.matches(intent: "deploy", limit: -1)
     #expect(matches.isEmpty)
   }
 
@@ -105,21 +105,21 @@ struct RetrievalSearchTests {
   @Test
   func emptyQueryReturnsNoMatches() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "", limit: 5)
+    let matches = try await searcher.matches(intent: "", limit: 5)
     #expect(matches.isEmpty)
   }
 
   @Test
   func queryWithNoLexicalOrFuzzyOverlapReturnsNoMatches() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "qxjklmzvbwq", limit: 5)
+    let matches = try await searcher.matches(intent: "qxjklmzvbwq", limit: 5)
     #expect(matches.isEmpty)
   }
 
   @Test
   func emptyCatalogReturnsNoMatches() async throws {
     let searcher = MetadataSearcher(items: [FixtureItem]())
-    let matches = try await searcher.search(intent: "deploy", limit: 5)
+    let matches = try await searcher.matches(intent: "deploy", limit: 5)
     #expect(matches.isEmpty)
   }
 
@@ -134,11 +134,11 @@ struct RetrievalSearchTests {
     // must not appear at all -- the absent-signal rule pushed to the
     // weight-zero case.
     let withTrigram = MetadataSearcher(items: Self.catalog)
-    let matchesWithTrigram = try await withTrigram.search(intent: "kubernetess", limit: 5)
+    let matchesWithTrigram = try await withTrigram.matches(intent: "kubernetess", limit: 5)
     #expect(matchesWithTrigram.contains { $0.id == "deploy" })
 
     let withoutTrigram = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
-    let matchesWithoutTrigram = try await withoutTrigram.search(intent: "kubernetess", limit: 5)
+    let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "kubernetess", limit: 5)
     #expect(matchesWithoutTrigram.isEmpty)
   }
 
@@ -148,14 +148,14 @@ struct RetrievalSearchTests {
     // must normalize to exactly 1.0 -- not divided by a ceiling that
     // still counts trigram's unreachable share.
     let searcher = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
-    let matches = try await searcher.search(intent: "deploy", limit: 1)
+    let matches = try await searcher.matches(intent: "deploy", limit: 1)
 
     let first = try #require(matches.first)
-    #expect(abs(first.score - 1.0) < 1e-9)
+    #expect(abs(first.rankScore - 1.0) < 1e-9)
     // The raw trigram signal is still reported for explainability even
     // though a zero weight excludes it from fusion -- it's the fusion
     // and normalization ceiling that ignore it, not `Signals` itself.
-    #expect(first.signals?.trigram ?? 0.0 > 0.0)
+    #expect(first.rankSignals?.trigram ?? 0.0 > 0.0)
   }
 
   // MARK: - Diagnostic forwarding
@@ -183,7 +183,7 @@ struct RetrievalSearchTests {
   func selectionModeThrowsSelectionTierUnavailable() async throws {
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection)
     await #expect(throws: SelectionTierUnavailable.self) {
-      _ = try await searcher.search(intent: "deploy", limit: 5)
+      _ = try await searcher.matches(intent: "deploy", limit: 5)
     }
   }
 
@@ -192,11 +192,11 @@ struct RetrievalSearchTests {
     let retrieval = MetadataSearcher(items: Self.catalog, mode: .retrieval)
     let auto = MetadataSearcher(items: Self.catalog, mode: .auto)
 
-    let retrievalMatches = try await retrieval.search(intent: "deploy", limit: 5)
-    let autoMatches = try await auto.search(intent: "deploy", limit: 5)
+    let retrievalMatches = try await retrieval.matches(intent: "deploy", limit: 5)
+    let autoMatches = try await auto.matches(intent: "deploy", limit: 5)
 
     #expect(autoMatches.map(\.id) == retrievalMatches.map(\.id))
-    #expect(autoMatches.map(\.score) == retrievalMatches.map(\.score))
+    #expect(autoMatches.map(\.rankScore) == retrievalMatches.map(\.rankScore))
   }
 
   // MARK: - Tie-break: first-seen catalog order
@@ -220,11 +220,11 @@ struct RetrievalSearchTests {
   @Test
   func tieBreakFavorsFirstSeenCatalogOrder() async throws {
     let firstOrder = MetadataSearcher(items: [Self.crossoverOne, Self.crossoverTwo])
-    let firstMatches = try await firstOrder.search(intent: "twinword", limit: 2)
+    let firstMatches = try await firstOrder.matches(intent: "twinword", limit: 2)
 
     #expect(firstMatches.map(\.id) == ["twin-one", "twinword"])
     let firstScores = try #require(
-      firstMatches.count == 2 ? (firstMatches[0].score, firstMatches[1].score) : nil)
+      firstMatches.count == 2 ? (firstMatches[0].rankScore, firstMatches[1].rankScore) : nil)
     #expect(abs(firstScores.0 - firstScores.1) < 1e-9)
 
     // Reversing catalog order with everything else unchanged must flip
@@ -232,11 +232,11 @@ struct RetrievalSearchTests {
     // order rather than, say, id string ordering (which would pick
     // "twin-one" either way) or some fixed/accidental array position.
     let secondOrder = MetadataSearcher(items: [Self.crossoverTwo, Self.crossoverOne])
-    let secondMatches = try await secondOrder.search(intent: "twinword", limit: 2)
+    let secondMatches = try await secondOrder.matches(intent: "twinword", limit: 2)
 
     #expect(secondMatches.map(\.id) == ["twinword", "twin-one"])
     let secondScores = try #require(
-      secondMatches.count == 2 ? (secondMatches[0].score, secondMatches[1].score) : nil,
+      secondMatches.count == 2 ? (secondMatches[0].rankScore, secondMatches[1].rankScore) : nil,
     )
     #expect(abs(secondScores.0 - secondScores.1) < 1e-9)
   }
@@ -246,8 +246,8 @@ struct RetrievalSearchTests {
     let defaulted = MetadataSearcher(items: Self.catalog)
     let auto = MetadataSearcher(items: Self.catalog, mode: .auto)
 
-    let defaultedMatches = try await defaulted.search(intent: "deploy", limit: 5)
-    let autoMatches = try await auto.search(intent: "deploy", limit: 5)
+    let defaultedMatches = try await defaulted.matches(intent: "deploy", limit: 5)
+    let autoMatches = try await auto.matches(intent: "deploy", limit: 5)
 
     #expect(defaultedMatches.map(\.id) == autoMatches.map(\.id))
   }
@@ -261,7 +261,7 @@ struct RetrievalSearchTests {
     // same ids, same fused scores, and -- the point of this test -- the
     // same raw per-signal `Signals`, guarding the Hit -> Match mapping.
     let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.search(intent: "deploy", limit: 5)
+    let matches = try await searcher.matches(intent: "deploy", limit: 5)
 
     let index = MetadataIndex(items: Self.catalog)
     let hits = HybridRanker.topMatches(
@@ -275,7 +275,7 @@ struct RetrievalSearchTests {
 
     #expect(!hits.isEmpty)
     #expect(matches.map(\.id) == hits.map(\.id))
-    #expect(matches.map(\.score) == hits.map(\.score))
-    #expect(matches.map(\.signals) == hits.map { Optional($0.signals) })
+    #expect(matches.map(\.rankScore) == hits.map(\.score))
+    #expect(matches.map(\.rankSignals) == hits.map { Optional($0.signals) })
   }
 }

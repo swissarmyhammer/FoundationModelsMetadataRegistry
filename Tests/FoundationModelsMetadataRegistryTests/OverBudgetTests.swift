@@ -110,7 +110,7 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     let call = try #require(model.calls.first)
     #expect(model.calls.count == 1)
@@ -124,7 +124,7 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model, capacityCharacterLimit: Self.forcedOverBudgetLimit)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     let expectedPrompts = Self.catalogIDs.map {
       ExpectedSelectionPrompt.request(for: Self.intent, ids: [$0])
@@ -140,7 +140,7 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model, capacityCharacterLimit: Self.forcedOverBudgetLimit)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // The tier splits rather than cuts, so the prompt count is the run
     // count and the runs follow catalog order.
@@ -158,7 +158,7 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model, capacityCharacterLimit: Self.forcedOverBudgetLimit)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     let instructions = model.calls.map(\.instructions)
     #expect(instructions.count == Self.catalog.count)
@@ -178,8 +178,8 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model, capacityCharacterLimit: Self.forcedOverBudgetLimit)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // Nothing stays from one search to the next: each search makes one
     // prompt for each of its runs.
@@ -200,7 +200,7 @@ struct OverBudgetTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // The selection path runs no retrieval at all now, so it reports
     // neither a cut nor the `.embeddingUnavailable` a ranking pass with
@@ -220,7 +220,7 @@ struct OverBudgetTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     #expect(recorder.diagnostics.isEmpty)
   }
@@ -237,7 +237,7 @@ struct OverBudgetTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // An empty catalog splits into no runs at all, so there is nothing
     // to prompt and nothing to report.
@@ -265,7 +265,7 @@ struct OverBudgetTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     #expect(matches.map(\.id) == ["alpha", "charlie"])
     #expect(recorder.diagnostics.isEmpty)
@@ -283,7 +283,7 @@ struct OverBudgetTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     #expect(matches.map(\.id) == ["alpha"])
     #expect(recorder.diagnostics == [.unknownSelectedId(id: "not-a-real-id")])
@@ -313,14 +313,14 @@ struct OverBudgetTests {
     let config = SelectionConfig(model: model, capacityCharacterLimit: Self.forcedOverBudgetLimit)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // No retrieval signal enters a selection: a pick's score is the
     // reciprocal of its rank in the answer (1/1, then 1/2), and there is
     // no per-signal breakdown to carry.
     #expect(matches.map(\.id) == ["charlie", "alpha"])
-    #expect(matches.map(\.score) == [1.0, 1.0 / 2.0])
-    #expect(matches.allSatisfy { $0.signals == nil })
+    #expect(matches.map(\.rankScore) == [1.0, 1.0 / 2.0])
+    #expect(matches.allSatisfy { $0.rankSignals == nil })
   }
 
   // MARK: - Budget boundary
@@ -336,8 +336,8 @@ struct OverBudgetTests {
     )
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // The boundary itself (`==`) is under budget, as the "at or under"
     // documentation of `capacityCharacterLimit` says: each search makes one
@@ -358,9 +358,9 @@ struct OverBudgetTests {
     )
     let searcher = MetadataSearcher(items: Self.catalog, mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
     let promptsAfterFirstSearch = model.calls.count
-    _ = try await searcher.search(intent: Self.intent, limit: Self.searchLimit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.searchLimit)
 
     // One character over the budget is enough to split the catalog. How
     // many runs the split makes depends on the entry sizes of the fixture,

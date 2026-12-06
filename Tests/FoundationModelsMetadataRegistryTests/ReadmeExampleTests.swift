@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsMetadataRegistry
 import Testing
 
@@ -67,9 +68,10 @@ struct ReadmeExampleTests {
   @Test("the README example returns its limit of matches, commit first")
   func commitRanksFirstForTheReadmeQuery() async throws {
     let searcher = MetadataSearcher(items: Self.commands, mode: .retrieval)
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let query = try SearchQuery(parsing: Self.intent, timeZone: .current)
+    let page = try await searcher.search(query: query, limit: Self.limit, snippetLength: nil)
 
-    let rankedIDs = matches.map(\.id)
+    let rankedIDs = page.hits.map(\.id)
     #expect(
       rankedIDs.count == Self.limit,
       "The README shows a limit of \(Self.limit) matches; got \(rankedIDs).",
@@ -125,7 +127,8 @@ struct ReadmeExampleTests {
     commands.map { #"GitCommand(id: "\#($0.id)", block: "\#($0.block)")"# }
       + [
         "let searcher = MetadataSearcher(items: commands, mode: .retrieval)",
-        #"let matches = try await searcher.search(intent: "\#(intent)", limit: \#(limit))"#,
+        #"let query = try SearchQuery(parsing: "\#(intent)", timeZone: .current)"#,
+        "let page = try await searcher.search(query: query, limit: \(limit), snippetLength: nil)",
       ]
   }
 }

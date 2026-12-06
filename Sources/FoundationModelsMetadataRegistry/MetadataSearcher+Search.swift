@@ -221,18 +221,43 @@ extension MetadataSearcher {
   ///   `DecisionTierUnavailable` when `mode == .decision` and no decision
   ///   tier is configured (`init(..., decision:)`); otherwise whatever the
   ///   underlying selection session or decision session throws.
+  @available(
+    *, deprecated, message: "Use `search(query:limit:snippetLength:cursor:visible:)`."
+  )
   public func search(intent: String, limit: Int) async throws -> [Match<Item>] {
-    let attributes: SpanAttributes = [
-      RegistryTelemetry.AttributeKey.searchMode: .string(mode.rawValue),
-      RegistryTelemetry.AttributeKey.searchLimit: limit.toSpanAttribute(),
-    ]
-    return try await RegistryTelemetry.withTracedSpan(
-      RegistryTelemetry.SpanName.search,
-      attributes: attributes,
-    ) { span in
-      try await self.answer(intent: intent, limit: limit, recordingIn: span)
+    try await matches(intent: intent, limit: limit)
+  }
+
+  /// Does the work of `search(intent:limit:)`. The tests of this package read
+  /// the scores of a ranking here.
+  func matches(intent: String, limit: Int) async throws -> [Match<Item>] {
+    try await recordedSearch(limit: limit) {
+      await self.catchUpEmbeddingsBeforeFirstSearch()
+      let answer = try await self.tierAnswer(self.tierRoute, intent: intent, limit: limit)
+      return SearchAnswer(
+        value: answer.matches, tier: answer.tier, signals: answer.signals,
+        count: answer.matches.count)
     }
   }
+
+  /// The result of one search, and the facts about it that the search span
+  /// records.
+  struct SearchAnswer<Value> {
+    /// The result.
+    let value: Value
+
+    /// The tier that answered.
+    let tier: RegistryTelemetry.Tier
+
+    /// The signals that ranked the answer, in a fixed order.
+    let signals: [RegistryTelemetry.Signal]
+
+    /// The count of matches or groups.
+    let count: Int
+  }
+
+  /// Which positions of an index a tier ranks, in ascending order.
+  typealias CandidateFilter = (MetadataIndex<Item>) -> [Int]
 
   /// The answer of one tier, and the facts about it that the search span records.
   struct TierAnswer: Sendable {
@@ -244,6 +269,9 @@ extension MetadataSearcher {
 
     /// The matches of the answer.
     let matches: [Match<Item>]
+
+    /// The index that the tier ranked.
+    let snapshot: MetadataIndex<Item>
   }
 
   /// The tier that `mode` selects for one search.
@@ -280,7 +308,7 @@ extension MetadataSearcher {
   /// The tier that `mode` selects now: `.auto` selects the decision tier
   /// when one is configured, else the selection tier when one is
   /// configured, else the retrieval tier.
-  private var tierRoute: TierRoute {
+  var tierRoute: TierRoute {
     switch mode {
     case .retrieval:
       .retrieval
@@ -294,40 +322,45 @@ extension MetadataSearcher {
     }
   }
 
-  /// Does the work of `search(intent:limit:)` in its span.
+  /// Runs one search in its span, and records its facts and its duration.
   ///
   /// Records one `RegistryTelemetry.MetricName.searchDuration` value, also
   /// when the search throws. The `tier` dimension of a search that returns
   /// is the tier that the span records.
   ///
   /// - Parameters:
-  ///   - intent: the search query.
-  ///   - limit: the maximum number of matches to return.
-  ///   - span: the `search` span, which gets the catalog size, the tier,
-  ///     the signals and the count of matches.
-  /// - Returns: the matches of the tier that `mode` selects.
-  /// - Throws: what `tierAnswer(_:intent:limit:)` throws.
-  private func answer(intent: String, limit: Int, recordingIn span: any Span) async throws
-    -> [Match<Item>]
-  {
-    let start = ContinuousClock.now
-    await catchUpEmbeddingsBeforeFirstSearch()
-    span.attributes[RegistryTelemetry.AttributeKey.catalogSize] = index.count
-    let route = tierRoute
-    let answer: TierAnswer
-    do {
-      answer = try await tierAnswer(route, intent: intent, limit: limit)
-    } catch {
+  ///   - limit: the maximum number of results, for the span.
+  ///   - operation: the search.
+  /// - Returns: the result of the search.
+  /// - Throws: what `operation` throws.
+  func recordedSearch<Value>(
+    limit: Int, _ operation: nonisolated(nonsending) () async throws -> SearchAnswer<Value>,
+  ) async throws -> Value {
+    let attributes: SpanAttributes = [
+      RegistryTelemetry.AttributeKey.searchMode: .string(mode.rawValue),
+      RegistryTelemetry.AttributeKey.searchLimit: limit.toSpanAttribute(),
+      RegistryTelemetry.AttributeKey.catalogSize: index.count.toSpanAttribute(),
+    ]
+    let failureTier = tierRoute.tier
+    return try await RegistryTelemetry.withTracedSpan(
+      RegistryTelemetry.SpanName.search, attributes: attributes,
+    ) { span in
+      let start = ContinuousClock.now
+      let answer: SearchAnswer<Value>
+      do {
+        answer = try await operation()
+      } catch {
+        RegistryTelemetry.recordSearchDuration(
+          start.duration(to: .now), tier: failureTier, outcome: .error)
+        throw error
+      }
       RegistryTelemetry.recordSearchDuration(
-        start.duration(to: .now), tier: route.tier, outcome: .error)
-      throw error
+        start.duration(to: .now), tier: answer.tier, outcome: .success)
+      span.attributes[RegistryTelemetry.AttributeKey.searchTier] = answer.tier.rawValue
+      span.attributes[RegistryTelemetry.AttributeKey.searchRankers] = answer.signals.map(\.rawValue)
+      span.attributes[RegistryTelemetry.AttributeKey.searchResultCount] = answer.count
+      return answer.value
     }
-    RegistryTelemetry.recordSearchDuration(
-      start.duration(to: .now), tier: answer.tier, outcome: .success)
-    span.attributes[RegistryTelemetry.AttributeKey.searchTier] = answer.tier.rawValue
-    span.attributes[RegistryTelemetry.AttributeKey.searchRankers] = answer.signals.map(\.rawValue)
-    span.attributes[RegistryTelemetry.AttributeKey.searchResultCount] = answer.matches.count
-    return answer.matches
   }
 
   /// Answers one search with the tier of `route`.
@@ -336,20 +369,24 @@ extension MetadataSearcher {
   ///   - route: the tier that `mode` selected.
   ///   - intent: the search query.
   ///   - limit: the maximum number of matches to return.
+  ///   - candidates: the positions to rank, or `nil` to rank each item.
   /// - Returns: the answer of the tier.
   /// - Throws: `SelectionTierUnavailable` when `route` is
   ///   `selectionUnavailable`; `DecisionTierUnavailable` when `route` is
   ///   `decisionUnavailable`; otherwise whatever the underlying selection
   ///   session or decision session throws.
-  private func tierAnswer(_ route: TierRoute, intent: String, limit: Int) async throws -> TierAnswer
-  {
+  func tierAnswer(
+    _ route: TierRoute, intent: String, limit: Int, candidates: CandidateFilter? = nil,
+  ) async throws -> TierAnswer {
     switch route {
     case .retrieval:
-      return await retrievalSearch(intent: intent, limit: limit)
+      return await retrievalSearch(intent: intent, limit: limit, candidates: candidates)
     case .selection(let selection):
-      return try await Self.selectionSearch(selection, intent: intent, limit: limit)
+      let filtered = candidates.map { filteredSelection(selection, to: $0(selection.snapshot)) }
+      return try await Self.selectionSearch(filtered ?? selection, intent: intent, limit: limit)
     case .decision(let config):
-      return try await decisionSearch(config, intent: intent, limit: limit)
+      return try await decisionSearch(
+        config, intent: intent, limit: limit, candidates: candidates)
     case .selectionUnavailable:
       throw SelectionTierUnavailable()
     case .decisionUnavailable:
@@ -358,6 +395,28 @@ extension MetadataSearcher {
   }
 
   // MARK: - Selection tier (plan.md §6, via FoundationModelsRanker)
+
+  /// A selection tier over some items of the catalog of another one.
+  ///
+  /// - Parameters:
+  ///   - selection: the tier of the whole catalog.
+  ///   - positions: the positions of the items in `selection.snapshot`.
+  /// - Returns: `selection` itself when `positions` has each item, so the
+  ///   prefix of the whole catalog is not assembled again.
+  private func filteredSelection(_ selection: ConfiguredSelectionTier, to positions: [Int])
+    -> ConfiguredSelectionTier
+  {
+    let snapshot = selection.snapshot
+    guard positions.count < snapshot.count, let selectionConfig else { return selection }
+    let onDiagnostic = onDiagnostic
+    let tier = SelectionTier(
+      catalog: FilteredSelectionCatalog(
+        ids: positions.map { snapshot.ids[$0] }, catalog: snapshot),
+      config: selectionConfig,
+      onDiagnostic: { onDiagnostic(MetadataDiagnostic($0)) },
+    )
+    return (tier: tier, snapshot: snapshot, candidateCount: positions.count)
+  }
 
   /// Answers one `.selection`/`.auto` search through FoundationModelsRanker's `SelectionTier`.
   ///
@@ -397,15 +456,17 @@ extension MetadataSearcher {
   ) async throws -> TierAnswer {
     let snapshot = selection.snapshot
     let selectionMatches = try await RegistryTelemetry.withTracedRank(
-      .selection, rankedCount: snapshot.count
+      .selection, rankedCount: selection.candidateCount
     ) {
       try await selection.tier.search(intent: intent, limit: limit)
     }
     let matches = selectionMatches.compactMap { match -> Match<Item>? in
       guard let item = snapshot.item(forID: match.id) else { return nil }
       return Match(
-        id: match.id, block: match.block, score: match.score, signals: match.signals, item: item)
+        id: match.id, block: match.block, rankScore: match.score, rankSignals: match.signals,
+        item: item)
     }
-    return TierAnswer(tier: .selection, signals: [.selection], matches: matches)
+    return TierAnswer(
+      tier: .selection, signals: [.selection], matches: matches, snapshot: snapshot)
   }
 }

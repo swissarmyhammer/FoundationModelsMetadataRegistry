@@ -188,7 +188,7 @@ struct DecisionTierTests {
   /// - Throws: what the retrieval search throws.
   static func retrievalIDs(over items: [FixtureItem] = catalog) async throws -> [String] {
     let retrieval = MetadataSearcher(items: items, mode: .retrieval)
-    return try await retrieval.search(intent: intent, limit: items.count).map(\.id)
+    return try await retrieval.matches(intent: intent, limit: items.count).map(\.id)
   }
 
   /// Gives a P(yes) of `highProbability` for each item of `items`.
@@ -211,7 +211,7 @@ struct DecisionTierTests {
       })
     let searcher = Self.makeSearcher(Self.makeConfig(Self.makeModel(probabilities)))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(matches.map(\.id) == reversed)
   }
@@ -221,25 +221,25 @@ struct DecisionTierTests {
     let model = Self.makeModel(["status": Self.highProbability])
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
-    #expect(matches.map(\.score) == [Self.highProbability])
+    #expect(matches.map(\.rankScore) == [Self.highProbability])
   }
 
   @Test
   func eachDecisionMatchKeepsTheRetrievalSignalsOfItsCandidate() async throws {
     let retrieval = MetadataSearcher(items: Self.catalog, mode: .retrieval)
     let retrievalMatch = try #require(
-      try await retrieval.search(intent: Self.intent, limit: Self.limit).first(where: {
+      try await retrieval.matches(intent: Self.intent, limit: Self.limit).first(where: {
         $0.id == "status"
       }))
     let model = Self.makeModel(["status": Self.highProbability])
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
     let match = try #require(
-      try await searcher.search(intent: Self.intent, limit: Self.limit).first)
+      try await searcher.matches(intent: Self.intent, limit: Self.limit).first)
 
-    #expect(match.signals == retrievalMatch.signals)
+    #expect(match.rankSignals == retrievalMatch.rankSignals)
   }
 
   @Test
@@ -247,7 +247,7 @@ struct DecisionTierTests {
     let probabilities = Self.highProbabilities(for: Self.catalog)
     let searcher = Self.makeSearcher(Self.makeConfig(Self.makeModel(probabilities)))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.smallLimit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.smallLimit)
 
     #expect(matches.count == Self.smallLimit)
   }
@@ -266,7 +266,7 @@ struct DecisionTierTests {
     let model = Self.makeModel()
     let searcher = Self.makeSearcher(Self.makeConfig(model), items: Self.widerCatalog)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     let askedIDs = model.batches.flatMap(\.questions).map(Self.candidateID)
     #expect(askedIDs == Self.widerCatalog.map(\.id))
@@ -277,7 +277,7 @@ struct DecisionTierTests {
     let model = Self.makeModel([Self.lastHiddenID: Self.highProbability])
     let searcher = Self.makeSearcher(Self.makeConfig(model), items: Self.widerCatalog)
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(matches.map(\.id) == [Self.lastHiddenID])
   }
@@ -288,9 +288,9 @@ struct DecisionTierTests {
     let searcher = Self.makeSearcher(Self.makeConfig(model), items: Self.widerCatalog)
 
     let match = try #require(
-      try await searcher.search(intent: Self.intent, limit: Self.limit).first)
+      try await searcher.matches(intent: Self.intent, limit: Self.limit).first)
 
-    #expect(match.signals == Self.noSignals)
+    #expect(match.rankSignals == Self.noSignals)
   }
 
   @Test
@@ -300,7 +300,7 @@ struct DecisionTierTests {
     let model = Self.makeModel(Self.highProbabilities(for: Self.widerCatalog))
     let searcher = Self.makeSearcher(Self.makeConfig(model), items: Self.widerCatalog)
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(matches.map(\.id) == retrievalIDs + unrankedIDs)
   }
@@ -310,7 +310,7 @@ struct DecisionTierTests {
     let model = Self.makeModel()
     let searcher = Self.makeSearcher(Self.makeConfig(model), items: [])
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.batches.isEmpty)
   }
@@ -322,7 +322,7 @@ struct DecisionTierTests {
     let model = Self.makeModel()
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.batches.count == 1)
   }
@@ -333,7 +333,7 @@ struct DecisionTierTests {
     let config = Self.makeConfig(model, batchSize: Self.largeBatchSize)
     let searcher = Self.makeSearcher(config, items: Self.largeCatalog)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.batches.map(\.questions.count) == Self.largeCatalogBatchSizes)
   }
@@ -344,7 +344,7 @@ struct DecisionTierTests {
     let config = Self.makeConfig(model, batchSize: Self.largeBatchSize)
     let searcher = Self.makeSearcher(config, items: Self.largeCatalog)
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.executorCount == 1)
   }
@@ -354,7 +354,7 @@ struct DecisionTierTests {
     let model = Self.makeModel()
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.batches.map(\.state) == [.text(Self.intent)])
   }
@@ -364,7 +364,7 @@ struct DecisionTierTests {
     let model = Self.makeModel()
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    _ = try await searcher.search(intent: Self.intent, limit: 0)
+    _ = try await searcher.matches(intent: Self.intent, limit: 0)
 
     #expect(model.batches.isEmpty)
   }
@@ -374,7 +374,7 @@ struct DecisionTierTests {
     let model = Self.makeModel(["status": Self.highProbability])
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: 0)
+    let matches = try await searcher.matches(intent: Self.intent, limit: 0)
 
     #expect(matches.isEmpty)
   }
@@ -388,7 +388,7 @@ struct DecisionTierTests {
     ])
     let searcher = Self.makeSearcher(Self.makeConfig(model))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(matches.map(\.id) == ["status"])
   }
@@ -399,7 +399,7 @@ struct DecisionTierTests {
       uniqueKeysWithValues: Self.catalog.map { ($0.id, Self.lowProbability) })
     let searcher = Self.makeSearcher(Self.makeConfig(Self.makeModel(probabilities)))
 
-    let matches = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    let matches = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(matches.isEmpty)
   }
@@ -411,7 +411,7 @@ struct DecisionTierTests {
     let searcher = MetadataSearcher(items: Self.catalog, mode: .decision)
 
     await #expect(throws: DecisionTierUnavailable.self) {
-      _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+      _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
     }
   }
 
@@ -422,7 +422,7 @@ struct DecisionTierTests {
     let searcher = MetadataSearcher(
       items: Self.catalog, mode: .auto, selection: selection, decision: Self.makeConfig(model))
 
-    _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+    _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
 
     #expect(model.batches.count == 1)
   }
@@ -434,7 +434,7 @@ struct DecisionTierTests {
     let searcher = Self.makeSearcher(Self.makeConfig(Self.makeModel(fails: true)))
 
     await #expect(throws: ScriptedDecisionModelError.scriptedFailure) {
-      _ = try await searcher.search(intent: Self.intent, limit: Self.limit)
+      _ = try await searcher.matches(intent: Self.intent, limit: Self.limit)
     }
   }
 
@@ -447,7 +447,7 @@ struct DecisionTierTests {
     let searcher = Self.makeSearcher(
       Self.makeConfig(Self.makeModel(probabilities, gate: gate)))
 
-    async let pending = searcher.search(intent: Self.intent, limit: Self.limit)
+    async let pending = searcher.matches(intent: Self.intent, limit: Self.limit)
     await gate.waitForStart()
     await searcher.update(items: Self.secondCatalog)
     await gate.release()

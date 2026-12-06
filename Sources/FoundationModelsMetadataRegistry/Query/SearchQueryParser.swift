@@ -35,9 +35,7 @@ struct SearchQueryParser {
     guard !tokens.isEmpty else {
       throw SearchQueryError(problem: .empty, term: "", position: 0..<0)
     }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = timeZone
-    var parser = SearchQueryParser(tokens: tokens, calendar: calendar)
+    var parser = SearchQueryParser(tokens: tokens, calendar: .searchDays(in: timeZone))
     // The scanner refused each `)` with no `(`, so `or` reads each token.
     return try parser.or()
   }
@@ -250,14 +248,7 @@ struct SearchQueryParser {
   private func day(_ value: String, in token: SearchQueryToken) throws(SearchQueryError)
     -> DateInterval
   {
-    guard let match = value.wholeMatch(of: /([0-9]{4})-([0-9]{2})-([0-9]{2})/) else {
-      throw error(.wrongDate, at: token)
-    }
-    let components = DateComponents(
-      year: Int(match.1), month: Int(match.2), day: Int(match.3))
-    guard components.isValidDate(in: calendar), let date = calendar.date(from: components),
-      let day = calendar.dateInterval(of: .day, for: date)
-    else { throw error(.wrongDate, at: token) }
+    guard let day = calendar.searchDay(value) else { throw error(.wrongDate, at: token) }
     return day
   }
 

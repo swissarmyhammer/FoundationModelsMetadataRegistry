@@ -101,7 +101,7 @@ struct HotReloadTests {
     // full re-embed of all three items.
     #expect(embedder.embeddedTextCount == 4)
 
-    let matches = try await searcher.search(intent: "bravo", limit: 5)
+    let matches = try await searcher.matches(intent: "bravo", limit: 5)
     #expect(matches.first?.id == "b")
   }
 
@@ -132,7 +132,7 @@ struct HotReloadTests {
       index: index, mode: .selection, embedder: embedder, selection: config)
     #expect(embedder.embeddedTextCount == 1)
 
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
 
     // Captured after the search above rather than assumed, so this
     // assertion isolates `update`'s own re-embed delta whatever else
@@ -144,7 +144,7 @@ struct HotReloadTests {
     // re-embeds the catalog.
     #expect(embedder.embeddedTextCount == countBeforeUpdate)
 
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
 
     // The search after the update still answers from the same catalog:
     // its prompt gets the same prefix as the prompt before the update.
@@ -180,9 +180,9 @@ struct HotReloadTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: [itemA, itemC], mode: .selection, selection: config)
 
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
     await searcher.update(items: [itemA, itemB])
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
 
     // The prompt after the update gets the prefix of the new catalog: it
     // holds the added id and not the removed id.
@@ -224,7 +224,7 @@ struct HotReloadTests {
 
     await searcher.update(items: [itemA])
 
-    let matches = try await searcher.search(intent: "alpha", limit: 5)
+    let matches = try await searcher.matches(intent: "alpha", limit: 5)
     #expect(matches.map(\.id) == ["a"])
     #expect(
       !recorder.diagnostics.contains {
@@ -263,17 +263,17 @@ struct HotReloadTests {
     // concurrent `search()` while it waits.
     await gate.waitForStart()
 
-    let interimMatches = try await searcher.search(intent: "snapshot", limit: 5)
+    let interimMatches = try await searcher.matches(intent: "snapshot", limit: 5)
     let interimMatch = try #require(interimMatches.first)
     #expect(interimMatch.id == "commit")
-    #expect(interimMatch.signals?.cosine == 0.0)
+    #expect(interimMatch.rankSignals?.cosine == 0.0)
 
     await gate.release()
     await updateTask.value
 
-    let caughtUpMatches = try await searcher.search(intent: "snapshot", limit: 5)
+    let caughtUpMatches = try await searcher.matches(intent: "snapshot", limit: 5)
     let caughtUpMatch = try #require(caughtUpMatches.first)
-    #expect(caughtUpMatch.signals?.cosine != 0.0)
+    #expect(caughtUpMatch.rankSignals?.cosine != 0.0)
   }
 
   // MARK: - Catch-up survives a content-unchanged redundant forward
@@ -307,8 +307,8 @@ struct HotReloadTests {
     #expect(recorder.diagnostics.contains(.embedCatchUp(pending: 1, total: 1)))
     #expect(workingEmbedder.embeddedTextCount == 1)
 
-    let matches = try await searcher.search(intent: "alpha", limit: 5)
-    #expect(matches.first?.signals?.cosine != 0.0)
+    let matches = try await searcher.matches(intent: "alpha", limit: 5)
+    #expect(matches.first?.rankSignals?.cosine != 0.0)
   }
 
   @Test
@@ -328,7 +328,7 @@ struct HotReloadTests {
       selection: config,
     )
 
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
 
     // Content-identical catch-up: the embedding that never succeeded
     // merges in, but no text of the prefix changes. The search after the
@@ -336,7 +336,7 @@ struct HotReloadTests {
     // same prefix as the prompt before the update.
     await searcher.update(items: [itemA])
 
-    _ = try await searcher.search(intent: "task", limit: 5)
+    _ = try await searcher.matches(intent: "task", limit: 5)
 
     let expectedPrefix = Self.prefix(preamble: config.preamble, items: [itemA])
     #expect(model.calls.map(\.instructions) == [expectedPrefix, expectedPrefix])

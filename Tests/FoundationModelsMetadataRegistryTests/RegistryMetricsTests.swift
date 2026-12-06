@@ -90,7 +90,7 @@ struct RegistryMetricsTests {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Fixtures.catalog, mode: .retrieval, onDiagnostic: { _ in })
-      _ = try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(searches == [[Dimension.tier: "retrieval", Dimension.outcome: "success"]: 1])
@@ -105,7 +105,7 @@ struct RegistryMetricsTests {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Fixtures.catalog, mode: .retrieval, onDiagnostic: { _ in })
-      _ = try await searcher.search(intent: Fixtures.query, limit: 0)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: 0)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(searches == [[Dimension.tier: "retrieval", Dimension.outcome: "success"]: 1])
@@ -121,7 +121,7 @@ struct RegistryMetricsTests {
         mode: .selection,
         selection: Fixtures.makeSelectionConfig(),
       )
-      _ = try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(searches == [[Dimension.tier: "selection", Dimension.outcome: "success"]: 1])
@@ -141,8 +141,8 @@ struct RegistryMetricsTests {
       )
       let withoutTier = MetadataSearcher(
         items: Fixtures.catalog, mode: .auto, onDiagnostic: { _ in })
-      _ = try await withTier.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
-      _ = try await withoutTier.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await withTier.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await withoutTier.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(
@@ -161,7 +161,7 @@ struct RegistryMetricsTests {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = MetadataSearcher(items: Fixtures.catalog, mode: .selection)
       await #expect(throws: SelectionTierUnavailable.self) {
-        try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+        try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
       }
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
@@ -180,7 +180,7 @@ struct RegistryMetricsTests {
         selection: SelectionConfig(model: ScriptedLanguageModel(answers: [.failure])),
       )
       await #expect(throws: (any Error).self) {
-        try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+        try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
       }
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
@@ -200,7 +200,7 @@ extension RegistryMetricsTests {
   func decisionSearchRecordsTheDecisionTier() async throws {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = Fixtures.makeDecisionSearcher(Fixtures.makeDecisionModel())
-      _ = try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(searches == [[Dimension.tier: "decision", Dimension.outcome: "success"]: 1])
@@ -212,7 +212,7 @@ extension RegistryMetricsTests {
   func decisionSearchRecordsOneHybridAndOneDecisionRankDuration() async throws {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = Fixtures.makeDecisionSearcher(Fixtures.makeDecisionModel())
-      _ = try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
 
       let ranks = Self.valueCounts(ofTimersNamed: MetricName.rankDuration, in: context)
       #expect(ranks == [[Dimension.ranker: "hybrid"]: 1, [Dimension.ranker: "decision"]: 1])
@@ -225,7 +225,7 @@ extension RegistryMetricsTests {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = Fixtures.makeDecisionSearcher(Fixtures.makeDecisionModel(fails: true))
       await #expect(throws: ScriptedDecisionModelError.scriptedFailure) {
-        try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+        try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
       }
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
@@ -239,7 +239,7 @@ extension RegistryMetricsTests {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = Fixtures.makeDecisionSearcher(Fixtures.makeDecisionModel(fails: true))
       await #expect(throws: ScriptedDecisionModelError.scriptedFailure) {
-        try await searcher.search(intent: Fixtures.query, limit: Fixtures.searchLimit)
+        try await searcher.matches(intent: Fixtures.query, limit: Fixtures.searchLimit)
       }
 
       let ranks = Self.valueCounts(ofTimersNamed: MetricName.rankDuration, in: context)
@@ -252,7 +252,7 @@ extension RegistryMetricsTests {
   func decisionSearchThatRanksNothingRecordsTheDecisionTierAndNoRankDuration() async throws {
     try await TelemetryCapture.run(forbidding: Fixtures.forbidden) { context in
       let searcher = Fixtures.makeDecisionSearcher(Fixtures.makeDecisionModel())
-      _ = try await searcher.search(intent: Fixtures.query, limit: 0)
+      _ = try await searcher.matches(intent: Fixtures.query, limit: 0)
 
       let searches = Self.valueCounts(ofTimersNamed: MetricName.searchDuration, in: context)
       #expect(searches == [[Dimension.tier: "decision", Dimension.outcome: "success"]: 1])

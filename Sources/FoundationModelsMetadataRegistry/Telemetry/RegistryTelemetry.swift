@@ -121,17 +121,7 @@ enum RegistryTelemetry {
 
   /// The tier that answered a search: the value of
   /// ``AttributeKey/searchTier``.
-  enum Tier: String {
-    /// The retrieval tier: fused BM25, trigram and cosine signals.
-    case retrieval
-
-    /// The selection tier: a model session picks the matches.
-    case selection
-
-    /// The decision tier: the retrieval tier gives the candidates, and a
-    /// decision model reranks them by the probability of "yes".
-    case decision
-  }
+  typealias Tier = SearchTier
 
   /// One signal that ranked a search: an element of
   /// ``AttributeKey/searchRankers``.
@@ -295,6 +285,13 @@ enum RegistryTelemetry {
     /// Why a stored catalog was dropped, as a `StoredCatalogDropReason` raw
     /// value.
     static let storeDropReason = "store.drop_reason"
+
+    /// The model tier that failed, as a ``Tier`` raw value.
+    static let searchTier = "search.tier"
+
+    /// The type of the error of a model tier. Never its message: a message
+    /// can hold content.
+    static let errorType = "error.type"
   }
 
   /// The name of one `MetadataDiagnostic` case: the value of

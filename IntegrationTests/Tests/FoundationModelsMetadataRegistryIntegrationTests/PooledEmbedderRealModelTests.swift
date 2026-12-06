@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 import Testing
@@ -71,14 +72,12 @@ struct PooledEmbedderRealModelTests {
       embedder: PooledEmbedder(ref: Self.embeddingModel),
     )
 
-    let matches = try await searcher.search(intent: Self.query, limit: Self.catalog.count)
+    let page = try await searcher.search(
+      query: SearchQuery(parsing: Self.query, timeZone: .gmt), limit: Self.catalog.count,
+      snippetLength: nil)
 
-    let first = try #require(matches.first)
-    #expect(
-      first.id == Self.paraphrasedID,
-      "the ranking was \(matches.map { "\($0.id)=\($0.signals?.cosine ?? 0)" })",
-    )
-    let cosine = try #require(first.signals?.cosine)
-    #expect(cosine > 0)
+    // Only the cosine signal has a weight, so an order shows that it ranked.
+    let ids = page.hits.map(\.id)
+    #expect(ids.first == Self.paraphrasedID, "the ranking was \(ids)")
   }
 }

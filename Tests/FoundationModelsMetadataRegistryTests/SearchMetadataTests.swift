@@ -155,7 +155,7 @@ struct SearchMetadataTests {
         == SearchMetadata(["layer": "user"], references: [LayeredItem.parent("p")]))
     #expect(index.metadata(forID: "b") == SearchMetadata())
     #expect(index.metadata(forID: "absent") == nil)
-    #expect(try await searcher.search(intent: "deploy", limit: 5).map(\.id) == ["a", "b"])
+    #expect(try await searcher.matches(intent: "deploy", limit: 5).map(\.id) == ["a", "b"])
   }
 
   @Test

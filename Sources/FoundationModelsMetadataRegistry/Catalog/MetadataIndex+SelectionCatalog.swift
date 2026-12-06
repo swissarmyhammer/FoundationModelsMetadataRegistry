@@ -17,3 +17,23 @@ extension MetadataIndex: SelectionCatalog {
     item(forID: id)?.renderSummaryBlock()
   }
 }
+
+/// Some items of a selection catalog: the items that passed a query.
+struct FilteredSelectionCatalog: SelectionCatalog {
+  /// The ids of the items, in catalog order.
+  let ids: [String]
+
+  /// The whole catalog.
+  let catalog: any SelectionCatalog
+
+  /// The summary of an item, from the whole catalog.
+  func summaryBlock(forID id: String) -> String? { catalog.summaryBlock(forID: id) }
+
+  /// The block of an item, or `nil` for an item that did not pass.
+  ///
+  /// A model can answer the id of an item that it was not given, so the tier
+  /// must not find that item here.
+  func block(forID id: String) -> String? {
+    ids.contains(id) ? catalog.block(forID: id) : nil
+  }
+}

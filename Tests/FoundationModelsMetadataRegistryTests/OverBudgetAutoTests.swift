@@ -18,7 +18,7 @@ extension OverBudgetTests {
     let config = SelectionConfig(model: model)
     let searcher = MetadataSearcher(items: Self.catalog, mode: .auto, selection: config)
 
-    let matches = try await searcher.search(intent: "alpha", limit: 5)
+    let matches = try await searcher.matches(intent: "alpha", limit: 5)
 
     #expect(matches.map(\.id) == ["echo"])
     #expect(model.calls.count == 1)
@@ -29,8 +29,8 @@ extension OverBudgetTests {
     let retrieval = MetadataSearcher(items: Self.catalog, mode: .retrieval)
     let auto = MetadataSearcher(items: Self.catalog, mode: .auto)
 
-    let retrievalMatches = try await retrieval.search(intent: "alpha", limit: 5)
-    let autoMatches = try await auto.search(intent: "alpha", limit: 5)
+    let retrievalMatches = try await retrieval.matches(intent: "alpha", limit: 5)
+    let autoMatches = try await auto.matches(intent: "alpha", limit: 5)
 
     #expect(autoMatches.map(\.id) == retrievalMatches.map(\.id))
     #expect(!autoMatches.isEmpty)

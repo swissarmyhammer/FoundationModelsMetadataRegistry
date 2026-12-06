@@ -173,7 +173,7 @@ struct TelemetryContentSafetyTests {
     let matches = try await TelemetryCapture.run(forbidding: Marker.all) { _ in
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
-      return try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
     #expect(matches.first?.id == Self.selectedID)
@@ -187,7 +187,7 @@ struct TelemetryContentSafetyTests {
         mode: .selection,
         selection: Self.makeSelectionConfig(),
       )
-      return try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
     #expect(matches.map(\.id) == [Self.selectedID])
@@ -204,7 +204,7 @@ struct TelemetryContentSafetyTests {
         selection: SelectionConfig(model: ScriptedLanguageModel(answers: [.failure])),
       )
       await #expect(throws: (any Error).self) {
-        try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+        try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
       }
 
       #expect(context.spans.contains { $0.status?.code == .error })
@@ -220,7 +220,7 @@ struct TelemetryContentSafetyTests {
         embedder: Self.makeEmbedder(),
         decision: Self.makeDecisionConfig(),
       )
-      return try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
     #expect(matches.map(\.id) == [Self.selectedID])
@@ -239,7 +239,7 @@ struct TelemetryContentSafetyTests {
         decision: Self.makeDecisionConfig(fails: true),
       )
       await #expect(throws: ScriptedDecisionModelError.scriptedFailure) {
-        try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+        try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
       }
 
       #expect(context.spans.contains { $0.status?.code == .error })
@@ -252,7 +252,7 @@ struct TelemetryContentSafetyTests {
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
       await searcher.update(items: Self.reloadedCatalog)
-      return try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
     #expect(Set(matches.map(\.id)) == Set(Self.reloadedCatalog.map(\.id)))
@@ -270,8 +270,10 @@ struct TelemetryContentSafetyTests {
       let retrieval = MetadataSearcher(sharing: shared, mode: .retrieval)
       let selection = MetadataSearcher(
         sharing: shared, mode: .selection, selection: Self.makeSelectionConfig())
-      let retrievalMatches = try await retrieval.search(intent: Self.query, limit: Self.searchLimit)
-      let selectionMatches = try await selection.search(intent: Self.query, limit: Self.searchLimit)
+      let retrievalMatches = try await retrieval.matches(
+        intent: Self.query, limit: Self.searchLimit)
+      let selectionMatches = try await selection.matches(
+        intent: Self.query, limit: Self.searchLimit)
       return (retrievalMatches, selectionMatches)
     }
 

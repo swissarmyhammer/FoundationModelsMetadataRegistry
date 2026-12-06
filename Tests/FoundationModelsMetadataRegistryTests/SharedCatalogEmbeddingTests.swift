@@ -3,7 +3,7 @@ import Testing
 @testable import FoundationModelsMetadataRegistry
 
 /// Tests for `SharedCatalogEmbedding` and `MetadataSearcher.init(sharing:
-/// mode:weights:selection:decision:onDiagnostic:)` (plan.md §5, §8): two or more
+/// mode:weights:selection:decision:defaultQuery:onDiagnostic:)` (plan.md §5, §8): two or more
 /// searchers that are built synchronously over one index share one
 /// first-search embed of the catalog. Every embedder here is a scripted fake
 /// behind the `PooledEmbedding` seam.
@@ -68,8 +68,8 @@ struct SharedCatalogEmbeddingTests {
     // search, not at init.
     #expect(embedder.embeddedBatches.isEmpty)
 
-    _ = try await first.search(intent: Self.queries[0], limit: Self.searchLimit)
-    _ = try await second.search(intent: Self.queries[1], limit: Self.searchLimit)
+    _ = try await first.matches(intent: Self.queries[0], limit: Self.searchLimit)
+    _ = try await second.matches(intent: Self.queries[1], limit: Self.searchLimit)
 
     // One catalog batch in total, then one query batch for each search.
     #expect(embedder.embeddedBatches == [Self.catalogBlocks, [Self.queries[0]], [Self.queries[1]]])
@@ -86,8 +86,8 @@ struct SharedCatalogEmbeddingTests {
     let first = MetadataSearcher(sharing: shared, onDiagnostic: { recorder.record($0) })
     let second = MetadataSearcher(sharing: shared, onDiagnostic: { recorder.record($0) })
 
-    _ = try await first.search(intent: Self.queries[0], limit: Self.searchLimit)
-    _ = try await second.search(intent: Self.queries[0], limit: Self.searchLimit)
+    _ = try await first.matches(intent: Self.queries[0], limit: Self.searchLimit)
+    _ = try await second.matches(intent: Self.queries[0], limit: Self.searchLimit)
 
     // One report for the one catalog embed, and no `.embeddingUnavailable`:
     // each searcher ranks over the shared vectors.
@@ -117,18 +117,18 @@ struct SharedCatalogEmbeddingTests {
     // `status` is also its best keyword match. Thus a top match with a
     // cosine that is not `0.0` shows that the search ranked over the
     // shared catalog vectors.
-    async let firstMatches = firstSearcher.search(intent: Self.queries[2], limit: Self.searchLimit)
+    async let firstMatches = firstSearcher.matches(intent: Self.queries[2], limit: Self.searchLimit)
     // The catalog embed is now suspended inside the embedder, so the
     // second search starts while the catalog is still pending.
     await gate.waitForStart()
-    async let secondMatches = secondSearcher.search(
+    async let secondMatches = secondSearcher.matches(
       intent: Self.queries[2], limit: Self.searchLimit)
     await gate.release()
     let (first, second) = try await (firstMatches, secondMatches)
 
     #expect(embedder.embeddedBatches.count(where: { $0 == Self.catalogBlocks }) == 1)
-    #expect(first.first?.signals?.cosine != 0.0)
-    #expect(second.first?.signals?.cosine != 0.0)
+    #expect(first.first?.rankSignals?.cosine != 0.0)
+    #expect(second.first?.rankSignals?.cosine != 0.0)
   }
 
   // MARK: - Ranking parity
@@ -143,13 +143,13 @@ struct SharedCatalogEmbeddingTests {
     )
 
     for query in Self.queries {
-      let sharedMatches = try await sharing.search(intent: query, limit: Self.searchLimit)
-      let aloneMatches = try await alone.search(intent: query, limit: Self.searchLimit)
+      let sharedMatches = try await sharing.matches(intent: query, limit: Self.searchLimit)
+      let aloneMatches = try await alone.matches(intent: query, limit: Self.searchLimit)
 
       #expect(!sharedMatches.isEmpty)
       #expect(sharedMatches.map(\.id) == aloneMatches.map(\.id))
-      #expect(sharedMatches.map(\.score) == aloneMatches.map(\.score))
-      #expect(sharedMatches.map(\.signals) == aloneMatches.map(\.signals))
+      #expect(sharedMatches.map(\.rankScore) == aloneMatches.map(\.rankScore))
+      #expect(sharedMatches.map(\.rankSignals) == aloneMatches.map(\.rankSignals))
     }
   }
 
@@ -165,13 +165,13 @@ struct SharedCatalogEmbeddingTests {
 
     var everyMatch: [Match<FixtureItem>] = []
     for query in Self.queries {
-      try await everyMatch += first.search(intent: query, limit: Self.searchLimit)
-      try await everyMatch += second.search(intent: query, limit: Self.searchLimit)
+      try await everyMatch += first.matches(intent: query, limit: Self.searchLimit)
+      try await everyMatch += second.matches(intent: query, limit: Self.searchLimit)
     }
 
     // Keyword signals still answer, and cosine contributes nothing.
     #expect(!everyMatch.isEmpty)
-    #expect(everyMatch.allSatisfy { $0.signals?.cosine == 0.0 })
+    #expect(everyMatch.allSatisfy { $0.rankSignals?.cosine == 0.0 })
     // The failed catalog embed is not tried again, by either searcher.
     #expect(embedder.embeddedBatches.count(where: { $0 == Self.catalogBlocks }) == 1)
   }
@@ -187,8 +187,8 @@ struct SharedCatalogEmbeddingTests {
 
     await updated.update(items: Self.catalog + [added])
 
-    let updatedIDs = try await updated.search(intent: "rebase", limit: Self.searchLimit).map(\.id)
-    let untouchedIDs = try await untouched.search(intent: "rebase", limit: Self.searchLimit).map(
+    let updatedIDs = try await updated.matches(intent: "rebase", limit: Self.searchLimit).map(\.id)
+    let untouchedIDs = try await untouched.matches(intent: "rebase", limit: Self.searchLimit).map(
       \.id)
     #expect(updatedIDs.contains(added.id))
     #expect(!untouchedIDs.contains(added.id))

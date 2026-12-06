@@ -82,16 +82,25 @@ public let baseGitCommands: [GitCommand] = [
   GitCommand(id: "stash", block: "Temporarily set aside uncommitted edits to switch tasks."),
 ]
 
-/// Formats ranked matches, one line each, with the value of each signal.
+/// Searches a catalog for the text of a query.
 ///
-/// - Parameter matches: the matches to format, in rank order.
-/// - Returns: one line for each match, joined by line breaks.
-public func formattedMatches(matches: [Match<some SearchableMetadata>]) -> String {
-  matches.enumerated().map { index, match in
-    let breakdown =
-      match.signals.map {
-        String(format: "bm25=%.3f trigram=%.3f cosine=%.3f", $0.bm25, $0.trigram, $0.cosine)
-      } ?? "no signals"
-    return String(format: "%d. %@  score=%.3f  [%@]", index + 1, match.id, match.score, breakdown)
-  }.joined(separator: "\n")
+/// - Parameters:
+///   - text: the text of the query. `QUERY.md` defines its syntax.
+///   - searcher: the searcher of the catalog.
+///   - limit: the maximum number of hits.
+/// - Returns: the hits, the best one first.
+/// - Throws: a `SearchQueryError`, or the error of the search.
+public func hits<Item>(for text: String, in searcher: MetadataSearcher<Item>, limit: Int)
+  async throws -> [SearchHit<Item>]
+{
+  let query = try SearchQuery(parsing: text, timeZone: .current)
+  return try await searcher.search(query: query, limit: limit, snippetLength: nil).hits
+}
+
+/// Formats hits, one line each, with their rank.
+///
+/// - Parameter hits: the hits to format, in rank order.
+/// - Returns: one line for each hit, joined by line breaks.
+public func formattedHits(_ hits: [SearchHit<some SearchableMetadata>]) -> String {
+  hits.enumerated().map { "\($0 + 1). \($1.id)" }.joined(separator: "\n")
 }

@@ -18,14 +18,20 @@ extension MetadataSearcher {
   /// - Parameters:
   ///   - intent: the search query.
   ///   - limit: the maximum number of matches to return.
+  ///   - candidates: the positions to rank, read from the live `index` after
+  ///     the query is embedded, or `nil` to rank each item.
   /// - Returns: the fused matches, with the `retrieval` tier and the
   ///   signals that ranked them.
-  func retrievalSearch(intent: String, limit: Int) async -> TierAnswer {
+  func retrievalSearch(intent: String, limit: Int, candidates: CandidateFilter? = nil) async
+    -> TierAnswer
+  {
     guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [])
+      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
     }
     let queryVector = await queryVector(for: intent)
-    return rankRetrieval(intent: intent, queryVector: queryVector, limit: limit, over: index)
+    return rankRetrieval(
+      intent: intent, queryVector: queryVector, limit: limit, over: index,
+      candidates: candidates?(index))
   }
 
   /// Ranks `index` for `intent` with `RetrievalScorer`, which gives the same
@@ -53,6 +59,7 @@ extension MetadataSearcher {
   ///   - limit: the maximum number of matches to return.
   ///   - index: the index to rank. Each `Match` takes its block and its
   ///     `item` from it.
+  ///   - candidates: the positions to rank, or `nil` to rank each item.
   /// - Returns: the fused matches, with the `retrieval` tier and the
   ///   signals that ranked them.
   func rankRetrieval(
@@ -60,25 +67,29 @@ extension MetadataSearcher {
     queryVector: PreparedQueryVector?,
     limit: Int,
     over index: MetadataIndex<Item>,
+    candidates: [Int]? = nil,
   ) -> TierAnswer {
-    guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [])
+    let candidateCount = candidates?.count ?? index.count
+    guard limit > 0, candidateCount > 0 else {
+      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
     }
     let weights = weights
     let scored = RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.rank) {
       span in
       span.attributes[RegistryTelemetry.AttributeKey.rankRanker] =
         RegistryTelemetry.Ranker.hybrid.rawValue
-      span.attributes[RegistryTelemetry.AttributeKey.rankCandidateCount] = index.ids.count
+      span.attributes[RegistryTelemetry.AttributeKey.rankCandidateCount] = candidateCount
       return RegistryTelemetry.rankTimer(for: .hybrid).measure {
         RetrievalScorer.topMatches(
-          in: index, query: intent, queryVector: queryVector, weights: weights, limit: limit)
+          in: index, query: intent, queryVector: queryVector, weights: weights, limit: limit,
+          candidates: candidates)
       }
     }
     return TierAnswer(
       tier: .retrieval,
       signals: Self.retrievalSignals(weights: weights, rankedCosine: queryVector != nil),
       matches: Self.matches(fromScored: scored, in: index),
+      snapshot: index,
     )
   }
 
@@ -162,7 +173,8 @@ extension MetadataSearcher {
     scored.compactMap { hit in
       guard let entry = index.entries[index.slotOrder[hit.position]] else { return nil }
       return Match(
-        id: index.ids[hit.position], block: entry.block, score: hit.score, signals: hit.signals,
+        id: index.ids[hit.position], block: entry.block, rankScore: hit.score,
+        rankSignals: hit.signals,
         item: entry.item)
     }
   }

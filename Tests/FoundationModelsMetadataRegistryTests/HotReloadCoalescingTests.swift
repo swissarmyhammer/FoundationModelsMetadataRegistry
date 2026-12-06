@@ -145,10 +145,10 @@ extension HotReloadTests {
 
     // The first embed is still blocked, so only the keyword index can
     // find the item that only the newest update added.
-    let matches = try await burst.searcher.search(intent: newestItem.block, limit: 5)
+    let matches = try await burst.searcher.matches(intent: newestItem.block, limit: 5)
 
     await burst.finish()
     #expect(matches.first?.id == newestItem.id)
-    #expect(matches.first?.signals?.cosine == 0.0)
+    #expect(matches.first?.rankSignals?.cosine == 0.0)
   }
 }

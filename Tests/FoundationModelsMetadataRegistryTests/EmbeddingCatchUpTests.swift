@@ -4,7 +4,7 @@ import Testing
 
 /// First-search embed catch-up for a synchronously built searcher
 /// (plan.md §5, §8): a `MetadataSearcher` built with `init(index:mode:
-/// weights:embedder:selection:decision:onDiagnostic:)` over not-yet-embedded items
+/// weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` over not-yet-embedded items
 /// embeds every pending block at its first search, one time, whichever tier
 /// answers. Split out of `EmbeddingTests` to keep each file within the
 /// project's line-length conventions; shares its `FixtureItem` fixture via
@@ -52,14 +52,14 @@ extension EmbeddingTests {
     // await an embedder, and no search has asked for cosine yet.
     #expect(embedder.embeddedBatches.isEmpty)
 
-    _ = try await searcher.search(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // The first search embeds every catalog block in one batch, then the
     // query itself.
     let catalogBlocks = Self.unembeddedItems.map(\.block)
     #expect(embedder.embeddedBatches == [catalogBlocks, [Self.catchUpQuery]])
 
-    _ = try await searcher.search(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // The second search embeds the query only -- the catalog is caught
     // up and is never re-embedded.
@@ -72,12 +72,12 @@ extension EmbeddingTests {
       index: MetadataIndex(items: Self.unembeddedItems), embedder: Self.catchUpEmbedder(),
     )
 
-    let matches = try await searcher.search(
+    let matches = try await searcher.matches(
       intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     let first = try #require(matches.first)
     #expect(first.id == "a")
-    #expect(first.signals?.cosine != 0.0)
+    #expect(first.rankSignals?.cosine != 0.0)
   }
 
   @Test
@@ -89,8 +89,8 @@ extension EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    _ = try await searcher.search(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
-    _ = try await searcher.search(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // Exactly one catch-up report across both searches, and no
     // `.embeddingUnavailable` at all: the catalog is embedded before the
@@ -121,11 +121,11 @@ extension EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    async let firstMatches = searcher.search(intent: query, limit: Self.catchUpSearchLimit)
+    async let firstMatches = searcher.matches(intent: query, limit: Self.catchUpSearchLimit)
     // The first search's catch-up is now suspended inside the embedder,
     // so the second search starts while the catalog is still pending.
     await gate.waitForStart()
-    async let secondMatches = searcher.search(intent: query, limit: Self.catchUpSearchLimit)
+    async let secondMatches = searcher.matches(intent: query, limit: Self.catchUpSearchLimit)
     await gate.release()
     let (first, second) = try await (firstMatches, secondMatches)
 
@@ -134,8 +134,8 @@ extension EmbeddingTests {
     // instead of starting its own.
     #expect(embedder.embeddedBatches.count(where: { $0 == [item.block] }) == 1)
     #expect(recorder.diagnostics == [.embedCatchUp(pending: 1, total: 1)])
-    #expect(first.first?.signals?.cosine != 0.0)
-    #expect(second.first?.signals?.cosine != 0.0)
+    #expect(first.first?.rankSignals?.cosine != 0.0)
+    #expect(second.first?.rankSignals?.cosine != 0.0)
   }
 
   @Test
@@ -150,14 +150,14 @@ extension EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    let matches = try await searcher.search(
+    let matches = try await searcher.matches(
       intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // The tier's candidate ranking runs over the caught-up snapshot: the
     // selected item carries a real cosine score, and no
     // `.embeddingUnavailable` was reported on the way.
     let catalogCount = Self.unembeddedItems.count
-    #expect(matches.first?.signals?.cosine != 0.0)
+    #expect(matches.first?.rankSignals?.cosine != 0.0)
     #expect(recorder.diagnostics == [.embedCatchUp(pending: catalogCount, total: catalogCount)])
   }
 
@@ -167,7 +167,7 @@ extension EmbeddingTests {
     let searcher = MetadataSearcher(
       items: Self.unembeddedItems, onDiagnostic: { recorder.record($0) })
 
-    _ = try await searcher.search(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // Unchanged keyword-only degradation: no catch-up to report, and the
     // absent cosine signal is still reported, never silent.

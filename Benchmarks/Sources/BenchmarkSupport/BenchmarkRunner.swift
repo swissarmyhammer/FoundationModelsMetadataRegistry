@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsMetadataRegistry
 
 /// Runs search configurations over the labeled intents, and measures them.
@@ -113,8 +114,10 @@ public enum BenchmarkRunner {
     let start = clock.now
     let result: Result<[String], any Error>
     do {
-      result = .success(
-        try await searcher.search(intent: intent, limit: BenchmarkConfiguration.limit).map(\.id))
+      let query = try SearchQuery(parsing: intent, timeZone: .gmt)
+      let page = try await searcher.search(
+        query: query, limit: BenchmarkConfiguration.limit, snippetLength: nil)
+      result = .success(page.hits.map(\.id))
     } catch {
       result = .failure(error)
     }

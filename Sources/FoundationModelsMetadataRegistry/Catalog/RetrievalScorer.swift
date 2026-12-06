@@ -54,6 +54,9 @@ enum RetrievalScorer {
   ///     cosine signal (as `HybridRanker` with `cosineScores: nil`).
   ///   - weights: the fusion weights.
   ///   - limit: the maximum count of positions to return.
+  ///   - candidates: the positions to rank, in ascending order, or `nil` to
+  ///     rank each position. The ranks are made among the candidates; the
+  ///     word statistics of BM25 are those of the whole index.
   /// - Returns: at most `limit` ranked positions, best first. Only positions
   ///   that at least one fused signal ranked.
   static func topMatches<Item>(
@@ -62,12 +65,13 @@ enum RetrievalScorer {
     queryVector: PreparedQueryVector?,
     weights: Weights,
     limit: Int,
+    candidates: [Int]? = nil,
   ) -> [ScoredPosition] {
-    let count = index.count
+    let count = candidates?.count ?? index.count
     guard limit > 0, count > 0 else { return [] }
 
     let terms = queryTerms(query, in: index)
-    let averageLength = Double(index.lexicon.totalLength) / Double(count)
+    let averageLength = Double(index.lexicon.totalLength) / Double(index.count)
     let trigramSet = Trigram.canonicalTrigramSet(text: query)
     let trigramIDs = trigramSet.compactMap { index.lexicon.trigramID($0) }.sorted()
     let queryTrigramCount = trigramSet.count
@@ -89,7 +93,7 @@ enum RetrievalScorer {
 
     ParallelWork.forEachChunk(count: count) { range in
       for position in range {
-        let slot = index.slotOrder[position]
+        let slot = index.slotOrder[candidates?[position] ?? position]
         guard let entry = index.entries[slot] else {
           preconditionFailure("RetrievalScorer: a position names a free slot")
         }
@@ -120,7 +124,7 @@ enum RetrievalScorer {
     let fused = fuseAndNormalize(rankings, count: count)
     return fused.order.prefix(limit).map { position in
       ScoredPosition(
-        position: position,
+        position: candidates?[position] ?? position,
         score: fused.scores[position],
         signals: Signals(
           bm25: bm25[position], trigram: trigram[position], cosine: cosine[position]),
@@ -215,7 +219,7 @@ enum RetrievalScorer {
   }
 
   /// The index of `id` in `words[from..<to]`, which is sorted, or `nil`.
-  private static func find(
+  static func find(
     _ id: UInt32, in words: UnsafeBufferPointer<UInt32>, from start: Int, to end: Int,
   ) -> Int? {
     let index = lowerBound(id, in: words, from: start, to: end)

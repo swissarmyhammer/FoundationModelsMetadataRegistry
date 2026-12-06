@@ -50,11 +50,11 @@ extension HotReloadTests {
 
     // The final state must reflect B's content and B's embedding, never
     // A's stale vector paired with B's (different) block hash.
-    let matchingV2Query = try await searcher.search(intent: "version two text", limit: 5)
-    #expect(matchingV2Query.first?.signals?.cosine != 0.0)
+    let matchingV2Query = try await searcher.matches(intent: "version two text", limit: 5)
+    #expect(matchingV2Query.first?.rankSignals?.cosine != 0.0)
 
-    let matchingV1Query = try await searcher.search(intent: "version one text", limit: 5)
-    #expect(matchingV1Query.first?.signals?.cosine == 0.0)
+    let matchingV1Query = try await searcher.matches(intent: "version one text", limit: 5)
+    #expect(matchingV1Query.first?.rankSignals?.cosine == 0.0)
   }
 
   // MARK: - MCP-style add/remove burst
@@ -79,7 +79,7 @@ extension HotReloadTests {
     await searcher.update(items: [toolA, toolB])
     #expect(embedder.embeddedTextCount == 2)
 
-    let afterFirstBurst = try await searcher.search(intent: "file", limit: 5)
+    let afterFirstBurst = try await searcher.matches(intent: "file", limit: 5)
     #expect(Set(afterFirstBurst.map(\.id)) == Set(["toolA", "toolB"]))
 
     // Redundant forward (no upstream change) followed by a real
@@ -95,7 +95,7 @@ extension HotReloadTests {
     // again, and "toolB" was untouched.
     #expect(embedder.embeddedTextCount == countBeforeSecondBurst + 1)
 
-    let afterSecondBurst = try await searcher.search(intent: "file", limit: 5)
+    let afterSecondBurst = try await searcher.matches(intent: "file", limit: 5)
     #expect(Set(afterSecondBurst.map(\.id)) == Set(["toolB", "toolC"]))
   }
 }

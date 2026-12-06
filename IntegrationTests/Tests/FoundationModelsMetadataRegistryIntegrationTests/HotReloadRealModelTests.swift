@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsMetadataRegistry
 import Testing
 import os
@@ -175,7 +176,10 @@ struct HotReloadRealModelTests {
     let matches = try await ModelAvailability.recordingEnvironmentFaults {
       // Bound to the reloaded catalog, so the cap can never be the reason
       // an expected id is missing from the answer.
-      try await searcher.search(intent: intent, limit: reloadedCatalog.count)
+      try await searcher.search(
+        query: SearchQuery(parsing: intent, timeZone: .gmt), limit: reloadedCatalog.count,
+        snippetLength: nil
+      ).hits
     }
     return (matches.map(\.id), recorded.withLock { $0 })
   }

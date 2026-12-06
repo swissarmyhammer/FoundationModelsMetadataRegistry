@@ -103,21 +103,8 @@ public struct SearchQuery: Sendable, Hashable, Codable {
   /// query. A term that a not excludes does not rank. The text is empty for a
   /// query with only field terms.
   public var rankingText: String {
-    rankingText { _ in false }
-  }
-
-  /// The ranking text, when some field terms are plain words.
-  ///
-  /// - Parameter isPlainWord: whether a field term is a plain word, because
-  ///   no item of the catalog has its key.
-  /// - Returns: the ranking text.
-  func rankingText(_ isPlainWord: (Term) -> Bool) -> String {
-    expression.rankingTerms.filter { term in
-      switch term.test {
-      case .word, .phrase: true
-      default: isPlainWord(term)
-      }
-    }.map(\.text).joined(separator: " ")
+    expression.rankingTerms.filter { $0.test == .word || $0.test == .phrase }
+      .map(\.text).joined(separator: " ")
   }
 }
 

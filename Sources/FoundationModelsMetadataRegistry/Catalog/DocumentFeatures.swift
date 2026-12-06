@@ -127,6 +127,17 @@ struct DocumentFeatures: Sendable, Equatable {
   /// The document length: the count of tokens of the id and of the indexed text.
   var length: Int { Int(words[3]) }
 
+  /// Whether the document has a term.
+  ///
+  /// - Parameter termID: the id of the term in the lexicon.
+  /// - Returns: `true` when the id or the indexed text has the term.
+  func contains(termID: UInt32) -> Bool {
+    let start = Self.headerCount
+    return words.withUnsafeBufferPointer {
+      RetrievalScorer.find(termID, in: $0, from: start, to: start + termCount) != nil
+    }
+  }
+
   /// Calls `body` with each term id.
   ///
   /// - Parameter body: the closure to call.

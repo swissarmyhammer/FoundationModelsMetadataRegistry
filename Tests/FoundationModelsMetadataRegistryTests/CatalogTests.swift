@@ -246,12 +246,13 @@ struct CatalogTests {
     let index = MetadataIndex(items: [item])
     let storedBlock = try #require(index.block(forID: "deploy"))
 
-    let match = Match(id: "deploy", block: storedBlock, score: 1.0, signals: nil, item: item)
+    let match = Match(
+      id: "deploy", block: storedBlock, rankScore: 1.0, rankSignals: nil, item: item)
 
     #expect(match.block == storedBlock)
     #expect(match.id == "deploy")
-    #expect(match.score == 1.0)
-    #expect(match.signals == nil)
+    #expect(match.rankScore == 1.0)
+    #expect(match.rankSignals == nil)
     #expect(match.item.id == "deploy")
   }
 }

@@ -6,7 +6,7 @@ No noun has a query parser, a list of keys, or a filter of its own. A noun gives
 
 The decisions here are from the user, 2026-12-06. The contract of the tools and the endpoints is in `TestudoApp/features/catalog-contract.md`, section "The search".
 
-State: this is the specification. The tasks Search 1 to Search 5 of this package build it. Until they are done, `search(intent:limit:)` reads a query as plain words.
+State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:limit:snippetLength:cursor:visible:)` applies it. The section "Short metadata and long text" is the specification of the task Search 6. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
 
 ## The metadata of an item
 
@@ -92,8 +92,10 @@ A moniker can name more than one item, for example a column and a person with th
 - A key that no item of the catalog has is a plain word. So `http://example.com` and `error: text` are plain words. In the same way, `#x` is a plain word when no item has tags, and `@x` when no item has a cross reference. The terms `after:`, `before:`, `created:`, `updated:`, `is:` and `not:` are never plain words.
 - The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
 - A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
+- A query with no plain word outside each "or" and each "not" gives each item that passes. The items that the ranking does not find come last, the newest `updated` first. So `login || #bug` also gives a bug with no word `login`.
+- A date can also be a text in the metadata: a day in the form `YYYY-MM-DD`, or an ISO 8601 time.
 - The terms apply inside the search, before the limit cuts the matches. So a page is full when enough items pass, and no caller filters after the search.
-- The same expression can test one item with no index and no ranking. A change feed and a history use this.
+- The same expression can test one item with no index and no ranking. A change feed and a history use this. Each plain word is then a test of the text, and a term whose key the item does not have is a miss.
 
 ## The errors
 
@@ -110,7 +112,7 @@ Two things are not a part of the syntax. They are the same for each noun.
 
 ## The default query of a catalog
 
-A catalog can have a default query, as data. It applies when the query does not name its key. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
+A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
 ## No old forms
 

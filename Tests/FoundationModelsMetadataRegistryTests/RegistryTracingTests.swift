@@ -173,7 +173,7 @@ struct RegistryTracingTests {
   func retrievalSearchWithNoEmbedderRanksWithTheKeywordSignalsOnly() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(items: Self.catalog, mode: .retrieval, onDiagnostic: { _ in })
-      let matches = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      let matches = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(search.attributes.get(Key.searchMode) == .string("retrieval"))
@@ -196,7 +196,7 @@ struct RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(
@@ -215,7 +215,7 @@ struct RegistryTracingTests {
         weights: Weights(bm25: 0, trigram: 1, cosine: 0),
         onDiagnostic: { _ in },
       )
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(search.attributes.get(Key.searchRankers) == .stringArray(["trigram"]))
@@ -230,7 +230,7 @@ struct RegistryTracingTests {
         mode: .selection,
         selection: Self.makeSelectionConfig(),
       )
-      let matches = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      let matches = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(search.attributes.get(Key.searchMode) == .string("selection"))
@@ -252,8 +252,8 @@ struct RegistryTracingTests {
       let withTier = MetadataSearcher(
         items: Self.catalog, mode: .auto, selection: Self.makeSelectionConfig())
       let withoutTier = MetadataSearcher(items: Self.catalog, mode: .auto, onDiagnostic: { _ in })
-      _ = try await withTier.search(intent: Self.query, limit: Self.searchLimit)
-      _ = try await withoutTier.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await withTier.matches(intent: Self.query, limit: Self.searchLimit)
+      _ = try await withoutTier.matches(intent: Self.query, limit: Self.searchLimit)
 
       let searches = Self.spans(named: SpanName.search, in: context)
       #expect(
@@ -272,7 +272,7 @@ struct RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(items: Self.catalog, mode: .selection)
       await #expect(throws: SelectionTierUnavailable.self) {
-        try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+        try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
       }
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
@@ -297,7 +297,7 @@ struct RegistryTracingTests {
       )
       let error = try #require(
         await #expect(throws: (any Error).self) {
-          try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+          try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
         })
 
       // The type name has its module. The failure case has no payload,
@@ -394,7 +394,7 @@ extension RegistryTracingTests {
         mode: .retrieval,
         embedder: Self.makeEmbedder(),
       )
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
@@ -415,7 +415,7 @@ extension RegistryTracingTests {
         embedder: Self.makeFailingEmbedder(),
         onDiagnostic: { _ in },
       )
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("first_search"))
@@ -433,8 +433,8 @@ extension RegistryTracingTests {
       )
       let first = MetadataSearcher(sharing: shared, mode: .retrieval)
       let second = MetadataSearcher(sharing: shared, mode: .retrieval)
-      _ = try await first.search(intent: Self.query, limit: Self.searchLimit)
-      _ = try await second.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await first.matches(intent: Self.query, limit: Self.searchLimit)
+      _ = try await second.matches(intent: Self.query, limit: Self.searchLimit)
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("shared"))
@@ -479,7 +479,7 @@ extension RegistryTracingTests {
   func decisionSearchNamesTheDecisionTierAndTheSignalsThatRanked() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = Self.makeDecisionSearcher(Self.makeDecisionModel())
-      let matches = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      let matches = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(search.attributes.get(Key.searchMode) == .string("decision"))
@@ -495,7 +495,7 @@ extension RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let model = Self.makeDecisionModel()
       let searcher = Self.makeDecisionSearcher(model)
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let rank = try Self.onlyRankSpan(of: .decision, in: context)
@@ -509,7 +509,7 @@ extension RegistryTracingTests {
   func decisionSearchKeepsTheHybridRankSpanOfItsRetrievalStep() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = Self.makeDecisionSearcher(Self.makeDecisionModel())
-      _ = try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let hybrid = try Self.onlyRankSpan(of: .hybrid, in: context)
@@ -521,7 +521,7 @@ extension RegistryTracingTests {
   func decisionSearchWithAZeroLimitNamesTheDecisionTierAndOpensNoRankSpan() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = Self.makeDecisionSearcher(Self.makeDecisionModel())
-      _ = try await searcher.search(intent: Self.query, limit: 0)
+      _ = try await searcher.matches(intent: Self.query, limit: 0)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       #expect(search.attributes.get(Key.searchTier) == .string("decision"))
@@ -533,7 +533,7 @@ extension RegistryTracingTests {
   func decisionSearchThatRetrievalFindsNothingForStillRanksTheWholeCatalog() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = Self.makeDecisionSearcher(Self.makeDecisionModel())
-      _ = try await searcher.search(intent: Self.unmatchedQuery, limit: Self.searchLimit)
+      _ = try await searcher.matches(intent: Self.unmatchedQuery, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let rank = try Self.onlyRankSpan(of: .decision, in: context)
@@ -549,7 +549,7 @@ extension RegistryTracingTests {
       let searcher = Self.makeDecisionSearcher(Self.makeDecisionModel(fails: true))
       let error = try #require(
         await #expect(throws: ScriptedDecisionModelError.self) {
-          try await searcher.search(intent: Self.query, limit: Self.searchLimit)
+          try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
         })
 
       // The type name has its module. The failure case has no payload,

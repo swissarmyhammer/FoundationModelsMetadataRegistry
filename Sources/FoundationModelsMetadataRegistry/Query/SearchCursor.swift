@@ -1,0 +1,75 @@
+import CryptoKit
+import Foundation
+
+/// The place of the next page of a search. It is valid only for the query and
+/// the kind of search that made it.
+///
+/// The text of a cursor (`description`) is opaque. Give it to a client, and
+/// make the cursor again with `init(_:)`.
+public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertible {
+  /// Where the next page starts.
+  enum Place: Sendable, Hashable, Codable {
+    /// After this count of matches or groups. The order of a list and of the
+    /// retrieval tier can be made again.
+    case offset(Int)
+
+    /// These ids remain. The answer of a model can change, so the next page
+    /// does not ask the model again.
+    case remaining([String])
+  }
+
+  /// The tier that gave the order.
+  let tier: SearchTier
+
+  /// Where the next page starts.
+  let place: Place
+
+  /// The digest of the query and the kind of search.
+  let fingerprint: Data
+
+  /// Makes a cursor.
+  init(tier: SearchTier, place: Place, fingerprint: Data) {
+    self.tier = tier
+    self.place = place
+    self.fingerprint = fingerprint
+  }
+
+  /// Makes a cursor from its text.
+  ///
+  /// - Parameter description: the text of a cursor.
+  /// - Returns: `nil` when the text is not a cursor.
+  public init?(_ description: String) {
+    guard let data = Data(base64Encoded: description),
+      let cursor = try? JSONDecoder().decode(SearchCursor.self, from: data)
+    else { return nil }
+    self = cursor
+  }
+
+  /// The text of the cursor.
+  public var description: String {
+    // A cursor has only text, numbers and bytes, so it always encodes.
+    (try? JSONEncoder().encode(self).base64EncodedString()) ?? ""
+  }
+
+  /// The digest that ties a cursor to its search.
+  ///
+  /// - Parameters:
+  ///   - query: the query.
+  ///   - isGrouped: whether the search groups its matches.
+  /// - Returns: the digest.
+  /// - Throws: an error of the encoder.
+  static func fingerprint(of query: SearchQuery, isGrouped: Bool) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    var hash = SHA256()
+    hash.update(data: try encoder.encode(query))
+    hash.update(data: try encoder.encode(isGrouped))
+    return Data(hash.finalize())
+  }
+}
+
+/// A cursor of another query, or of another kind of search.
+public struct SearchCursorMismatch: Error, Sendable, Hashable, LocalizedError {
+  /// The problem.
+  public var errorDescription: String? { "The cursor is not a cursor of this query." }
+}

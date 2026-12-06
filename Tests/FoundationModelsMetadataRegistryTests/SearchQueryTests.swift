@@ -298,7 +298,7 @@ struct SearchQueryTests {
   func aFieldTermThatIsAPlainWordRanksInItsPlace() throws {
     let query = try SearchQuery(parsing: "retry color:red now #x", timeZone: Self.zone)
 
-    #expect(query.rankingText { $0.text == "color:red" } == "retry color:red now")
+    #expect(query.resolved { $0.text == "color:red" }.rankingText == "retry color:red now")
   }
 
   @Test

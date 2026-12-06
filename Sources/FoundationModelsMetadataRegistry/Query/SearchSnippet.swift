@@ -1,0 +1,118 @@
+/// A part of a text around the most words of a query, cut at word ends.
+///
+/// A word is a run of characters that are not white space. A word matches when
+/// one of its tokens is a token of the query, so the snippet marks the words
+/// with the rule of the BM25 signal. All offsets count characters.
+public struct SearchSnippet: Sendable, Hashable {
+  /// One word of a text.
+  private struct Word {
+    /// The characters of the word, with its punctuation.
+    let span: Range<Int>
+
+    /// The characters of the word with no punctuation at its two ends, or
+    /// `nil` when the word does not match.
+    let match: Range<Int>?
+  }
+
+  /// The text of the snippet.
+  public let text: String
+
+  /// The offset of the snippet in its source text.
+  public let start: Int
+
+  /// The matched words, as ranges of `text`.
+  public let ranges: [Range<Int>]
+
+  /// Makes the snippet of a text. A text with no word of the query gives its
+  /// start and no range.
+  ///
+  /// - Parameters:
+  ///   - queryTokens: the tokens of the query.
+  ///   - source: the text.
+  ///   - maximumLength: the most characters of the snippet.
+  init(of queryTokens: Set<String>, in source: String, maximumLength: Int) {
+    let characters = Array(source)
+    let words = Self.words(of: characters, queryTokens: queryTokens)
+    let start: Int
+    let end: Int
+    if let core = Self.bestWindow(of: words, characters: characters, maximumLength: maximumLength) {
+      // The free characters of the snippet are before and after the matched
+      // words, one half at each side.
+      let before = max(0, maximumLength - core.count) / 2
+      let wanted = max(0, min(core.lowerBound - before, characters.count - maximumLength))
+      start = words.first { $0.span.lowerBound >= wanted }?.span.lowerBound ?? core.lowerBound
+      end = max(
+        Self.cutEnd(of: words, from: start, maximumLength: maximumLength),
+        min(core.upperBound, start + maximumLength))
+    } else {
+      start = words.first?.span.lowerBound ?? 0
+      end = Self.cutEnd(of: words, from: start, maximumLength: maximumLength)
+    }
+    text = String(characters[start..<end])
+    self.start = start
+    ranges = words.compactMap(\.match)
+      .filter { $0.lowerBound >= start && $0.upperBound <= end }
+      .map { ($0.lowerBound - start)..<($0.upperBound - start) }
+  }
+
+  /// The words of a text, in order.
+  private static func words(of characters: [Character], queryTokens: Set<String>) -> [Word] {
+    characters.indices.split { characters[$0].isWhitespace }.map { run in
+      let span = run.startIndex..<run.endIndex
+      let text = String(characters[span])
+      guard mayHold(queryTokens, text),
+        !queryTokens.isDisjoint(with: Tokenizer.tokenize(text: text)),
+        let first = span.first(where: { isWordCharacter(characters[$0]) }),
+        let last = span.last(where: { isWordCharacter(characters[$0]) })
+      else { return Word(span: span, match: nil) }
+      return Word(span: span, match: first..<(last + 1))
+    }
+  }
+
+  /// Whether a character is a letter or a digit.
+  private static func isWordCharacter(_ character: Character) -> Bool {
+    character.isLetter || character.isNumber
+  }
+
+  /// Whether a word can have a token of the query, with no tokenize. Each
+  /// token of an ASCII word is a part of the word in lower case. Another word
+  /// can change its length in lower case, so it always gets the tokenize.
+  private static func mayHold(_ queryTokens: Set<String>, _ word: String) -> Bool {
+    guard !queryTokens.isEmpty else { return false }
+    guard word.utf8.allSatisfy(Unicode.ASCII.isASCII) else { return true }
+    let lowercased = word.lowercased()
+    return queryTokens.contains { lowercased.contains($0) }
+  }
+
+  /// The characters from the first to the last matched word of the best
+  /// window: the most different matched words, then the most matched words,
+  /// then the first window.
+  ///
+  /// - Returns: the characters, or `nil` when no word matches.
+  private static func bestWindow(of words: [Word], characters: [Character], maximumLength: Int)
+    -> Range<Int>?
+  {
+    let matched = words.filter { $0.match != nil }
+    var best: (window: Range<Int>, distinct: Int, count: Int)?
+    for (place, first) in matched.enumerated() {
+      let limit = first.span.lowerBound + maximumLength
+      let inside = matched[place...].prefix { $0.span.upperBound <= limit }
+      let texts = Set(
+        inside.compactMap { $0.match.map { String(characters[$0]).lowercased() } })
+      if best.map({ (texts.count, inside.count) > ($0.distinct, $0.count) }) ?? true {
+        let last = inside.last ?? first
+        best = (first.span.lowerBound..<last.span.upperBound, texts.count, inside.count)
+      }
+    }
+    return best?.window
+  }
+
+  /// The end of a snippet: the end of the last word that fits. A first word
+  /// that does not fit is cut.
+  private static func cutEnd(of words: [Word], from start: Int, maximumLength: Int) -> Int {
+    let limit = start + max(0, maximumLength)
+    let following = words.drop { $0.span.lowerBound < start }
+    let fitting = following.prefix { $0.span.upperBound <= limit }
+    return fitting.last?.span.upperBound ?? min(following.first?.span.upperBound ?? start, limit)
+  }
+}

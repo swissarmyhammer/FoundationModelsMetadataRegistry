@@ -63,5 +63,5 @@ let searcher = MetadataSearcher(
   mode: .selection,
   selection: SelectionConfig(model: exampleSelectionModel),
 )
-let matches = try await searcher.search(intent: query, limit: 5)
-Report.write(formattedMatches(matches: matches))
+let matches = try await hits(for: query, in: searcher, limit: 5)
+Report.write(formattedHits(matches))

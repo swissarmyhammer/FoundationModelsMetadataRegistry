@@ -939,6 +939,23 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     entry, so its format has version 2. A stored catalog of version 1 is dropped by the
     rule of decision #10, and the next update of the caller builds it again.
 
+    `QUERY.md` is the one definition of the syntax, and
+    `search(query:limit:snippetLength:cursor:visible:)` applies it:
+
+    - The default query of the catalog, the access test and the metadata terms apply
+      first, then the phrases and the text tests, and then the tier ranks. The limit is
+      last. The ranks are made among the items that passed. The word statistics of BM25
+      are those of the whole catalog.
+    - A page has the items in their order, the tier that answered and a cursor. It has no
+      score: a score is only useful to make an order, and a caller gives it a meaning that
+      it does not have (decision of the user). `search(intent:limit:)`, `Match.score` and
+      `Match.signals` are deprecated, and go away when their callers have moved.
+    - With `.auto`, a model tier that fails gives the retrieval order, and the page says so.
+      This is not a `MetadataDiagnostic` case, because a new case breaks each switch of a
+      caller. It is a log record with the type of the error.
+    - The cursor of a model tier has the ids that remain, because a second answer of the
+      model can be different. The cursor of a list or of the retrieval tier has a position.
+
 ## 12. Public API (as shipped)
 
 > *(Superseded in part, 2026-08-30 — decision #14. The searcher, `Match`, the
@@ -947,6 +964,9 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
 > `RoutedAgentSession` no longer exist, and `SelectionConfig`'s factory now
 > takes the assembled prefix alone. A caller today passes its own
 > `TextEmbedding` and `AgentSession` conformers into the same two parameters.)*
+>
+> *(Changed 2026-12-06 — decision #18. The two `search(intent:limit:)` calls below are
+> the deprecated form. The search takes a `SearchQuery` and gives a page with no score.)*
 
 ```swift
 // Domain side — e.g. Skills:

@@ -70,12 +70,12 @@ Report.write("Query: \"\(query)\"\n")
 // Retrieval: time the index and the search together.
 let start = Date()
 let retrieval = MetadataSearcher(items: catalog, mode: .retrieval)
-let retrievalMatches = try await retrieval.search(intent: query, limit: 10)
+let retrievalMatches = try await hits(for: query, in: retrieval, limit: 10)
 let elapsed = Date().timeIntervalSince(start)
 Report.write(
   String(
     format: "Retrieval over %d entries took %.4fs (in memory, no GPU)\n", catalog.count, elapsed))
-Report.write(formattedMatches(matches: retrievalMatches))
+Report.write(formattedHits(retrievalMatches))
 
 /// The character limit of the prefix of one selection run.
 ///
@@ -98,5 +98,5 @@ let selection = MetadataSearcher(
     capacityCharacterLimit: selectionCapacityCharacterLimit,
   ),
 )
-let selectedMatches = try await selection.search(intent: query, limit: 10)
-Report.write(formattedMatches(matches: selectedMatches))
+let selectedMatches = try await hits(for: query, in: selection, limit: 10)
+Report.write(formattedHits(selectedMatches))

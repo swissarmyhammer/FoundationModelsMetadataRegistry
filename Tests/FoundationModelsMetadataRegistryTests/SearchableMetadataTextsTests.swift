@@ -74,7 +74,7 @@ struct SearchableMetadataTextsTests {
   func aTermOnlyInTheIndexedTextIsFoundByTheKeywordSignals() async throws {
     let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
 
-    let matches = try await searcher.search(intent: "kubernetes", limit: 5)
+    let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
     #expect(matches.first?.id == "deploy")
   }
@@ -83,7 +83,7 @@ struct SearchableMetadataTextsTests {
   func aTermOnlyInTheBlockIsNotFoundWhenTheIndexedTextIsOverridden() async throws {
     let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
 
-    let matches = try await searcher.search(intent: "containers", limit: 5)
+    let matches = try await searcher.matches(intent: "containers", limit: 5)
 
     #expect(matches.isEmpty)
   }
@@ -92,7 +92,7 @@ struct SearchableMetadataTextsTests {
   func aMatchCarriesTheVerbatimBlockWhenTheIndexedTextIsOverridden() async throws {
     let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
 
-    let matches = try await searcher.search(intent: "kubernetes", limit: 5)
+    let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
     #expect(matches.first?.block == Self.indexedOverrideItem.block)
   }
@@ -121,7 +121,7 @@ struct SearchableMetadataTextsTests {
   func aTermOnlyInTheEmbeddedTextIsNotFoundByTheKeywordSignals() async throws {
     let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], weights: .init(cosine: 0.0))
 
-    let matches = try await searcher.search(intent: "kubernetes", limit: 5)
+    let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
     #expect(matches.isEmpty)
   }
@@ -130,7 +130,7 @@ struct SearchableMetadataTextsTests {
   func aMatchCarriesTheVerbatimBlockWhenTheEmbeddedTextIsOverridden() async throws {
     let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], weights: .init(cosine: 0.0))
 
-    let matches = try await searcher.search(intent: "containers", limit: 5)
+    let matches = try await searcher.matches(intent: "containers", limit: 5)
 
     #expect(matches.first?.block == Self.embeddedOverrideItem.block)
   }
@@ -190,7 +190,7 @@ struct SearchableMetadataTextsTests {
     let searcher = MetadataSearcher(index: index, embedder: embedder)
 
     await searcher.update(items: [second])
-    let matches = try await searcher.search(intent: "block", limit: 5)
+    let matches = try await searcher.matches(intent: "block", limit: 5)
 
     #expect(matches.first?.block == "second block")
   }

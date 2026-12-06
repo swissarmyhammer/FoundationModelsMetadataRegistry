@@ -184,7 +184,7 @@ struct PartialUpdateTests {
       upserting: [CountingItem(id: "d", block: "export the session as markdown", counter: counter)],
       removing: ["c"])
 
-    let matches = try await searcher.search(intent: "session", limit: 10)
+    let matches = try await searcher.matches(intent: "session", limit: 10)
     #expect(matches.first?.id == "d")
     #expect(!matches.contains { $0.id == "c" })
   }

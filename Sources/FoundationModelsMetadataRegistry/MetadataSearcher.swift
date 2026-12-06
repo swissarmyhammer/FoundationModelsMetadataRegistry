@@ -11,8 +11,8 @@ import FoundationModelsExtras
 /// than included at zero, so the ceiling never counts a signal that couldn't
 /// have scored anything (plan.md §5 "absent-signal rule"). `cosine` only
 /// takes effect when the searcher is configured with an embedder
-/// (`init(items:mode:weights:embedder:selection:decision:onDiagnostic:)` or
-/// `init(index:mode:weights:embedder:selection:decision:onDiagnostic:)`) — without
+/// (`init(items:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` or
+/// `init(index:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`) — without
 /// one, cosine never ranks
 /// anything regardless of this weight — and a zero `cosine` weight skips the
 /// cosine computation without an `.embeddingUnavailable` diagnostic.
@@ -37,8 +37,8 @@ public typealias Weights = SignalWeights
 /// score, so a `0.0` alone does not show that the item has no embedding. Each initializer that takes an embedder is
 /// synchronous and embeds nothing. A searcher with an embedder over
 /// not-yet-embedded items (`init(items:mode:weights:embedder:selection:
-/// decision:onDiagnostic:)`, or `init(index:mode:weights:embedder:selection:
-/// decision:onDiagnostic:)` over an index with no embeddings) closes that gap
+/// decision:defaultQuery:onDiagnostic:)`, or `init(index:mode:weights:embedder:selection:
+/// decision:defaultQuery:onDiagnostic:)` over an index with no embeddings) closes that gap
 /// itself: its first
 /// `search(intent:limit:)` embeds every pending block one time before it
 /// ranks (see `FirstSearchCatchUp`), so it never reports
@@ -107,6 +107,10 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// nothing from it.
   let decisionConfig: DecisionConfig?
 
+  /// The query that applies to `search(query:limit:snippetLength:cursor:visible:)`
+  /// when the query does not name its key, or `nil`.
+  let defaultQuery: SearchQuery?
+
   /// A selection tier paired with the index snapshot it answers over.
   ///
   /// `selectionSearch(_:intent:limit:)` re-attaches each returned id's
@@ -117,7 +121,11 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// Invariant: a pair's snapshot always has content (ids, blocks)
   /// identical to its tier's own catalog, so an `item` lookup can never
   /// disagree with the catalog generation the tier answered over.
-  typealias ConfiguredSelectionTier = (tier: SelectionTier, snapshot: MetadataIndex<Item>)
+  ///
+  /// `candidateCount` is the count of the items that the tier selects from.
+  typealias ConfiguredSelectionTier = (
+    tier: SelectionTier, snapshot: MetadataIndex<Item>, candidateCount: Int
+  )
 
   /// This searcher's selection tier (plan.md §6), or `nil` when no `SelectionConfig` was supplied at `init`.
   ///
@@ -145,7 +153,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
 
   /// The catalog embed that the first search awaits in place of an embed of
   /// its own (see `runFirstSearchCatchUp()`), or `nil`. Set only by
-  /// `init(sharing:mode:weights:selection:decision:onDiagnostic:)`.
+  /// `init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
   let sharedEmbedding: SharedCatalogEmbedding<Item>?
 
   /// This searcher's reload embed loop state (see `ReloadEmbedLoop` in
@@ -163,7 +171,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///
   /// Cosine never ranks anything and every search degrades to
   /// keyword-only, reported via `.embeddingUnavailable` (plan.md §5). Use
-  /// `init(items:mode:weights:embedder:selection:decision:onDiagnostic:)` to wire up
+  /// `init(items:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` to wire up
   /// cosine.
   ///
   /// - Parameters:
@@ -178,6 +186,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
   ///     (the default) to leave `.decision` unavailable.
+  ///   - defaultQuery: the query that applies when a query does not name
+  ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
   ///   - onDiagnostic: called for every diagnostic emitted while building
   ///     the index (currently only `.duplicateId`), and by later tiers as
   ///     they land. Defaults to logging via `MetadataDiagnostic.log(_:)`.
@@ -187,6 +197,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     weights: Weights = Weights(),
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
+    defaultQuery: SearchQuery? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -196,6 +207,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       embedder: nil,
       selection: selection,
       decision: decision,
+      defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
   }
@@ -228,11 +240,13 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     Defaults to `1.0` for every signal.
   ///   - embedder: the embedder to embed every item's block with at the
   ///     first search, and the query with at each search. `nil` behaves
-  ///     like `init(items:mode:weights:selection:decision:onDiagnostic:)`.
+  ///     like `init(items:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
   ///   - selection: this searcher's selection tier configuration (plan.md
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
   ///     (the default) to leave `.decision` unavailable.
+  ///   - defaultQuery: the query that applies when a query does not name
+  ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
   ///   - onDiagnostic: called for every diagnostic emitted while building
   ///     the index and while searching. Defaults to logging via
   ///     `MetadataDiagnostic.log(_:)`.
@@ -243,6 +257,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     embedder: (any PooledEmbedding)?,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
+    defaultQuery: SearchQuery? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -252,6 +267,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       embedder: embedder,
       selection: selection,
       decision: decision,
+      defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
   }
@@ -284,6 +300,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
   ///     (the default) to leave `.decision` unavailable.
+  ///   - defaultQuery: the query that applies when a query does not name
+  ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
   ///   - onDiagnostic: called for every diagnostic emitted while searching.
   ///     Defaults to logging via `MetadataDiagnostic.log(_:)`.
   public init(
@@ -293,6 +311,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     embedder: (any PooledEmbedding)? = nil,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
+    defaultQuery: SearchQuery? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -304,13 +323,14 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       store: nil,
       selection: selection,
       decision: decision,
+      defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
   }
 
   /// The designated initializer that every other initializer calls. Each
   /// parameter is the same as in `init(index:mode:weights:embedder:
-  /// selection:decision:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
+  /// selection:decision:defaultQuery:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
   /// embed that the first search awaits, or `nil`, and `store` is the
   /// stored catalog to save to, or `nil`. With `catchUpAtFirstSearch`
   /// `false`, the first search embeds nothing: the caller starts the reload
@@ -326,6 +346,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     catchUpAtFirstSearch: Bool = true,
     selection: SelectionConfig?,
     decision: DecisionConfig?,
+    defaultQuery: SearchQuery?,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
   ) {
     self.index = index
@@ -337,6 +358,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     self.onDiagnostic = onDiagnostic
     selectionConfig = selection
     decisionConfig = decision
+    self.defaultQuery = defaultQuery
     firstSearchCatchUp = embedder == nil || !catchUpAtFirstSearch ? .done : .pending
     reloadEmbedLoop = .idle
     selectionTier = Self.buildSelectionTierIfConfigured(
@@ -391,6 +413,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
         onDiagnostic: { onDiagnostic(MetadataDiagnostic($0)) },
       ),
       snapshot: index,
+      candidateCount: index.count,
     )
   }
 }

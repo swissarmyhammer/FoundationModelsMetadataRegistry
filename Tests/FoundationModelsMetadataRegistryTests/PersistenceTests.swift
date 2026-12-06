@@ -72,7 +72,7 @@ struct PersistenceTests {
   static func ranking(_ searcher: MetadataSearcher<StoredItem>, _ intent: String) async throws
     -> [String]
   {
-    try await searcher.search(intent: intent, limit: 10).map { "\($0.id) \($0.score)" }
+    try await searcher.matches(intent: intent, limit: 10).map { "\($0.id) \($0.rankScore)" }
   }
 
   /// Whether each embed call of `embedder` embedded one query only.
@@ -339,7 +339,7 @@ struct PersistenceTests {
     let searcher = MetadataSearcher(sharing: reopened, mode: .retrieval, onDiagnostic: { _ in })
 
     #expect(reopened.index.ids == Self.catalog.map(\.id))
-    _ = try await searcher.search(intent: "save my work", limit: 4)
+    _ = try await searcher.matches(intent: "save my work", limit: 4)
     #expect(Self.embeddedOnlyQueries(embedder, queries: ["save my work"]))
   }
 }
