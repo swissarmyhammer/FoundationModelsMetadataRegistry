@@ -101,6 +101,13 @@ An update returns before the embed. Until the embed is done, a search finds the 
 items with the keyword signals. `waitForEmbeddings()` returns when the vectors are
 there.
 
+Searchers with the same catalog share their work, and no caller keeps a cache. A new
+searcher uses the tokens of a live searcher with the same items. With the same embedder
+(an equal `embeddingIdentity`), it also uses its vectors, and waits for an embed that
+runs. The share is only between searchers that are alive: the package holds weak
+references, and it is not a store. So keep one searcher and call `update(items:)`, and
+do not make a new searcher for each query.
+
 Give a `CatalogPersistence` to keep the catalog and its vectors in a folder. The
 items must be `Codable`. At its start, the searcher reads the stored catalog with
 no embed, and after each change it saves on a background queue:

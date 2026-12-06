@@ -63,7 +63,7 @@ extension MetadataSearcher {
       reloadEmbedLoop = .running(
         Task { [weak self] in
           repeat {
-            while await self?.embedNextChunk(with: embedder, source: .reload) == true {}
+            await Self.runEmbedPass(with: embedder, source: .reload) { [weak self] in self }
           } while await self?.startsNextPass() == true
         })
     case .running(let task), .runningWithNewerCatalog(let task):

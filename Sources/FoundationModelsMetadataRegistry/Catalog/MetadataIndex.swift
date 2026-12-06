@@ -197,6 +197,56 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     vectors.count > 0
   }
 
+  // MARK: - Sharing
+
+  /// This index with no vectors.
+  func withoutVectors() -> MetadataIndex {
+    var copy = self
+    copy.vectors = PartEmbeddings()
+    copy.reusableVectors = [:]
+    return copy
+  }
+
+  /// This index with other items of the same content.
+  ///
+  /// Two items with the same rendered texts can be different values, so a
+  /// searcher that uses the index of another one keeps its own items.
+  ///
+  /// - Parameter items: the items, in the order of `ids`.
+  /// - Returns: the index with `items`.
+  func replacingItems(with items: [Item]) -> MetadataIndex {
+    var copy = self
+    for (slot, item) in zip(slotOrder, items) {
+      guard let entry = entries[slot] else { continue }
+      copy.entries[slot] = Entry(
+        item: item, block: entry.block, metadata: entry.metadata, digests: entry.digests,
+        features: entry.features)
+    }
+    return copy
+  }
+
+  /// Takes the vectors of another index with the same content.
+  ///
+  /// With the same slots, which is usual, the two indexes share the memory of
+  /// the vectors.
+  ///
+  /// - Parameters:
+  ///   - other: the vectors, one or more for each entry.
+  ///   - index: the index whose slots `other` uses.
+  mutating func takeVectors(_ other: PartEmbeddings, of index: MetadataIndex) {
+    vectors = other.moved(from: index.slotOrder, to: slotOrder)
+    reusableVectors = [:]
+  }
+
+  /// The vectors of this index, in the slots of another index with the same
+  /// content.
+  ///
+  /// - Parameter index: the other index.
+  /// - Returns: the vectors.
+  func vectors(inSlotsOf index: MetadataIndex) -> PartEmbeddings {
+    vectors.moved(from: slotOrder, to: index.slotOrder)
+  }
+
   // MARK: - Slots
 
   /// Stores `entry` under its id: in the same slot when the id is indexed,

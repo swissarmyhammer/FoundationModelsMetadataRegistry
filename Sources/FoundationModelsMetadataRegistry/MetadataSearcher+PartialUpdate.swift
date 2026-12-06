@@ -42,7 +42,8 @@ extension MetadataSearcher {
         upserting.count + removing.count
       firstSearchCatchUp = .done
       let change = index.apply(
-        upserting: upserting, removing: removing, onDiagnostic: onDiagnostic)
+        upserting: upserting, removing: removing, willChange: { live = nil },
+        onDiagnostic: onDiagnostic)
       finish(change, recordingIn: span)
     }
   }

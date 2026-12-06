@@ -118,4 +118,20 @@ struct PartEmbeddings: Sendable {
     defer { rowCount += 1 }
     return rowCount
   }
+
+  /// These parts in other slots. With the same slots, the result shares the
+  /// memory of this value.
+  ///
+  /// - Parameters:
+  ///   - old: the slots of the entries here.
+  ///   - new: the new slot of each entry, in the order of `old`.
+  /// - Returns: the parts in the new slots.
+  func moved(from old: [Int], to new: [Int]) -> PartEmbeddings {
+    guard old != new else { return self }
+    var result = PartEmbeddings()
+    for (from, to) in zip(old, new) {
+      result.set(parts(slot: from), slot: to)
+    }
+    return result
+  }
 }

@@ -156,6 +156,10 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// `init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
   let sharedEmbedding: SharedCatalogEmbedding<Item>?
 
+  /// The content of `index` that this searcher shares with each live searcher
+  /// of the same content (see `LiveCatalog`), or `nil` for an empty catalog.
+  var live: LiveCatalog<Item>?
+
   /// This searcher's reload embed loop state (see `ReloadEmbedLoop` in
   /// `MetadataSearcher+ReloadEmbedLoop.swift`).
   ///
@@ -354,6 +358,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
   ) {
     self.index = index
+    live = LiveCatalogs.join(index)
     self.mode = mode
     self.weights = weights
     self.embedder = embedder

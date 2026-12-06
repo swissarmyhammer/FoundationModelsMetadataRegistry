@@ -86,7 +86,8 @@ extension MetadataSearcher {
       // call (or the next reload), never by a first search embedding the
       // same blocks a second time behind it.
       firstSearchCatchUp = .done
-      let change = index.replaceAll(with: items, onDiagnostic: onDiagnostic)
+      let change = index.replaceAll(
+        with: items, willChange: { live = nil }, onDiagnostic: onDiagnostic)
       finish(change, recordingIn: span)
     }
   }
@@ -109,6 +110,7 @@ extension MetadataSearcher {
     span.attributes[RegistryTelemetry.AttributeKey.catalogSize] = index.count
     span.attributes[RegistryTelemetry.AttributeKey.catalogContentChanged] = contentChanged
     span.attributes[RegistryTelemetry.AttributeKey.catalogPendingEmbedCount] = pendingCount
+    if live == nil { live = LiveCatalogs.join(index) }
     guard contentChanged || pendingCount > 0 else { return }
 
     RegistryTelemetry.recordCatalogSize(index.count)
@@ -173,7 +175,7 @@ extension MetadataSearcher {
   func catchUpEmbeddings(with embedder: any PooledEmbedding, source: RegistryTelemetry.EmbedSource)
     async
   {
-    while await embedNextChunk(with: embedder, source: source) {}
+    await Self.runEmbedPass(with: embedder, source: source) { self }
   }
 
   /// Embeds one chunk of a catch-up and merges it into the live `index`.
