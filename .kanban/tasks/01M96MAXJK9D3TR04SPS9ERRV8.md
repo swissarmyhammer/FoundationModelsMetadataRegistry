@@ -1,8 +1,8 @@
 ---
 depends_on:
 - 01M96MAX9ZRWT4NHCE80AMQHHT
-position_column: todo
-position_ordinal: '8280'
+position_column: doing
+position_ordinal: '80'
 title: 'Search 3: the one search applies the query'
 ---
 ## Context

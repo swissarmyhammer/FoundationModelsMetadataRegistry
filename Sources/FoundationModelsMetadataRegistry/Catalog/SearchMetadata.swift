@@ -138,6 +138,10 @@ public struct MetadataReference: Sendable, Hashable {
 public struct SearchMetadata: Sendable, Hashable {
   /// The keys that have one meaning for each noun.
   public enum Key {
+    /// The id of the item. The index has it; a domain can give other ids of
+    /// the item under this key, for example a short id.
+    public static let id = "id"
+
     /// The name of the item, a text.
     public static let name = "name"
 

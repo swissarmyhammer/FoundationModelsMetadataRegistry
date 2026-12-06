@@ -39,14 +39,14 @@ A search result is the items in their order. It has no score.
 
 | Term | Meaning |
 |---|---|
-| `word` | A plain word. It goes into the ranking. |
-| `"two words"` | A phrase. The text of a match must have these words one after the other. |
+| `word` | A plain word. It goes into the ranking. Inside an "or" or a "not", it is also a test of the text. |
+| `"two words"` | A phrase. The text of a match must have these words one after the other. It also goes into the ranking. |
 | `#<tag>` | The items with this tag. The same as `tags:<tag>`. |
 | `^<id>` | The item with this id. The same as `id:<id>`. |
 | `@<moniker or id>` | A cross reference. The items that refer to the item with this moniker or this id. The other item can be of any noun. |
 | `<key>:<value>` | The items whose metadata `key` has this value. |
-| `after:<date>`, `before:<date>` | A range on `updated`. |
-| `created:<date>`, `updated:<date>` | A date, or a range with `..`. |
+| `after:<date>`, `before:<date>` | A range on `updated`. `after:` includes its day, and `before:` does not. |
+| `created:<date>`, `updated:<date>` | A date, or a range with `..`. The two days are in the range. One of them can be absent: `updated:2026-12-01..`. |
 | `is:<key>` | The key is true. The same as `<key>:true`. |
 | `not:<key>` | The key is false, or the item does not have the key. |
 
@@ -62,6 +62,11 @@ The booleans are general. They apply to each term.
 | `!a`, `-a` | Not. |
 | `( a b )` | A group. |
 
+- "Not" binds before "and", and "and" binds before "or": `a b || !c` is `(a b) || (!c)`.
+- The words `and`, `or` and `not`, in lower case or in upper case, are also operators, but only beside structured terms. A structured term has a sigil or a key, or is a group. `and` and `or` are operators between two of them, and `not` is one before one of them. So `#bug or #ui` has an operator, and `search and replace` and `not found` have only plain words. `And`, `Or` and `Not` are always plain words.
+- A `-` must touch its term. A `-` alone is ignored, and `follow-up` is one word.
+- Each term applies, so `from:user from:tool` needs the two values. Write `from:user || from:tool` for one of them.
+
 ## The cross reference
 
 `@` is one mechanism for each noun. An item gives its cross references as metadata, and `@x` matches each item that refers to `x`.
@@ -75,18 +80,26 @@ The booleans are general. They apply to each term.
 
 Thus the task filter needs no separate form for a column: a column is `@<column>`.
 
-A moniker can name more than one item, for example a column and a person with the same name. The design of this case is a part of the task Search 2.
+A moniker can name more than one item, for example a column and a person with the same name. `@x` then matches the references to each of them. To select one, use the noun or the role of the reference as a key: `column:todo`, `assignee:alice`, `parent:<id>`.
 
 ## The rules
 
 - The keys are in any letter case.
 - A match of a text value does not use letter case. For a list, a match of one value of the list is a match.
-- A term in quotes is a phrase. It is not a field term.
-- A key that no item of the catalog has is a plain word. So `http://example.com` and `error: text` are plain words.
+- A term in quotes is a phrase. It is not a field term. A quote with no closing quote makes a phrase to the end of the query.
+- A value can be in quotes, directly after its sigil or its `:`. Example: `@"Fix login"`, `#"two words"`, `folder:"/Users/me/my app"`.
+- A key starts with a letter. It has letters, digits, `_`, `-` and `.`. A `.` is between the keys of nested YAML maps: `metadata.author:me`.
+- A key that no item of the catalog has is a plain word. So `http://example.com` and `error: text` are plain words. In the same way, `#x` is a plain word when no item has tags, and `@x` when no item has a cross reference. The terms `after:`, `before:`, `created:`, `updated:`, `is:` and `not:` are never plain words.
 - The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
 - A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
 - The terms apply inside the search, before the limit cuts the matches. So a page is full when enough items pass, and no caller filters after the search.
 - The same expression can test one item with no index and no ranking. A change feed and a history use this.
+
+## The errors
+
+A query that does not parse gives an error with the problem, the term and its position. The problems are: no term in the query, no term beside an operator, a `(` with no `)`, a `)` with no `(`, a key of the syntax with no value (`after:`), a wrong date, and a range that ends before it starts.
+
+A word can have the parentheses that it opens, so `main()` is one word.
 
 ## What is not in the query
 

@@ -1,8 +1,17 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96pj4prfj0fmvapesvrj45w
+  text: |-
+    ### review — findings, all fixed
+    - evidence: `review working` gave 4 findings (the letter case of the word operators, and 3 numbers with no name). All are fixed. The review did not run again after these fixes.
+    - evidence: `swift test`, 297 tests in 28 suites pass.
+    - next: Search 3
+  timestamp: 2026-12-06T22:11:01.464653+00:00
 depends_on:
 - 01M96MAWY6FJC99Y33MYYD7RTT
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: c880
 title: 'Search 2: the one query parser'
 ---
 ## Context
