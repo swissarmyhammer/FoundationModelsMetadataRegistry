@@ -18,6 +18,9 @@ private let runnerTargetName = "RankingBenchmark"
 /// items.
 private let scaleRunnerTargetName = "ScaleBenchmark"
 
+/// The name of the executable that measures the fusion rules of a mixed catalog.
+private let mixedRunnerTargetName = "MixedCatalogBenchmark"
+
 /// The name of the FoundationModelsExtras package, and of its core product:
 /// `ModelPool`, `HubModelLoader`, `PooledEmbedder`, `PooledModel` and the
 /// `PooledEmbedding` protocol.
@@ -109,6 +112,15 @@ let package = Package(
     .executableTarget(
       name: scaleRunnerTargetName,
       dependencies: [
+        .product(name: registryPackageName, package: registryPackageName),
+        .product(name: extrasPackageName, package: extrasPackageName),
+      ],
+    ),
+    // The measurement of the fusion rule for a mixed catalog.
+    .executableTarget(
+      name: mixedRunnerTargetName,
+      dependencies: [
+        .target(name: supportTargetName),
         .product(name: registryPackageName, package: registryPackageName),
         .product(name: extrasPackageName, package: extrasPackageName),
       ],
