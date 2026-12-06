@@ -527,12 +527,12 @@ notifications, a Multitool rebuild. Semantics:
    loop reports nothing of its own. This works with any `TextEmbedding`, and it removes
    the queue of stale calls that an embedder which runs one call at a time (the pooled
    embedder, decision #16) would otherwise build.
-   **Decision:** `update(items:)` waits for the catch-up that includes its own catalog.
-   A call that joins the loop awaits the same loop, so when any call returns, the
-   embeddings of the newest catalog are in the index. Callers and tests that await
-   `update(items:)` see the same result as before. An embed that fails leaves its items
-   pending, and the loop does not repeat on a failure; the next `update(items:)`
-   retries them.
+   **Decision (2026-12-06, replaces the one of 2026-09-27):** an update returns when the
+   new catalog is searchable with the keyword signals, and the embed continues in the
+   background. `waitForEmbeddings()` returns when the embed of the newest catalog is
+   done. The embed of a searcher that nobody uses stops after the chunk in flight. An
+   embed that fails leaves its items pending, and the loop does not repeat on a failure;
+   the next `update(items:)` retries them.
 
 8. *(2026-11-19 — D207)* **An update of some items.** `update(upserting:removing:)`
    adds, replaces and removes items by id. A replaced item keeps its place in the

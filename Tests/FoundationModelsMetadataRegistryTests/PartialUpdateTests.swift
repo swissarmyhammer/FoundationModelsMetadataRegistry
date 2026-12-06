@@ -60,6 +60,7 @@ struct PartialUpdateTests {
       items: [], mode: .retrieval, embedder: embedder,
       onDiagnostic: { recorder?.record($0) })
     await searcher.update(items: items)
+    await searcher.waitForEmbeddings()
     return searcher
   }
 
@@ -87,6 +88,7 @@ struct PartialUpdateTests {
         CountingItem(id: "d", block: "export the session as markdown", counter: counter),
       ],
       removing: ["c"])
+    await searcher.waitForEmbeddings()
 
     let index = await searcher.index
     #expect(index.ids == ["a", "b", "d"])
@@ -109,6 +111,7 @@ struct PartialUpdateTests {
 
     await searcher.update(
       upserting: [CountingItem(id: "b", block: "commit and push the branch", counter: counter)])
+    await searcher.waitForEmbeddings()
 
     #expect(counter.count("a") == rendersOfA)
     #expect(counter.count("c") == rendersOfC)
@@ -124,6 +127,7 @@ struct PartialUpdateTests {
         CountingItem(id: "z", block: "a new item", counter: counter),
         CountingItem(id: "a", block: "deploy the service again", counter: counter),
       ])
+    await searcher.waitForEmbeddings()
 
     #expect(await searcher.index.ids == ["a", "b", "c", "z"])
   }
@@ -136,6 +140,7 @@ struct PartialUpdateTests {
     await searcher.update(
       upserting: [CountingItem(id: "c", block: "search again", counter: counter)],
       removing: ["c", "b"])
+    await searcher.waitForEmbeddings()
 
     let index = await searcher.index
     #expect(index.ids == ["a", "c"])
@@ -152,6 +157,7 @@ struct PartialUpdateTests {
     let diagnostics = recorder.diagnostics.count
 
     await searcher.update(upserting: [items[1]], removing: ["not-indexed"])
+    await searcher.waitForEmbeddings()
 
     #expect(embedder.embeddedBatches.count == batches)
     #expect(recorder.diagnostics.count == diagnostics)
@@ -170,6 +176,7 @@ struct PartialUpdateTests {
         CountingItem(id: "d", block: "first", counter: counter),
         CountingItem(id: "d", block: "second", counter: counter),
       ])
+    await searcher.waitForEmbeddings()
 
     #expect(recorder.diagnostics.contains(.duplicateId(id: "d")))
     #expect(await searcher.index.block(forID: "d") == "first")
@@ -183,6 +190,7 @@ struct PartialUpdateTests {
     await searcher.update(
       upserting: [CountingItem(id: "d", block: "export the session as markdown", counter: counter)],
       removing: ["c"])
+    await searcher.waitForEmbeddings()
 
     let matches = try await searcher.matches(intent: "session", limit: 10)
     #expect(matches.first?.id == "d")

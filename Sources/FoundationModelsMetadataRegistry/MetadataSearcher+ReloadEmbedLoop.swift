@@ -8,8 +8,8 @@ extension MetadataSearcher {
   /// A burst of `update(items:)` calls can arrive while an embed is in
   /// flight. Each call replaces `index` at once, so only the newest catalog
   /// is worth an embed. One loop embeds at a time. A call that arrives
-  /// while the loop embeds records that a newer catalog is pending and
-  /// waits for the same loop. When the embed in flight ends, the loop reads
+  /// while the loop embeds records that a newer catalog is pending, and
+  /// returns. When the embed in flight ends, the loop reads
   /// the pending ids of the current `index` again and embeds them one more
   /// time. Thus a burst of N calls causes at most two embed calls: the one
   /// in flight and one for the newest catalog.
@@ -32,55 +32,59 @@ extension MetadataSearcher {
     case runningWithNewerCatalog(Task<Void, Never>)
   }
 
-  /// Starts the reload embed loop (see `ReloadEmbedLoop`), or joins the one in flight, and awaits it.
+  /// Returns when each embed that an update started is done, or failed.
   ///
-  /// With no loop in flight, this starts one. With a loop in flight, this
-  /// marks that a newer catalog is pending, so that the loop embeds the
-  /// current `index` one more time when its embed in flight ends. In both
-  /// cases the caller awaits the same task, so it returns only after the
-  /// loop has embedded a catalog at least as new as the one the caller
-  /// assigned. The task is created here, stored in `reloadEmbedLoop`, and
-  /// awaited by every caller, so it never outlives the loop it runs.
+  /// `update(items:)` and `update(upserting:removing:)` return before the
+  /// embed of their items. A search does not need this call: until the embed
+  /// is done, it ranks the new items with the keyword signals. Use it when the
+  /// vectors must be there, for example in a test. A process that ends calls only
+  /// `waitForSaves()`, which waits for the embed too.
   ///
-  /// - Parameter embedder: the embedder the loop embeds with.
-  func embedNewestCatalog(with embedder: any PooledEmbedding) async {
-    switch reloadEmbedLoop {
-    case .idle:
-      let task = Task { await self.runReloadEmbedLoop(with: embedder) }
-      reloadEmbedLoop = .running(task)
-      await task.value
-    case .running(let task), .runningWithNewerCatalog(let task):
-      reloadEmbedLoop = .runningWithNewerCatalog(task)
-      await task.value
+  /// A searcher with no embedder, or with nothing to embed, returns at once.
+  public func waitForEmbeddings() async {
+    while true {
+      switch reloadEmbedLoop {
+      case .idle: return
+      case .running(let task), .runningWithNewerCatalog(let task): await task.value
+      }
     }
   }
 
-  /// Embeds the pending ids of the current `index`, again while a newer catalog arrived during the embed.
+  /// Starts the reload embed loop (see `ReloadEmbedLoop`), or tells the loop
+  /// in flight that a newer catalog is pending. Returns at once.
   ///
-  /// Each pass reads `index.pendingEmbeddings()` after the previous embed
-  /// ended, so a pass never embeds a catalog that a later `update(items:)`
-  /// replaced before the pass started. A pass repeats only when
-  /// `takeNewerCatalogRequest()` finds a request. Thus a burst of N calls
-  /// causes at most two embed calls, and an embed that fails does not loop.
-  /// Marks the loop `.idle` on every exit. No `await` stands between the
-  /// last check for a request and that mark, so a call that arrives later
-  /// starts a new loop and is never lost.
+  /// The loop holds this searcher only while it embeds one chunk. Thus the
+  /// embed of a searcher that nobody uses stops after the chunk in flight.
   ///
-  /// - Parameter embedder: the embedder to embed each pass with.
-  private func runReloadEmbedLoop(with embedder: any PooledEmbedding) async {
-    defer { reloadEmbedLoop = .idle }
-    repeat {
-      await catchUpEmbeddings(with: embedder, source: .reload)
-    } while takeNewerCatalogRequest()
+  /// - Parameter embedder: the embedder the loop embeds with.
+  func startEmbedOfNewestCatalog(with embedder: any PooledEmbedding) {
+    switch reloadEmbedLoop {
+    case .idle:
+      reloadEmbedLoop = .running(
+        Task { [weak self] in
+          repeat {
+            while await self?.embedNextChunk(with: embedder, source: .reload) == true {}
+          } while await self?.startsNextPass() == true
+        })
+    case .running(let task), .runningWithNewerCatalog(let task):
+      reloadEmbedLoop = .runningWithNewerCatalog(task)
+    }
   }
 
-  /// Clears a pending newer-catalog request of the reload embed loop.
+  /// Ends one pass of the reload embed loop.
   ///
-  /// - Returns: whether an `update(items:)` call replaced the catalog while
-  ///   the embed in flight ran — that is, whether the loop must make one
-  ///   more pass.
-  private func takeNewerCatalogRequest() -> Bool {
-    guard case .runningWithNewerCatalog(let task) = reloadEmbedLoop else { return false }
+  /// A pass embeds until nothing is pending or an embed fails. The loop makes
+  /// one more pass only when an update changed the catalog during the pass, so
+  /// an embed that fails does not repeat forever. Otherwise this marks the
+  /// loop `.idle`. The check and the mark are one step of the actor, so an
+  /// update that arrives later starts a new loop and is never lost.
+  ///
+  /// - Returns: whether the loop must make one more pass.
+  private func startsNextPass() -> Bool {
+    guard case .runningWithNewerCatalog(let task) = reloadEmbedLoop else {
+      reloadEmbedLoop = .idle
+      return false
+    }
     reloadEmbedLoop = .running(task)
     return true
   }

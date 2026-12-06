@@ -186,6 +186,7 @@ struct SharedCatalogEmbeddingTests {
     let added = FixtureItem(id: "rebase", block: "replays commits onto another base")
 
     await updated.update(items: Self.catalog + [added])
+    await updated.waitForEmbeddings()
 
     let updatedIDs = try await updated.matches(intent: "rebase", limit: Self.searchLimit).map(\.id)
     let untouchedIDs = try await untouched.matches(intent: "rebase", limit: Self.searchLimit).map(

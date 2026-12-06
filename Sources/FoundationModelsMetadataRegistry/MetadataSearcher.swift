@@ -162,6 +162,10 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// Starts `.idle`: no `update(items:)` has run yet.
   var reloadEmbedLoop: ReloadEmbedLoop
 
+  /// Whether this searcher reported `.embeddingTokenLimitUnknown`. It reports
+  /// this one time, and not for each embed chunk.
+  var didReportUnknownTokenLimit = false
+
   /// The stored catalog that this searcher saves to after each change and
   /// each embed chunk, or `nil` for a searcher with no persistence (see
   /// `MetadataSearcher+Persistence.swift`).

@@ -19,15 +19,13 @@ struct CoalescedBurstResult {
 
 /// Sends `burst` to a new `MetadataSearcher` while its first embed call is held.
 ///
-/// The first update starts an embed, which this function holds. Each later
-/// update runs in its own task, and this function waits until a keyword
-/// search finds exactly the ids of that update before it sends the next, so
-/// each later update arrives while the first embed is held. Then it
-/// releases the embed and waits for each update to return.
+/// The first update starts an embed, which this function holds. An update
+/// returns before its embed, so each later update arrives while the first
+/// embed is held. Then this function releases the embed and waits for the
+/// embed of the newest catalog.
 ///
 /// - Parameters:
-///   - burst: the catalogs to send, one `update(items:)` call for each. Two
-///     catalogs in a row must not hold the same ids.
+///   - burst: the catalogs to send, one `update(items:)` call for each.
 ///   - embedder: the embedding model that computes the vectors. The
 ///     searcher holds the first call of this embedder.
 ///   - query: a query that each item of `burst` matches.
@@ -51,22 +49,12 @@ func runCoalescedBurst(
     onDiagnostic: { log.record($0) },
   )
 
-  var updates: [Task<Void, Never>] = []
   for (position, items) in burst.enumerated() {
-    updates.append(Task { await searcher.update(items: items) })
-    if position == 0 {
-      await hold.waitUntilHeld()
-    } else {
-      let ids = Set(items.map(\.id))
-      while try await Set(hits(for: query, in: searcher, limit: limit).map(\.id)) != ids {
-        await Task.yield()
-      }
-    }
+    await searcher.update(items: items)
+    if position == 0 { await hold.waitUntilHeld() }
   }
   await hold.release()
-  for update in updates {
-    await update.value
-  }
+  await searcher.waitForEmbeddings()
 
   return try await CoalescedBurstResult(
     embedBatches: hold.batches,

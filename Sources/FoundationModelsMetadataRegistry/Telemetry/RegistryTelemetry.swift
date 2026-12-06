@@ -312,6 +312,9 @@ enum RegistryTelemetry {
     /// `MetadataDiagnostic.embedCatchUp(pending:total:)`.
     case embedCatchUp
 
+    /// `MetadataDiagnostic.embeddingTokenLimitUnknown`.
+    case embeddingTokenLimitUnknown
+
     /// `MetadataDiagnostic.storedCatalogDropped(reason:)`.
     case storedCatalogDropped
 

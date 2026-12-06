@@ -182,12 +182,12 @@ struct EmbeddingTests {
     )
     let searcher = MetadataSearcher(items: [commit], embedder: embedder)
     _ = try await searcher.matches(intent: query, limit: 5)
-    let updateTask = Task { await searcher.update(items: [commit, branch]) }
+    await searcher.update(items: [commit, branch])
     await gate.waitForStart()
 
     let matches = try await searcher.matches(intent: query, limit: 5)
     await gate.release()
-    await updateTask.value
+    await searcher.waitForEmbeddings()
 
     // `branch` shares no keyword with the query and has no embedding, so
     // no signal ranks it.

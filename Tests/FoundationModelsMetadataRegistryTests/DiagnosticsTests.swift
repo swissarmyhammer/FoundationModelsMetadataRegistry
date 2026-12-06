@@ -127,6 +127,9 @@ struct DiagnosticsTests {
     ),
     ExpectedRecord(
       diagnostic: .catalogSaveFailed, messageText: "could not be saved", values: [:]),
+    ExpectedRecord(
+      diagnostic: .embeddingTokenLimitUnknown, messageText: "does not give its token limit",
+      values: [:]),
   ]
 
   /// Each diagnostic whose metadata the key-spelling test examines, with
@@ -169,6 +172,7 @@ struct DiagnosticsTests {
     case embedCatchUp
     case storedCatalogDropped
     case catalogSaveFailed
+    case embeddingTokenLimitUnknown
 
     /// Makes the name of the case of `diagnostic`. The switch has no
     /// `default`, so a new `MetadataDiagnostic` case stops the compile
@@ -191,6 +195,8 @@ struct DiagnosticsTests {
         self = .storedCatalogDropped
       case .catalogSaveFailed:
         self = .catalogSaveFailed
+      case .embeddingTokenLimitUnknown:
+        self = .embeddingTokenLimitUnknown
       }
     }
   }

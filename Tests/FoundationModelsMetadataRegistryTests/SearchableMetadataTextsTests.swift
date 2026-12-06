@@ -190,6 +190,7 @@ struct SearchableMetadataTextsTests {
     let searcher = MetadataSearcher(index: index, embedder: embedder)
 
     await searcher.update(items: [second])
+    await searcher.waitForEmbeddings()
     let matches = try await searcher.matches(intent: "block", limit: 5)
 
     #expect(matches.first?.block == "second block")

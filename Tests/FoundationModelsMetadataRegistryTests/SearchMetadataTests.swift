@@ -185,9 +185,11 @@ struct SearchMetadataTests {
     let searcher = MetadataSearcher<LayeredItem>(
       items: [], mode: .retrieval, embedder: embedder, onDiagnostic: { _ in })
     await searcher.update(items: [LayeredItem(id: "a", block: "deploy", layer: "user")])
+    await searcher.waitForEmbeddings()
 
     let changed = LayeredItem(id: "a", block: "deploy", layer: "project")
     await searcher.update(upserting: [changed])
+    await searcher.waitForEmbeddings()
 
     #expect(await searcher.index.metadata(forID: "a") == SearchMetadata(["layer": "project"]))
     #expect(await searcher.items() == [changed])
@@ -201,6 +203,7 @@ struct SearchMetadataTests {
       items: [LayeredItem(id: "a", block: "deploy", layer: "user")], onDiagnostic: { _ in })
 
     await searcher.update(items: [LayeredItem(id: "a", block: "deploy", layer: "project")])
+    await searcher.waitForEmbeddings()
 
     #expect(await searcher.index.metadata(forID: "a") == SearchMetadata(["layer": "project"]))
   }

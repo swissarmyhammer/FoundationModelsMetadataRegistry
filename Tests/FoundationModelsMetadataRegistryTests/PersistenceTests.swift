@@ -122,8 +122,10 @@ struct PersistenceTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let first = await Self.searcher(in: folder)
     await first.update(items: Self.catalog)
+    await first.waitForEmbeddings()
     await first.update(
       upserting: [StoredItem(id: "commit", block: "push the branch")], removing: ["search"])
+    await first.waitForEmbeddings()
     await first.update(upserting: [StoredItem(id: "late", block: "save my work")])
     await first.waitForSaves()
     let expected = try await Self.ranking(first, "push work")
@@ -144,6 +146,7 @@ struct PersistenceTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let first = await Self.searcher(in: folder)
     await first.update(items: Self.catalog)
+    await first.waitForEmbeddings()
     await first.update(items: Self.catalog.reversed())
     await first.waitForSaves()
 
@@ -247,6 +250,34 @@ struct PersistenceTests {
     #expect(await reloaded.index.ids == Self.catalog.map(\.id))
   }
 
+  // MARK: - The end of a process
+
+  /// The update returned and its embed is not done when the process calls
+  /// `waitForSaves()`. The next start must find each vector in the folder.
+  @Test(.timeLimit(.minutes(1)))
+  func waitForSavesAloneWritesTheVectorsOfTheLastUpdate() async {
+    let folder = Self.makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let persistence = CatalogPersistence(folder: folder, embeddingModelID: "gated")
+    let gate = EmbedGate()
+    let first = await MetadataSearcher<StoredItem>(
+      persistence: persistence, mode: .retrieval,
+      embedder: GatedEmbedder(vectorsByText: [Self.catalog[0].block: [1, 0]], gate: gate))
+    await first.update(items: Self.catalog)
+    await gate.waitForStart()
+
+    async let saves: Void = first.waitForSaves()
+    await gate.release()
+    await saves
+
+    let embedder = FakeEmbedder()
+    let second = await MetadataSearcher<StoredItem>(
+      persistence: persistence, mode: .retrieval, embedder: embedder)
+    #expect(await second.index.ids == Self.catalog.map(\.id))
+    #expect(await second.index.pendingEmbeddingCount == 0)
+    #expect(embedder.embeddedBatches.isEmpty)
+  }
+
   // MARK: - Crash during a save
 
   @Test
@@ -255,6 +286,7 @@ struct PersistenceTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let first = await Self.searcher(in: folder)
     await first.update(items: Self.catalog)
+    await first.waitForEmbeddings()
     await first.update(upserting: [StoredItem(id: "late", block: "save my work")])
     await first.waitForSaves()
     let journal = folder.appendingPathComponent(CatalogFileFormat.journalFileName)
@@ -329,7 +361,9 @@ struct PersistenceTests {
     let keyword = MetadataSearcher(sharing: shared, mode: .retrieval, onDiagnostic: { _ in })
     let semantic = MetadataSearcher(sharing: shared, mode: .retrieval, onDiagnostic: { _ in })
     await keyword.update(items: Self.catalog)
+    await keyword.waitForEmbeddings()
     await semantic.update(items: Self.catalog)
+    await semantic.waitForEmbeddings()
     await keyword.waitForSaves()
     await shared.waitForSaves()
 

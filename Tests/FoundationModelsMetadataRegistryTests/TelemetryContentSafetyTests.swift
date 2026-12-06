@@ -252,6 +252,7 @@ struct TelemetryContentSafetyTests {
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
       return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 

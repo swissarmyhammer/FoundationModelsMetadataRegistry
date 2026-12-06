@@ -112,7 +112,7 @@ struct PooledEmbedderSearchTests {
 }
 
 /// A `PooledEmbedding` container over a `VectorTable`. It loads no real model.
-struct TableEmbeddingModel: PooledEmbedding {
+struct TableEmbeddingModel: WholeTextEmbedding {
   /// The vectors of the texts.
   let table: VectorTable
 

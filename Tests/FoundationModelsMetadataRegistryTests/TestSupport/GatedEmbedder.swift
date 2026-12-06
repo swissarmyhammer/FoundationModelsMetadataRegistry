@@ -107,7 +107,7 @@ actor EmbedGate {
 /// Give this double to the searcher directly. Do not put it in a
 /// FoundationModelsExtras `PooledEmbedder`: that queue runs one job at a
 /// time, so a held call blocks the next call, and a gated test deadlocks.
-struct GatedEmbedder: PooledEmbedding {
+struct GatedEmbedder: WholeTextEmbedding {
   /// Exact-text -> vector lookup table, same contract as `FakeEmbedder`'s:
   /// a text absent from this table embeds to an all-zero vector.
   private let table: VectorTable

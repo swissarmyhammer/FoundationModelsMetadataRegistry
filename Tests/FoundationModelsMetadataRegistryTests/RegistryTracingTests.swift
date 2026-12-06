@@ -326,6 +326,7 @@ extension RegistryTracingTests {
       // embeds only the new item.
       let searcher = await Self.makeEmbeddedSearcher()
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
 
       let update = try Self.onlySpan(named: SpanName.catalogUpdate, in: context)
       #expect(
@@ -351,6 +352,7 @@ extension RegistryTracingTests {
       // The catalog is embedded before the update, so nothing is pending.
       let searcher = await Self.makeEmbeddedSearcher()
       await searcher.update(items: Self.catalog)
+      await searcher.waitForEmbeddings()
 
       let update = try Self.onlySpan(named: SpanName.catalogUpdate, in: context)
       #expect(update.attributes.get(Key.catalogItemCount) == .int64(Int64(Self.catalog.count)))
@@ -373,6 +375,7 @@ extension RegistryTracingTests {
         onDiagnostic: { _ in },
       )
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
 
       let reloads = Self.spans(named: SpanName.catalogEmbed, in: context)
         .filter { $0.attributes.get(Key.embedSource) == .string("reload") }

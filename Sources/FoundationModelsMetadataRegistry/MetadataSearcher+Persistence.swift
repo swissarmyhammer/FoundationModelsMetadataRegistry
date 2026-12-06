@@ -69,29 +69,25 @@ extension MetadataSearcher where Item: Codable {
       defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
-    if embedder != nil, index.pendingEmbeddingCount > 0 {
-      Task { await self.embedStoredPendingEntries() }
+    if let embedder, index.pendingEmbeddingCount > 0 {
+      startEmbedOfNewestCatalog(with: embedder)
     }
   }
 }
 
 extension MetadataSearcher {
-  /// Returns when each save that this searcher asked for so far is written
-  /// to its folder, or failed.
+  /// Returns when the catalog and its vectors are written to the folder, or
+  /// the write failed.
   ///
-  /// A searcher with no persistence returns at once. Call it before the
-  /// process ends, or in a test before a new searcher reads the folder.
+  /// This is the one call for a process that ends. It waits for the embed that
+  /// an update started (`waitForEmbeddings()`), and then for each save. An
+  /// embed that fails leaves its items in the folder with no vectors.
+  ///
+  /// A searcher with no persistence has nothing to save, and returns at once.
   public func waitForSaves() async {
-    await store?.waitForSaves()
-  }
-
-  /// Embeds the stored entries that have no vector, in the reload embed
-  /// loop, unless an update already started the loop.
-  func embedStoredPendingEntries() async {
-    guard let embedder, case .idle = reloadEmbedLoop, index.pendingEmbeddingCount > 0 else {
-      return
-    }
-    await embedNewestCatalog(with: embedder)
+    guard let store else { return }
+    await waitForEmbeddings()
+    await store.waitForSaves()
   }
 }
 

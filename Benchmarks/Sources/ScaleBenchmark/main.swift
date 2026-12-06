@@ -118,7 +118,10 @@ let memoryBefore = residentBytes()
 
 var searcher: MetadataSearcher<ChunkItem>? = await MetadataSearcher<ChunkItem>(
   persistence: persistence, mode: .retrieval, embedder: HashEmbedder(), onDiagnostic: { _ in })
-let buildMilliseconds = await milliseconds { await searcher!.update(items: items) }
+let buildMilliseconds = await milliseconds {
+  await searcher!.update(items: items)
+  await searcher!.waitForEmbeddings()
+}
 log(String(format: "build, embed and merge of the catalog: %.0f ms", buildMilliseconds))
 let firstSaveMilliseconds = await milliseconds { await searcher!.waitForSaves() }
 log(String(format: "first snapshot (after the build): %.0f ms more", firstSaveMilliseconds))

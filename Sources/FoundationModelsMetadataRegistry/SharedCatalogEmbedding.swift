@@ -123,7 +123,10 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
       let embedder = embedder
       let onDiagnostic = onDiagnostic
       let task = Task {
-        await index.embedPendingEntries(with: embedder, source: .shared, onDiagnostic: onDiagnostic)
+        let batch = await index.embedPendingEntries(
+          with: embedder, source: .shared, onDiagnostic: onDiagnostic)
+        if batch?.knowsTokenLimit == false { onDiagnostic(.embeddingTokenLimitUnknown) }
+        return batch
       }
       catalogEmbed = .started(task)
       return await task.value

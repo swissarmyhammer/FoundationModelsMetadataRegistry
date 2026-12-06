@@ -79,6 +79,34 @@ import Testing
     #expect(embedder.counter.batches == [[Self.longText]])
   }
 
+  /// More items than one embed chunk and a later update: the report comes one
+  /// time, for an embedder with no limit and for one that cannot count.
+  @Test(arguments: [
+    LimitedEmbedder(limit: nil), LimitedEmbedder(limit: limit, canCount: false),
+  ])
+  func anUnknownTokenLimitIsReportedOneTime(embedder: LimitedEmbedder) async {
+    let recorder = DiagnosticRecorder()
+    let searcher = MetadataSearcher(
+      items: [StoredItem](), mode: .retrieval, embedder: embedder,
+      onDiagnostic: { recorder.record($0) })
+    let count = MetadataSearcher<StoredItem>.embedChunkSize + 1
+    await searcher.update(items: (0..<count).map { StoredItem(id: "\($0)", block: "text \($0)") })
+    await searcher.waitForEmbeddings()
+    await searcher.update(upserting: [StoredItem(id: "late", block: "late text")])
+    await searcher.waitForEmbeddings()
+
+    #expect(recorder.diagnostics.filter { $0 == .embeddingTokenLimitUnknown }.count == 1)
+  }
+
+  @Test func aKnownTokenLimitIsNotReported() async {
+    let recorder = DiagnosticRecorder()
+    _ = await MetadataIndex.build(
+      items: [StoredItem(id: "long", block: Self.longText)],
+      embedder: LimitedEmbedder(limit: Self.limit), onDiagnostic: { recorder.record($0) })
+
+    #expect(recorder.diagnostics.isEmpty)
+  }
+
   @Test func aChangeEmbedsOnlyTheChangedPart() async {
     let embedder = LimitedEmbedder(limit: Self.limit)
     let before = await index(Self.longText, embedder)

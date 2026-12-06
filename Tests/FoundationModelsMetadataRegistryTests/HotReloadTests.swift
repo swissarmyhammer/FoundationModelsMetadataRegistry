@@ -96,6 +96,7 @@ struct HotReloadTests {
     #expect(embedder.embeddedTextCount == 3)
 
     await searcher.update(items: [itemA, FixtureItem(id: "b", block: "bravo block CHANGED"), itemC])
+    await searcher.waitForEmbeddings()
 
     // Only "b" was re-embedded -- the count grows by exactly 1, not by a
     // full re-embed of all three items.
@@ -115,6 +116,7 @@ struct HotReloadTests {
     #expect(embedder.embeddedTextCount == 1)
 
     await searcher.update(items: [itemA, itemB])
+    await searcher.waitForEmbeddings()
 
     #expect(embedder.embeddedTextCount == 2)
   }
@@ -139,6 +141,7 @@ struct HotReloadTests {
     // passes through the shared embedder.
     let countBeforeUpdate = embedder.embeddedTextCount
     await searcher.update(items: items)
+    await searcher.waitForEmbeddings()
 
     // No new embed call from `update` itself: unchanged content never
     // re-embeds the catalog.
@@ -165,6 +168,7 @@ struct HotReloadTests {
       index: index, embedder: embedder, onDiagnostic: { recorder.record($0) })
 
     await searcher.update(items: items)
+    await searcher.waitForEmbeddings()
 
     #expect(recorder.diagnostics.isEmpty)
   }
@@ -182,6 +186,7 @@ struct HotReloadTests {
 
     _ = try await searcher.matches(intent: "task", limit: 5)
     await searcher.update(items: [itemA, itemB])
+    await searcher.waitForEmbeddings()
     _ = try await searcher.matches(intent: "task", limit: 5)
 
     // The prompt after the update gets the prefix of the new catalog: it
@@ -212,6 +217,7 @@ struct HotReloadTests {
       index: index, embedder: embedder, onDiagnostic: { recorder.record($0) })
 
     await searcher.update(items: [itemA, itemB])
+    await searcher.waitForEmbeddings()
 
     #expect(recorder.diagnostics.contains(.embedCatchUp(pending: 1, total: 2)))
   }
@@ -223,6 +229,7 @@ struct HotReloadTests {
     let searcher = MetadataSearcher(items: [FixtureItem](), onDiagnostic: { recorder.record($0) })
 
     await searcher.update(items: [itemA])
+    await searcher.waitForEmbeddings()
 
     let matches = try await searcher.matches(intent: "alpha", limit: 5)
     #expect(matches.map(\.id) == ["a"])
@@ -254,13 +261,9 @@ struct HotReloadTests {
     // gate -- there's nothing to embed yet.
     let searcher = MetadataSearcher(items: [FixtureItem](), embedder: embedder)
 
-    let updateTask = Task { await searcher.update(items: [commit]) }
+    await searcher.update(items: [commit])
 
-    // Wait until `update`'s embed call has actually started: the
-    // synchronous baseline reassignment (tokenized/trigram indexes)
-    // that precedes it has therefore already happened, and this call is
-    // now suspended on the gate -- the actor is free to interleave a
-    // concurrent `search()` while it waits.
+    // `update` returned, and the gate holds the embed that it started.
     await gate.waitForStart()
 
     let interimMatches = try await searcher.matches(intent: "snapshot", limit: 5)
@@ -269,7 +272,7 @@ struct HotReloadTests {
     #expect(interimMatch.rankSignals?.cosine == 0.0)
 
     await gate.release()
-    await updateTask.value
+    await searcher.waitForEmbeddings()
 
     let caughtUpMatches = try await searcher.matches(intent: "snapshot", limit: 5)
     let caughtUpMatch = try #require(caughtUpMatches.first)
@@ -303,6 +306,7 @@ struct HotReloadTests {
     // treated as a full no-op: the embedding that never succeeded still
     // needs to catch up.
     await searcher.update(items: [itemA])
+    await searcher.waitForEmbeddings()
 
     #expect(recorder.diagnostics.contains(.embedCatchUp(pending: 1, total: 1)))
     #expect(workingEmbedder.embeddedTextCount == 1)
@@ -335,6 +339,7 @@ struct HotReloadTests {
     // update still answers from the same catalog, so its prompt gets the
     // same prefix as the prompt before the update.
     await searcher.update(items: [itemA])
+    await searcher.waitForEmbeddings()
 
     _ = try await searcher.matches(intent: "task", limit: 5)
 

@@ -97,6 +97,10 @@ await searcher.update(upserting: [newItem, changedItem], removing: ["old-id"])
 `update(items:)` replaces the whole catalog, and keeps each item that did not
 change.
 
+An update returns before the embed. Until the embed is done, a search finds the new
+items with the keyword signals. `waitForEmbeddings()` returns when the vectors are
+there.
+
 Give a `CatalogPersistence` to keep the catalog and its vectors in a folder. The
 items must be `Codable`. At its start, the searcher reads the stored catalog with
 no embed, and after each change it saves on a background queue:
