@@ -17,6 +17,10 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 
 ## What
 
+- The one place (decision of the user, 2026-12-06: 'let's have the one place where we maintain our filter language on metadata'): `QUERY.md` at the root of this package is the one definition of the query syntax; the coordinator wrote its first form. Keep it true to the parser: each row of its tables has a test, and a test fails when the document names a term that the parser does not have (read the document in the test, or generate the tables from one source; say which).
+- One public text of the syntax, short enough for a parameter guide of a tool, that each package uses for its `query` and `filter` parameters (for example the `@Guide` of `search sessions` in FoundationModelsMultitool and the filter description of `GraphQL/SchemaDescription.swift` in FoundationModelsKanban). No package writes its own description of the syntax.
+- README, ARCHITECTURE.md and plan.md point to `QUERY.md` and do not repeat the tables.
+
 - README and plan.md: the metadata of an item, the query syntax with one table, the default query of a catalog, the grouping, and the sentence that no noun has a parser or a filter of its own.
 - A changes entry: the new API, and that the persistence format has a new version.
 - A new version tag, with the approval of the user of the session.
