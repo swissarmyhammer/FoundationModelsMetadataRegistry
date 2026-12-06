@@ -143,48 +143,61 @@ let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.emb
 let kinds = probes.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 let cutoff = BenchmarkConfiguration.limit
 
-for usesCosine in [false, true] {
-  print("\n### \(usesCosine ? "BM25, embedding and trigram" : "BM25 and trigram, no embedder")\n")
-  print("Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff).\n")
-  let columns = kinds.flatMap { ["\($0), short", "\($0), long"] }
-  print("| rule | \(columns.joined(separator: " | ")) | all |")
-  print("|---|\(String(repeating: "---|", count: columns.count + 1))")
-  for rule in Rule.allCases {
-    var ranks: [String: [Int?]] = [:]
-    for round in 0..<2 {
-      let items = catalog.enumerated().map { position, item in
-        MixedItem(
-          id: item.id, shortFields: [item.id, name(of: item.id), item.domain.rawValue],
-          longText: position % 2 == round ? nil : item.block)
+/// A catalog of the measurement: for each round, whether the item at a position
+/// has its long text.
+let catalogs: [(name: String, rounds: [(Int) -> Bool])] = [
+  ("one half of the items has a long text", [{ $0 % 2 != 0 }, { $0 % 2 != 1 }]),
+  ("each item has a long text", [{ _ in true }]),
+]
+
+for (catalogName, rounds) in catalogs {
+  for usesCosine in [false, true] {
+    print(
+      "\n### \(catalogName): \(usesCosine ? "BM25, embedding and trigram" : "BM25 and trigram, no embedder")\n"
+    )
+    print("Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff).\n")
+    let columns =
+      rounds.count == 1
+      ? kinds.map { "\($0), long" } : kinds.flatMap { ["\($0), short", "\($0), long"] }
+    print("| rule | \(columns.joined(separator: " | ")) | all |")
+    print("|---|\(String(repeating: "---|", count: columns.count + 1))")
+    for rule in Rule.allCases {
+      var ranks: [String: [Int?]] = [:]
+      for hasLongText in rounds {
+        let items = catalog.enumerated().map { position, item in
+          MixedItem(
+            id: item.id, shortFields: [item.id, name(of: item.id), item.domain.rawValue],
+            longText: hasLongText(position) ? item.block : nil)
+        }
+        for probe in probes {
+          let lists = lists(
+            probe.text, queryVector: usesCosine ? vectors[probe.text] : nil, items: items,
+            vectors: vectors)
+          let short = reciprocal(lists.trigram, count: items.count)
+          let bm25 = reciprocal(lists.bm25, count: items.count)
+          let cosine = reciprocal(lists.cosine, count: items.count)
+          let order = ranking(
+            items.indices.map { position in
+              let value = rule.value(
+                short: short[position], bm25: bm25[position], cosine: cosine[position],
+                hasLong: items[position].longText != nil, longLists: usesCosine ? 2 : 1)
+              return value > 0 ? value : nil
+            })
+          let target = items.firstIndex { $0.id == probe.target }!
+          let kind = items[target].longText == nil ? "short" : "long"
+          let rank = order.firstIndex(of: target)
+          ranks["\(probe.kind), \(kind)", default: []].append(rank)
+          ranks["all", default: []].append(rank)
+        }
       }
-      for probe in probes {
-        let lists = lists(
-          probe.text, queryVector: usesCosine ? vectors[probe.text] : nil, items: items,
-          vectors: vectors)
-        let short = reciprocal(lists.trigram, count: items.count)
-        let bm25 = reciprocal(lists.bm25, count: items.count)
-        let cosine = reciprocal(lists.cosine, count: items.count)
-        let order = ranking(
-          items.indices.map { position in
-            let value = rule.value(
-              short: short[position], bm25: bm25[position], cosine: cosine[position],
-              hasLong: items[position].longText != nil, longLists: usesCosine ? 2 : 1)
-            return value > 0 ? value : nil
-          })
-        let target = items.firstIndex { $0.id == probe.target }!
-        let kind = items[target].longText == nil ? "short" : "long"
-        let rank = order.firstIndex(of: target)
-        ranks["\(probe.kind), \(kind)", default: []].append(rank)
-        ranks["all", default: []].append(rank)
+      let cells = (columns + ["all"]).map { column -> String in
+        let values = ranks[column] ?? []
+        let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
+        let found = values.count { ($0 ?? .max) < cutoff }
+        return String(
+          format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
       }
+      print("| \(rule.rawValue) | \(cells.joined(separator: " | ")) |")
     }
-    let cells = (columns + ["all"]).map { column -> String in
-      let values = ranks[column] ?? []
-      let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
-      let found = values.count { ($0 ?? .max) < cutoff }
-      return String(
-        format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
-    }
-    print("| \(rule.rawValue) | \(cells.joined(separator: " | ")) |")
   }
 }
