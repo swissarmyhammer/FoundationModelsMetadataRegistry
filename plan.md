@@ -550,14 +550,14 @@ notifications, a Multitool rebuild. Semantics:
    in one chunk.
 10. *(2026-11-19 — D207)* **Saves.** A searcher with persistence (decision #10) saves
     after each change and each embed chunk, on a background queue.
-10. *(2026-12-06)* **The index is the cache.** The live searchers with the same content
-   hold one `LiveCatalog`: the tokens, and for each `EmbeddingIdentity` the embed that
-   runs or the complete vectors. The match is exact: the same ids in the same order, and
-   the same digests of each item. One searcher embeds and the others wait. When it fails,
-   goes away or changes its content, the next one embeds. The process has only weak
-   references, so there is no capacity. Each searcher keeps its own items, and an update
-   of one searcher does not change another one. An embedder with no identity shares no
-   vectors.
+11. *(2026-12-06)* **The index is the cache.** The live searchers with the same content
+    hold one `LiveCatalog`: the tokens, and for each `EmbeddingIdentity` the embed that
+    runs or the complete vectors. The match is exact: the same ids in the same order, and
+    the same digests of each item. One searcher embeds and the others wait. When it fails,
+    goes away or changes its content, the next one embeds. The process has only weak
+    references, so there is no capacity. Each searcher keeps its own items, and an update
+    of one searcher does not change another one. An embedder with no identity shares no
+    vectors.
 
 `update` is cheap to call redundantly (hash-guarded), so callers may forward every
 upstream change notification without coalescing — the searcher coalesces a burst
