@@ -8,6 +8,8 @@ The decisions here are from the user, 2026-12-06. The contract of the tools and 
 
 State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:limit:snippetLength:cursor:visible:)` applies it. The section "Short metadata and long text" is the specification of the task Search 6. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
 
+The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, and `SearchQuery.syntaxGuide` for the full guide. The two come from one list of forms and rules. A test compares that list with the tables and the rules of this document, and parses an example of each form.
+
 ## The metadata of an item
 
 A term of a query reads the metadata of an item. The metadata is general:

@@ -1,0 +1,106 @@
+/// The text of the query syntax, for the description of a tool.
+///
+/// The forms and the rules here are the tables and the list items of
+/// `QUERY.md`. A test compares the two, and parses an example of each form.
+extension SearchQuery {
+  /// One form of the syntax: one row of a table of `QUERY.md`.
+  struct SyntaxForm: Sendable, Hashable {
+    /// The ways to write the form.
+    let forms: [String]
+
+    /// What the form means.
+    let meaning: String
+
+    /// The ways to write the form, each one as code.
+    var code: String { forms.map { "`\($0)`" }.joined(separator: ", ") }
+  }
+
+  /// A short text of the syntax, for the description of a query parameter.
+  ///
+  /// Use it as it is, so that each tool says the same:
+  ///
+  /// ```swift
+  /// @Guide(description: SearchQuery.syntaxSummary)
+  /// var query: String
+  /// ```
+  public static let syntaxSummary =
+    "The query. Terms: \(code(of: syntaxTerms)). Operators: \(code(of: syntaxOperators)). "
+    + "A space is \"and\". A date is YYYY-MM-DD."
+
+  /// The guide of the syntax, for the description of a tool or for the
+  /// instructions of a model. It has the meaning of each form, and the rules
+  /// that a person or a model needs to write a query.
+  public static let syntaxGuide = """
+    The terms of a query:
+    \(list(of: syntaxTerms))
+
+    The operators of a query:
+    \(list(of: syntaxOperators))
+
+    The rules of a query:
+    \(syntaxRules.map { "- " + $0 }.joined(separator: "\n"))
+    """
+
+  /// The table "The terms" of `QUERY.md`.
+  static let syntaxTerms = [
+    SyntaxForm(
+      forms: ["word"],
+      meaning:
+        "A plain word. It goes into the ranking. Inside an \"or\" or a \"not\", it is also a test of the text."
+    ),
+    SyntaxForm(
+      forms: ["\"two words\""],
+      meaning:
+        "A phrase. The text of a match must have these words one after the other. It also goes into the ranking."
+    ),
+    SyntaxForm(
+      forms: ["#<tag>"], meaning: "The items with this tag. The same as `tags:<tag>`."),
+    SyntaxForm(forms: ["^<id>"], meaning: "The item with this id. The same as `id:<id>`."),
+    SyntaxForm(
+      forms: ["@<moniker or id>"],
+      meaning:
+        "A cross reference. The items that refer to the item with this moniker or this id. The other item can be of any noun."
+    ),
+    SyntaxForm(
+      forms: ["<key>:<value>"], meaning: "The items whose metadata `key` has this value."),
+    SyntaxForm(
+      forms: ["after:<date>", "before:<date>"],
+      meaning: "A range on `updated`. `after:` includes its day, and `before:` does not."),
+    SyntaxForm(
+      forms: ["created:<date>", "updated:<date>"],
+      meaning:
+        "A date, or a range with `..`. The two days are in the range. One of them can be absent: `updated:2026-12-01..`."
+    ),
+    SyntaxForm(forms: ["is:<key>"], meaning: "The key is true. The same as `<key>:true`."),
+    SyntaxForm(
+      forms: ["not:<key>"], meaning: "The key is false, or the item does not have the key."),
+  ]
+
+  /// The table "The booleans" of `QUERY.md`.
+  static let syntaxOperators = [
+    SyntaxForm(forms: ["a b"], meaning: "And. A space between two terms is \"and\"."),
+    SyntaxForm(forms: ["a && b"], meaning: "And."),
+    SyntaxForm(forms: ["a || b"], meaning: "Or."),
+    SyntaxForm(forms: ["!a", "-a"], meaning: "Not."),
+    SyntaxForm(forms: ["( a b )"], meaning: "A group."),
+  ]
+
+  /// The list items of `QUERY.md` that the writer of a query needs.
+  static let syntaxRules = [
+    "\"Not\" binds before \"and\", and \"and\" binds before \"or\": `a b || !c` is `(a b) || (!c)`.",
+    "A `-` must touch its term. A `-` alone is ignored, and `follow-up` is one word.",
+    "A value can be in quotes, directly after its sigil or its `:`. Example: `@\"Fix login\"`, `#\"two words\"`, `folder:\"/Users/me/my app\"`.",
+    "A term with a sigil (`#x`, `^x`, `@x`) is never a plain word, and its meaning does not depend on the items of the catalog. When no item has the tag, the id or the cross reference, the term matches no item, and its exclusion excludes no item. To search for the word, write it in quotes: `\"@Test\"`, `\"#include\"`.",
+    "The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.",
+  ]
+
+  /// The ways to write each form, in one line.
+  private static func code(of forms: [SyntaxForm]) -> String {
+    forms.map(\.code).joined(separator: ", ")
+  }
+
+  /// A list with the meaning of each form.
+  private static func list(of forms: [SyntaxForm]) -> String {
+    forms.map { "- \($0.code): \($0.meaning)" }.joined(separator: "\n")
+  }
+}
