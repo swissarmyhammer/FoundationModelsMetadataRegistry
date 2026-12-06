@@ -70,7 +70,9 @@ struct RetrievalScorerParityTests {
       let size = roll == 0 ? dimension + 1 : roll == 1 ? 0 : dimension
       let vector = (0..<size).map { _ in Float.random(in: -1...1, using: &generator) }
       let digest = index.entry(forID: id)!.digests.embeddedText
-      index.setVector(vector, forID: id, embeddedTextDigest: digest)
+      index.setParts(
+        [EmbeddedPart(digest: digest, range: 0..<0, vector: vector)], forID: id,
+        embeddedTextDigest: digest)
     }
   }
 

@@ -36,8 +36,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     /// The digests of the stored entry.
     let digests: RenderedTextDigests
 
-    /// Whether the stored entry has a vector.
-    let hasVector: Bool
+    /// Whether the stored entry has its embedded parts.
+    let hasParts: Bool
   }
 
   /// The count of added or changed entries in the journal above which a
@@ -205,7 +205,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         let features = entry.features
       else { throw CatalogReadError.damaged }
       index.store(
-        Self.indexEntry(of: entry, item: item, features: features), vector: entry.vector)
+        Self.indexEntry(of: entry, item: item, features: features), parts: entry.parts)
     }
     return index
   }
@@ -311,8 +311,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     /// The added or changed entries.
     let entries: [StoredEntry]
 
-    /// The new vectors: the id, the digest of the embedded text, the vector.
-    let vectors: [(id: String, digest: Data, vector: [Float])]
+    /// The new parts: the id, the digest of the embedded text, the parts.
+    let embeddings: [(id: String, digest: Data, parts: [EmbeddedPart])]
   }
 
   /// Reads one record and checks its digest.
@@ -327,14 +327,11 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     var body = CatalogByteReader(payloadBytes)
     let removed = try (0..<Int(body.uint32())).map { _ in try body.string() }
     let entries = try (0..<Int(body.uint32())).map { _ in try body.entry(withFeatures: false) }
-    let vectors = try (0..<Int(body.uint32())).map { _ in
-      let id = try body.string()
-      let digest = try body.data()
-      guard let vector = try body.vector() else { throw CatalogReadError.damaged }
-      return (id: id, digest: digest, vector: vector)
+    let embeddings = try (0..<Int(body.uint32())).map { _ in
+      (id: try body.string(), digest: try body.data(), parts: try body.parts())
     }
     guard body.isAtEnd else { throw CatalogReadError.damaged }
-    return JournalRecord(removed: removed, entries: entries, vectors: vectors)
+    return JournalRecord(removed: removed, entries: entries, embeddings: embeddings)
   }
 
   /// Applies one record to a copy of `index`.
@@ -362,12 +359,14 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         Self.indexEntry(
           of: entry, item: item,
           features: DocumentFeatures(features, interning: &index.lexicon)))
-      if let vector = entry.vector {
-        index.setVector(vector, forID: entry.id, embeddedTextDigest: entry.digests.embeddedText)
+      if !entry.parts.isEmpty {
+        index.setParts(
+          entry.parts, forID: entry.id, embeddedTextDigest: entry.digests.embeddedText)
       }
     }
-    for vector in record.vectors {
-      index.setVector(vector.vector, forID: vector.id, embeddedTextDigest: vector.digest)
+    for embedding in record.embeddings {
+      index.setParts(
+        embedding.parts, forID: embedding.id, embeddedTextDigest: embedding.digest)
     }
     return (index, record.entries.count)
   }
@@ -429,15 +428,15 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     var appended: [String] = []
     for (id, slot) in zip(index.ids, index.slotOrder) {
       guard let entry = index.entries[slot] else { continue }
-      let hasVector = index.vectors.hasVector(slot: slot)
+      let hasParts = index.vectors.hasParts(slot: slot)
       guard let stored = mirror[id] else {
         changes.entries.append(id)
         appended.append(id)
         continue
       }
-      if stored.digests != entry.digests || (stored.hasVector && !hasVector) {
+      if stored.digests != entry.digests || (stored.hasParts && !hasParts) {
         changes.entries.append(id)
-      } else if !stored.hasVector && hasVector {
+      } else if !stored.hasParts && hasParts {
         changes.vectors.append(id)
       }
     }
@@ -478,7 +477,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     for (id, slot) in zip(index.ids, index.slotOrder) {
       guard let entry = index.entries[slot] else { continue }
       mirror[id] = MirrorEntry(
-        digests: entry.digests, hasVector: index.vectors.hasVector(slot: slot))
+        digests: entry.digests, hasParts: index.vectors.hasParts(slot: slot))
     }
     self.mirror = mirror
   }
@@ -495,14 +494,14 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       payload.entry(
         id: id, itemJSON: try encoder.encode(entry.item), block: entry.block,
         metadata: entry.metadata, digests: entry.digests, features: nil,
-        vector: index.embedding(forID: id))
+        parts: index.parts(forID: id))
     }
     payload.uint32(UInt32(changes.vectors.count))
     for id in changes.vectors {
       guard let entry = index.entry(forID: id) else { continue }
       payload.string(id)
       payload.data(entry.digests.embeddedText)
-      payload.vector(index.embedding(forID: id))
+      payload.parts(index.parts(forID: id))
     }
     var record = CatalogByteWriter()
     record.uint32(UInt32(payload.bytes.count))
@@ -559,7 +558,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         buffer.entry(
           id: id, itemJSON: try encoder.encode(entry.item), block: entry.block,
           metadata: entry.metadata, digests: entry.digests, features: entry.features,
-          vector: index.vectors.vector(slot: slot))
+          parts: index.vectors.parts(slot: slot))
         try flush(force: false)
       }
       try flush(force: true)

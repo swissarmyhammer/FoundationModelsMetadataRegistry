@@ -103,7 +103,9 @@ enum RetrievalScorer {
           outputs.trigram[position] = trigramScore(
             words, queryIDs: trigramIDs, queryCount: queryTrigramCount)
         }
-        if let queryVector, let score = index.vectors.cosineScore(slot: slot, query: queryVector) {
+        if let queryVector,
+          let score = index.vectors.bestPart(slot: slot, query: queryVector)?.score
+        {
           outputs.cosine[position] = score
           outputs.hasCosine[position] = true
         } else {

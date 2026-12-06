@@ -10,7 +10,7 @@ struct EmbeddedPart: Sendable, Equatable {
   let range: Range<Int>
 
   /// The vector of the part.
-  let vector: [Float]
+  var vector: [Float]
 }
 
 /// The vectors of the parts of each entry, by slot.

@@ -141,4 +141,17 @@ private struct HeldFirstEmbedder: PooledEmbedding {
     await hold.enter(with: texts)
     return try await base.embed(texts: texts)
   }
+
+  /// The identity of `base`, because this embedder gives the same vectors.
+  var embeddingIdentity: EmbeddingIdentity? { base.embeddingIdentity }
+
+  /// Gives the token limit of `base`.
+  func tokenLimit() async throws -> Int? {
+    try await base.tokenLimit()
+  }
+
+  /// Counts the tokens of each text with `base`.
+  func tokenCounts(of texts: [String]) async throws -> [Int] {
+    try await base.tokenCounts(of: texts)
+  }
 }

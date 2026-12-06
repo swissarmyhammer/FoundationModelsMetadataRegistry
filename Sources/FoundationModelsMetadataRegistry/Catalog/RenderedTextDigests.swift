@@ -95,7 +95,7 @@ struct RenderedTextDigests: Sendable, Equatable {
   ///
   /// - Parameter text: the text to digest.
   /// - Returns: the digest's bytes.
-  private static func digest(of text: String) -> Data {
+  static func digest(of text: String) -> Data {
     digest(of: Array(text.utf8))
   }
 
