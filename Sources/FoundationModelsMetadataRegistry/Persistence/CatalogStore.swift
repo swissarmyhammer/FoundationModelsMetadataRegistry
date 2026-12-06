@@ -205,11 +205,25 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         let features = entry.features
       else { throw CatalogReadError.damaged }
       index.store(
-        MetadataIndex<Item>.Entry(
-          item: item, block: entry.block, digests: entry.digests, features: features),
-        vector: entry.vector)
+        Self.indexEntry(of: entry, item: item, features: features), vector: entry.vector)
     }
     return index
+  }
+
+  /// The index entry of a stored entry.
+  ///
+  /// - Parameters:
+  ///   - stored: the stored entry.
+  ///   - item: the decoded item of `stored`.
+  ///   - features: the features of the entry: the stored ones of a snapshot,
+  ///     or new ones for a journal record.
+  /// - Returns: the index entry.
+  private static func indexEntry(of stored: StoredEntry, item: Item, features: DocumentFeatures)
+    -> MetadataIndex<Item>.Entry
+  {
+    MetadataIndex<Item>.Entry(
+      item: item, block: stored.block, metadata: stored.metadata, digests: stored.digests,
+      features: features)
   }
 
   /// Whether each id of `features` names a term or a trigram of the
@@ -345,8 +359,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     }
     for ((entry, item), features) in zip(zip(record.entries, items), prepared) {
       index.store(
-        MetadataIndex<Item>.Entry(
-          item: item, block: entry.block, digests: entry.digests,
+        Self.indexEntry(
+          of: entry, item: item,
           features: DocumentFeatures(features, interning: &index.lexicon)))
       if let vector = entry.vector {
         index.setVector(vector, forID: entry.id, embeddedTextDigest: entry.digests.embeddedText)
@@ -480,7 +494,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       guard let entry = index.entry(forID: id) else { continue }
       payload.entry(
         id: id, itemJSON: try encoder.encode(entry.item), block: entry.block,
-        digests: entry.digests, features: nil, vector: index.embedding(forID: id))
+        metadata: entry.metadata, digests: entry.digests, features: nil,
+        vector: index.embedding(forID: id))
     }
     payload.uint32(UInt32(changes.vectors.count))
     for id in changes.vectors {
@@ -543,7 +558,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         guard let entry = index.entries[slot] else { continue }
         buffer.entry(
           id: id, itemJSON: try encoder.encode(entry.item), block: entry.block,
-          digests: entry.digests, features: entry.features,
+          metadata: entry.metadata, digests: entry.digests, features: entry.features,
           vector: index.vectors.vector(slot: slot))
         try flush(force: false)
       }

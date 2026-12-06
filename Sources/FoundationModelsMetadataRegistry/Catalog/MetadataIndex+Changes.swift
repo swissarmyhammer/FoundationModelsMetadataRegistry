@@ -1,7 +1,8 @@
 /// The changes of a `MetadataIndex`: a new catalog (`replaceAll(with:onDiagnostic:)`)
 /// and a change of some items (`apply(upserting:removing:onDiagnostic:)`).
 ///
-/// Both reuse each entry whose rendered texts did not change, with its vector.
+/// Both reuse each entry whose rendered texts and metadata did not change, with
+/// its vector.
 /// Only the added and the changed items are tokenized and trigrammed.
 extension MetadataIndex {
   /// What one change did to an index.
@@ -34,7 +35,10 @@ extension MetadataIndex {
     /// `item.renderIndexedText(from: block)`.
     let indexedText: String
 
-    /// The digests of the three rendered texts.
+    /// `item.searchMetadata`.
+    let metadata: SearchMetadata
+
+    /// The digests of the three rendered texts and of the metadata.
     let digests: RenderedTextDigests
 
     /// Renders `item` one time.
@@ -45,8 +49,9 @@ extension MetadataIndex {
       block = item.renderBlock()
       indexedText = item.renderIndexedText(from: block)
       let embeddedText = item.renderEmbeddedText(from: block)
+      metadata = item.searchMetadata
       digests = RenderedTextDigests(
-        block: block, indexedText: indexedText, embeddedText: embeddedText)
+        block: block, indexedText: indexedText, embeddedText: embeddedText, metadata: metadata)
     }
   }
 
@@ -58,7 +63,7 @@ extension MetadataIndex {
 
   /// Replaces the catalog with `items`, in their order.
   ///
-  /// An entry whose three digests did not change is kept as it is, with its
+  /// An entry whose digests did not change is kept as it is, with its
   /// vector. An entry whose embedded text did not change keeps its vector. An
   /// id that is not in `items` is removed.
   ///
@@ -97,7 +102,7 @@ extension MetadataIndex {
   ///
   /// A replaced item keeps its place in the catalog order, and a new item
   /// goes to the end, in the order of `upserting`. An id in both lists is an
-  /// upsert: the item is in the catalog after the call. An item whose three
+  /// upsert: the item is in the catalog after the call. An item whose
   /// digests did not change is not built again.
   ///
   /// - Parameters:
@@ -146,6 +151,7 @@ extension MetadataIndex {
           Entry(
             item: item.item,
             block: item.block,
+            metadata: item.metadata,
             digests: item.digests,
             features: DocumentFeatures(features, interning: &lexicon),
           ))

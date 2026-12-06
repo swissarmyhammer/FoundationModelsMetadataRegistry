@@ -1,6 +1,16 @@
 ---
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m96p2y5tmg6w2c1vx23wdfcq
+  text: |-
+    ### review — findings, all fixed
+    - evidence: `review working` gave 3 findings about 2 duplications (the digest helper in `RenderedTextDigests.swift`, the entry mapping in `CatalogStore.swift`). Both are fixed. The review did not run again after these two refactors.
+    - evidence: `swift test`, 262 tests in 27 suites pass, with no warning in the files of this package.
+    - note: the requirement has the name `searchMetadata`, because Skills has a public property `metadata` of another type. The coordinator accepted this.
+    - next: Search 2
+  timestamp: 2026-12-06T22:02:43.258280+00:00
+position_column: done
+position_ordinal: c780
 title: 'Search 1: an item gives its metadata'
 ---
 ## Context

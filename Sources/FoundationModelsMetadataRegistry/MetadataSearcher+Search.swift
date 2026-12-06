@@ -10,7 +10,7 @@ extension MetadataSearcher {
   /// Hot-reloads this searcher's catalog from `items`.
   ///
   /// 1. Re-renders each item and compares the digests of its three rendered
-  ///    texts with the indexed entry of the same id
+  ///    texts and its metadata with the indexed entry of the same id
   ///    (`MetadataIndex.replaceAll(with:onDiagnostic:)`). Only an added or
   ///    changed item is tokenized and trigrammed again; each other entry
   ///    stays as it is, with its vector. The live `index` changes at once —

@@ -8,7 +8,7 @@ import Foundation
 /// - `catalog.snapshot`: the whole catalog at one generation. The magic,
 ///   the format version, the generation, the embedding model id, the term
 ///   and trigram vocabularies, then each entry in catalog order: its id, its
-///   item as JSON, its block, the three digests, its features (the interned
+///   item as JSON, its block, its metadata, the digests, its features (the interned
 ///   ids, `DocumentFeatures.words`) and its vector. The last 32 bytes are the
 ///   SHA-256 of all the bytes before them. The file is written to
 ///   `catalog.snapshot.tmp` and then renamed, so a crash leaves the old
@@ -28,7 +28,9 @@ import Foundation
 enum CatalogFileFormat {
   /// The version of this format. A stored catalog of another version is
   /// dropped.
-  static let version: UInt32 = 1
+  ///
+  /// Version 2 (2026-12-06) adds the metadata of each entry.
+  static let version: UInt32 = 2
 
   /// The first bytes of a snapshot.
   static let snapshotMagic = Array("MDRSNAP1".utf8)
@@ -228,7 +230,10 @@ struct StoredEntry: Sendable {
   /// The block.
   let block: String
 
-  /// The three digests.
+  /// The metadata.
+  let metadata: SearchMetadata
+
+  /// The digests of the texts and of the metadata.
   let digests: RenderedTextDigests
 
   /// The features, or `nil` in a journal record.
@@ -245,19 +250,22 @@ extension CatalogByteWriter {
   ///   - id: the id.
   ///   - itemJSON: the item, as JSON.
   ///   - block: the block.
-  ///   - digests: the three digests.
+  ///   - metadata: the metadata.
+  ///   - digests: the digests of the texts and of the metadata.
   ///   - features: the features, or `nil` for a journal record.
   ///   - vector: the vector, or `nil`.
   mutating func entry(
-    id: String, itemJSON: Data, block: String, digests: RenderedTextDigests,
-    features: DocumentFeatures?, vector: [Float]?,
+    id: String, itemJSON: Data, block: String, metadata: SearchMetadata,
+    digests: RenderedTextDigests, features: DocumentFeatures?, vector: [Float]?,
   ) {
     string(id)
     data(itemJSON)
     string(block)
+    self.metadata(metadata)
     data(digests.block)
     data(digests.indexedText)
     data(digests.embeddedText)
+    data(digests.metadata)
     if let features { words(features.words) }
     self.vector(vector)
   }
@@ -273,8 +281,10 @@ extension CatalogByteReader {
     let id = try string()
     let itemJSON = try data()
     let block = try string()
+    let metadata = try metadata()
     let digests = RenderedTextDigests(
-      blockDigest: try data(), indexedTextDigest: try data(), embeddedTextDigest: try data())
+      blockDigest: try data(), indexedTextDigest: try data(), embeddedTextDigest: try data(),
+      metadataDigest: try data())
     var features: DocumentFeatures?
     if withFeatures {
       guard let decoded = DocumentFeatures(words: try words()) else {
@@ -283,7 +293,7 @@ extension CatalogByteReader {
       features = decoded
     }
     return StoredEntry(
-      id: id, itemJSON: itemJSON, block: block, digests: digests, features: features,
-      vector: try vector())
+      id: id, itemJSON: itemJSON, block: block, metadata: metadata, digests: digests,
+      features: features, vector: try vector())
   }
 }

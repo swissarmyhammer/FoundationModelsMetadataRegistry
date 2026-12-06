@@ -15,6 +15,10 @@
 /// keyword signals or the embedder to read something shorter, or something
 /// spelled differently, overrides that one method and leaves the verbatim
 /// block whole.
+///
+/// `searchMetadata` is the one part of an item that the package reads as
+/// structure: the keys and the values that a query can name, the same for
+/// each noun. It changes none of the four texts.
 public protocol SearchableMetadata: Sendable {
   /// A stable id, unique within one catalog — the join key across every
   /// tier: the BM25 `id` field, the trigram target, the id that the
@@ -67,9 +71,26 @@ public protocol SearchableMetadata: Sendable {
   /// `renderBlock()` — relevant for catalogs (e.g. MCP resources) whose
   /// full description is large. Defaults to `renderBlock()`.
   func renderSummaryBlock() -> String
+
+  /// The metadata of this item: the keys and the values that the field terms
+  /// of a query match, and the cross references to other items (plan.md §4).
+  ///
+  /// Give the YAML metadata of the item as it is, and the facts that the
+  /// domain has as data. Map the names of the domain to the keys of
+  /// `SearchMetadata.Key`. Defaults to no metadata: such an item is searched
+  /// through its texts only.
+  ///
+  /// The name is not `metadata`, because a domain type can have a property
+  /// `metadata` of its own type already.
+  var searchMetadata: SearchMetadata { get }
 }
 
 extension SearchableMetadata {
+  /// The default `searchMetadata`: no metadata and no cross reference.
+  public var searchMetadata: SearchMetadata {
+    SearchMetadata()
+  }
+
   /// The default `renderIndexedText(from:)`: the block itself, for domains
   /// that rank on their whole search surface.
   ///

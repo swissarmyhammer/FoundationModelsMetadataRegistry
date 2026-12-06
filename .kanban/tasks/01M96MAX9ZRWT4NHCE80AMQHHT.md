@@ -1,8 +1,8 @@
 ---
 depends_on:
 - 01M96MAWY6FJC99Y33MYYD7RTT
-position_column: todo
-position_ordinal: '8180'
+position_column: doing
+position_ordinal: '80'
 title: 'Search 2: the one query parser'
 ---
 ## Context

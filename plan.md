@@ -62,6 +62,8 @@ embedders come from [`../FoundationModelsRouter`](../FoundationModelsRouter/plan
   `SearchableMetadata` (`id` + `renderBlock()`); the package indexes, retrieves, and
   seeds sessions with those blocks and **never interprets their contents**. YAML for
   skills, TS+JSDoc for tools, frontmatter summaries for agents — all the same to us.
+  *(Extended 2026-12-06 — decision #18.)* The block stays opaque text. The metadata
+  that an item gives beside it is the structure that the package reads (§4).
 - **Verbatim by construction, not by prompt.** The selection model returns **ids only**;
   the searcher maps ids back to catalog entries and returns the catalog's own blocks.
   No model ever re-types a block it selected. (Upgrades Multitool's prompt-enforced
@@ -140,6 +142,7 @@ ships here — the caller supplies each one. Everything inside the box is curren
 public protocol SearchableMetadata: Sendable {
   var id: String { get }              // stable, unique within one catalog
   func renderBlock() -> String        // the text that IS this item's search surface
+  var searchMetadata: SearchMetadata { get }  // the keys and values that a query can name
 }
 
 public struct Match<Item: SearchableMetadata>: Sendable {
@@ -166,6 +169,33 @@ compute for it, plan.md §3a of `FoundationModelsRanker`'s own plan.)*
 - Optional `renderSummaryBlock()` (default = `renderBlock()`) lets a domain seed the
   *selection prefix* with something shorter than what retrieval indexes — relevant for
   MCP resources whose full description is large.
+
+### The metadata of an item *(2026-12-06 — decision #18)*
+
+The rule was: the package never interprets an item. The new rule has two parts. The
+**block stays opaque text**: the package tokenizes it, embeds it and gives it back, and
+never parses it. The **metadata is the structure that the package reads**, the same for
+each noun. A domain gives it; the package does not get it from the block.
+
+- `searchMetadata` is a `SearchMetadata`: a map from a key to one or more plain values
+  (text, number, true or false, date). A domain gives the YAML metadata of its item as
+  it is, and the facts that it has as data, for example a layer or a folder.
+- `SearchMetadata` has the one rule for the YAML shapes. A key has no letter case. A
+  list gives one value for each element. A map gives the keys `outer.inner`. A null
+  gives no key.
+- The keys `name`, `description`, `tags`, `created` and `updated` have one meaning for
+  each noun. A domain maps its own names to them.
+- `references` are the cross references: the other items that this item refers to. Each
+  one has the noun, the id and the moniker of the other item, and an optional role. The
+  role `parent` is the item that this item is a part of, for example the session of a
+  message. The id of the item itself is general metadata, and the index has it.
+- [`QUERY.md`](QUERY.md) is the one definition of the query syntax that reads this
+  metadata.
+- The default is no metadata. Such an item is searched through its texts, as before.
+- The metadata changes no rendered text. A change of only the metadata is a content
+  change (§8): the entry is replaced, and it keeps its vector.
+- The requirement has the name `searchMetadata`, not `metadata`, because a domain type
+  can have a property `metadata` of its own type (Skills has one).
 
 ## 5. Retrieval tier — signals & rank fusion *(from CodeContextKit)*
 
@@ -661,8 +691,8 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
       their vectors, with no embed and no call to the caller. An entry stored with no
       vector is embedded in the background by the reload embed loop.
     - **Files.** `catalog.snapshot` holds the whole catalog at one generation (the
-      vocabularies, then each entry: id, item as JSON, block, digests, features,
-      vector) and ends with its SHA-256. `catalog.journal` holds the changes after it:
+      vocabularies, then each entry: id, item as JSON, block, metadata, digests,
+      features, vector) and ends with its SHA-256. `catalog.journal` holds the changes after it:
       records of removed ids, added or changed entries (with no features: the load
       makes them again), and new vectors, each with its length and its SHA-256. A save
       appends one record; it writes a new snapshot when the catalog order changed in
@@ -901,6 +931,13 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     | decision-qwen3-4b | 0.90 | 0.90 | 0.70 | 0.75 | 0.80 | 0.80 | 0.90 | 2993.5 | 3789.5 |
     | decision-decider-4b | 1.00 | 1.00 | 1.00 | 1.00 | 0.60 | 0.60 | 1.00 | 3268.5 | 3335.6 |
     | decision-h2o-lightning-4b | 1.00 | 1.00 | 0.90 | 0.90 | 0.80 | 0.80 | 0.90 | 3782.8 | 3825.3 |
+
+18. *(2026-12-06 — changes the rule of §4 that the package never interprets an item)*
+    **Search is general.** This package has the one query syntax and the one search for
+    each noun. No noun has a query parser, a key list or a filter of its own: a noun only
+    gives the metadata of its items (§4). The stored catalog has the metadata of each
+    entry, so its format has version 2. A stored catalog of version 1 is dropped by the
+    rule of decision #10, and the next update of the caller builds it again.
 
 ## 12. Public API (as shipped)
 

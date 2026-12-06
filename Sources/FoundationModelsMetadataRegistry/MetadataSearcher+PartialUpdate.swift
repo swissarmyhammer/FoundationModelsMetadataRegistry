@@ -13,8 +13,9 @@ extension MetadataSearcher {
   /// - An item of `upserting` whose id is not indexed is added at the end of
   ///   the catalog order, in the order of `upserting`.
   /// - An item whose id is indexed replaces that entry in its place. When
-  ///   the three rendered texts of the item have the same digests as the
-  ///   entry, the entry stays as it is: no new tokenize, no new embed.
+  ///   the three rendered texts and the metadata of the item have the same
+  ///   digests as the entry, the entry stays as it is: no new tokenize, no
+  ///   new embed.
   ///   When only the embedded text is the same, the entry keeps its vector.
   /// - Each id of `removing` is removed, with its vector. An id that is not
   ///   indexed is ignored. An id that is also in `upserting` is not

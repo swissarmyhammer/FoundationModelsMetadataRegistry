@@ -8,8 +8,8 @@ import Foundation
 /// statistics as one FoundationModelsRanker `RankedDocument` (`id` as the
 /// primary field, `renderIndexedText(from:)` as the body field), kept as
 /// sorted ids of two interned vocabularies (`DocumentFeatures`, `Lexicon`);
-/// the verbatim block; the digests of the three rendered texts; and an
-/// embedding slot in a contiguous matrix (`EmbeddingMatrix`). Precomputing at
+/// the verbatim block; the metadata of the item; the digests of the three
+/// rendered texts and of the metadata; and an embedding slot in a contiguous matrix (`EmbeddingMatrix`). Precomputing at
 /// add time rather than per query is what makes repeated `search()` calls
 /// cheap — tokenizing/trigramming happens one time for each item, not one
 /// time for each query.
@@ -21,7 +21,8 @@ import Foundation
 ///
 /// `MetadataIndex` never interprets an item's text — it only tokenizes
 /// and trigrams the opaque text the item renders, and hands back
-/// `renderBlock()`'s output verbatim.
+/// `renderBlock()`'s output verbatim. The structure that a query can name is
+/// the metadata that the item gives (`SearchMetadata`).
 public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
   /// One catalog entry's precomputed search data.
   struct Entry: Sendable {
@@ -35,7 +36,10 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     /// prompt").
     let block: String
 
-    /// SHA-256 digests of this entry's three rendered texts.
+    /// `item.searchMetadata`, captured once at build time.
+    let metadata: SearchMetadata
+
+    /// SHA-256 digests of this entry's three rendered texts and its metadata.
     ///
     /// `digests.embeddedText` is the key that a stored embedding is reused
     /// by, and the whole value is what `hasIdenticalContent(to:)` and the
@@ -129,6 +133,16 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
   /// - Returns: the rendered block, or `nil` if `id` isn't indexed.
   public func block(forID id: String) -> String? {
     entry(forID: id)?.block
+  }
+
+  /// The metadata stored under `id`, as the item gave it at build time.
+  ///
+  /// Returns `nil` if `id` isn't indexed.
+  ///
+  /// - Parameter forID: the id to look up.
+  /// - Returns: the metadata, or `nil` if `id` isn't indexed.
+  public func metadata(forID id: String) -> SearchMetadata? {
+    entry(forID: id)?.metadata
   }
 
   /// The BM25/trigram statistics of `id`, as one FoundationModelsRanker `RankedDocument`.
