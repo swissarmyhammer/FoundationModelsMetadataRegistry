@@ -27,8 +27,7 @@ public struct SearchQuery: Sendable, Hashable, Codable {
 
   /// One term of a query.
   public struct Term: Sendable, Hashable, Codable {
-    /// The term as the query writes it, with no quotes. This is the plain
-    /// word that the term becomes when no item of a catalog has its key.
+    /// The term as the query writes it, with no quotes.
     public let text: String
 
     /// What the term tests.
