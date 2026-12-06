@@ -7,11 +7,12 @@ import Testing
 /// The embed of a text that is longer than the token limit of the embedder.
 @Suite struct LongTextEmbeddingTests {
   /// An embedder with a token limit, where one word is one token. A text with
-  /// the word `needle` has the vector of the query, and each other text has a
+  /// the word `needle` has the vector of `query`, and each other text has a
   /// different one.
   struct LimitedEmbedder: PooledEmbedding {
     static let needle: [Float] = [1, 0]
     static let other: [Float] = [0, 1]
+    static let query = "zzz"
 
     var limit: Int?
     var canCount = true
@@ -19,7 +20,7 @@ import Testing
 
     func embed(texts: [String]) async throws -> [[Float]] {
       counter.record(texts)
-      return texts.map { $0.contains("needle") ? Self.needle : Self.other }
+      return texts.map { $0.contains("needle") || $0 == Self.query ? Self.needle : Self.other }
     }
 
     func tokenLimit() async throws -> Int? { limit }
@@ -34,9 +35,9 @@ import Testing
   static let limit = 3
 
   private func index(_ text: String, _ embedder: LimitedEmbedder) async -> MetadataIndex<
-    FixtureItem
+    StoredItem
   > {
-    await MetadataIndex.build(items: [FixtureItem(id: "long", block: text)], embedder: embedder)
+    await MetadataIndex.build(items: [StoredItem(id: "long", block: text)], embedder: embedder)
   }
 
   @Test func eachPartOfALongTextIsEmbedded() async {
@@ -54,12 +55,13 @@ import Testing
 
   @Test func aQueryThatMatchesOnlyTheLastPartFindsTheItemOneTime() async throws {
     let items = [
-      FixtureItem(id: "short", block: "alpha"), FixtureItem(id: "long", block: Self.longText),
+      StoredItem(id: "short", block: "alpha"), StoredItem(id: "long", block: Self.longText),
     ]
-    // No keyword signal finds the item: the query has no word of the catalog.
+    // No keyword signal finds the item: the query has no word and no trigram
+    // of the catalog.
     let embedder = LimitedEmbedder(limit: Self.limit)
     let searcher = MetadataSearcher(items: items, mode: .retrieval, embedder: embedder)
-    let matches = try await searcher.matches(intent: "xneedlex", limit: 5)
+    let matches = try await searcher.matches(intent: LimitedEmbedder.query, limit: 5)
 
     #expect(matches.map(\.id) == ["long", "short"])
     #expect(matches.first?.rankSignals?.cosine == 1.0)
@@ -82,7 +84,7 @@ import Testing
     let before = await index(Self.longText, embedder)
     let changed = Self.paragraphs[0] + "four needle six\n\n" + Self.paragraphs[2]
     let after = await MetadataIndex.build(
-      items: [FixtureItem(id: "long", block: changed)], embedder: embedder, previous: before)
+      items: [StoredItem(id: "long", block: changed)], embedder: embedder, previous: before)
 
     #expect(embedder.counter.batches == [Self.paragraphs, ["four needle six\n\n"]])
     #expect(
