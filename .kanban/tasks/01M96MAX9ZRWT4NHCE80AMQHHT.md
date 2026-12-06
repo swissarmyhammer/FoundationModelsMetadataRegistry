@@ -25,11 +25,16 @@ A public type `SearchQuery` and its parser. This is the only query parser of the
 | `"two words"` | A phrase. A quote with no closing quote makes a phrase to the end. |
 | `-word`, `-"two words"`, `-key:value` | An exclusion. A lone `-` is ignored. |
 | `#<tag>` | The same as `tags:<tag>`. |
-| `@<id>` | The item with this id, and the items whose `parent` is this id. |
+| `@<moniker or id>` | A cross reference to any other noun: the items that refer to the item with this moniker or id. |
+| `^<id>` | The item with this id; the same as `id:<id>`. |
+| `a b`, `a && b`, `a \|\| b`, `!a`, `( )` | The booleans, general for each term: and (also a space), or, not, a group. Also the words `and`, `or`, `not`, if that breaks no plain word search; say your decision. |
 | `<key>:<value>` | The items whose metadata `key` has the value. For a text it is a match without letter case; for a list, one value of the list. |
 | `after:<date>`, `before:<date>` | A range on `updated`. `created:` and `updated:` take a date, or a range with `..`. The date form is `YYYY-MM-DD`; the day starts at midnight of the time zone of the parse. |
 | `is:<key>` | The same as `<key>:true`. `not:<key>` is `<key>:false` or no such key. |
 
+- One syntax (decisions of the user, 2026-12-06: one search syntax; tags and the id are general metadata; `@` is a cross reference to any other noun by its moniker or its id; the booleans are general; the `%column` of the task filter goes away, because a column is `@<column>`). The task filter grammar of FoundationModelsKanban (`Filter/FilterParser.swift`, `FilterExpr.swift`) and of the Rust `sah` tool (`swissarmyhammer/crates/swissarmyhammer-filter-expr`) are sources for the booleans; read them. The old task forms are accepted as aliases, so no stored filter breaks: `%column` is `@<column>`, `~type` is `type:<value>`, `$project` is `@<project>`.
+- `-term` and `!term` are the same exclusion.
+- The parser gives an expression tree, not a flat list.
 - The parser keeps each `key:value` term as a field term. The search decides later: a key that no item of the catalog has is a plain word again (so `http://x` and `error: text` still work).
 - The keys are in any letter case. A term in quotes is a phrase, not a field term.
 - `rankingText` is the plain words. A query with field terms and no words is valid.

@@ -1,5 +1,5 @@
 ---
-position_column: todo
+position_column: doing
 position_ordinal: '80'
 title: 'Search 1: an item gives its metadata'
 ---
@@ -19,7 +19,7 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 
 - It is a map from a key to one or more values (text, number, true or false, date), as the YAML metadata of a file has it. A domain gives the frontmatter of its item as it is, plus the facts that it has as data (for example the layer or the folder).
 - Four keys have a fixed meaning for each noun: `name`, `description`, `tags` (a list), and the dates `created` and `updated`. A domain maps its own names to them (for example the `title` of a session is its `name`).
-- An optional `parent`: the id of the item that this item is a part of (for example a transcript chunk of a session).
+- The cross references of the item (decisions of the user, 2026-12-06: one search syntax; tags and the id are general metadata; `@` is a cross reference to any other noun by its moniker or its id; the booleans are general; the `%column` of the task filter goes away, because a column is `@<column>`): a list, each with the noun, the id and the moniker of the other item, and an optional role (for example `column`, `assignee`, `project`, `parent`, `marketplace`). `parent` is the reference to the item that this item is a part of (a message of a session). The id of the item itself is general metadata too.
 - The default is no metadata. An item with none is searched as today, through its block.
 - The index stores the metadata beside the item. The persistence format gets a new version; a stored catalog of the old version is built again or loads with no metadata, by the existing rule for an old format.
 - The metadata does not change `renderBlock()`, `renderIndexedText(from:)` or `renderEmbeddedText(from:)`.

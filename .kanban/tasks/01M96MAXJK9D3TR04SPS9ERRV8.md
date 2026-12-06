@@ -20,6 +20,9 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 `MetadataSearcher.search(query: SearchQuery, limit:, cursor:, visible:)`, beside `search(intent:limit:)`, which stays and has the same result as before.
 
 - Each field term applies to the metadata of the items, inside the search and before the limit cuts the matches, so a page is full when enough items pass. No caller filters after the search.
+- The expression tree of the query (and, or, not, groups) applies as a whole.
+- A cross reference term `@x` matches an item when one of its references has the id `x` or the moniker `x` (no letter case for a moniker). When `x` names more than one item, the search matches each of them; say in the design if a caller needs to know that.
+- The same expression can be used with no ranking text and with no index, as a test of one item: the board uses it for its change feed and its history. Give a function for that.
 - A field term whose key no item of the catalog has becomes a plain word of the ranking text.
 - A phrase and an exclusion compare the tokens of the indexed text (the tokenizer of the ranker; a phrase passes when its tokens are one after the other).
 - A catalog can have a default query, as data, which applies when the query does not name its key. Example: `not:archived`, so the archived items show only for `is:archived`. This is the general form of a default; it is not code of a noun.
