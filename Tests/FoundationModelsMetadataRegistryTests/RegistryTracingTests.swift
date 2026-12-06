@@ -431,7 +431,7 @@ extension RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let shared = SharedCatalogEmbedding(
         index: MetadataIndex(items: Self.catalog),
-        embedder: Self.makeEmbedder(),
+        embedder: Self.makeEmbedder(), store: nil,
         onDiagnostic: { _ in },
       )
       let first = MetadataSearcher(sharing: shared, mode: .retrieval)

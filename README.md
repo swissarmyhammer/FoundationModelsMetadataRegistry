@@ -3,7 +3,7 @@
 [![CI](https://github.com/swissarmyhammer/FoundationModelsMetadataRegistry/actions/workflows/ci.yml/badge.svg)](https://github.com/swissarmyhammer/FoundationModelsMetadataRegistry/actions/workflows/ci.yml)
 
 Hybrid metadata search for Foundation Models sessions. The searcher fuses BM25,
-character-trigram, and cosine signals with reciprocal rank fusion. An optional
+character-trigram, and cosine signals by their ranks. An optional
 selection tier lets an on-device LLM select catalog ids — never re-typed text.
 The package targets macOS 27+ and Swift 6.4 (Apple's on-device Foundation Models).
 
@@ -34,10 +34,12 @@ for hit in page.hits {
 }
 ```
 
-This path does not need an embedder, a model, or a session. Retrieval alone fuses
-BM25 (id field ×5, block ×1) and character-trigram Dice by reciprocal rank fusion.
-Thus `commit` gets the first rank although its own block never says the word
-`commit` — the ×5 id field carries that term. Give an `embedder:` to get a cosine
+This path does not need an embedder, a model, or a session. Each signal reads the
+text that it is good on. Character trigrams read the short metadata: the id, the
+name, the tags. BM25 reads the long text: the description and the body. The better
+one of the two ranks gives the place of the item. Thus `commit` gets the first rank
+although its own block never says the word `commit`. See "Short metadata and long
+text" in `QUERY.md`. Give an `embedder:` to get a cosine
 signal. A `PooledEmbedder` from `FoundationModelsExtras` is a `PooledEmbedding`,
 and searchers that name one model share one pooled copy of it:
 
@@ -134,8 +136,6 @@ is gone.
 A stored catalog of another embedding model id, of an old format, or that is
 damaged, is dropped with a `.storedCatalogDropped` diagnostic, and the next
 update builds it again. A crash keeps the last state that was written.
-`SharedCatalogEmbedding(persistence:embedder:)` gives the same option to
-searchers that share one catalog embed.
 
 ## Install
 

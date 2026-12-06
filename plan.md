@@ -163,7 +163,7 @@ compute for it, plan.md §3a of `FoundationModelsRanker`'s own plan.)*
 - **`id` is the join key** across every tier: BM25 field, trigram target, selection-enum
   member, verbatim-lookup key. Domains already have one (skill directory name, tool
   `path`, agent `name`, MCP tool name / resource URI).
-- **Two-field indexing, mirroring CodeContextKit**: the `id` is indexed as its own field
+- *(Superseded 2026-12-06 — decision #18.)* **Two-field indexing, mirroring CodeContextKit**: the `id` is indexed as its own field
   at weight ×5 (the `symbol_path` treatment), the block at ×1 — so `"deploy"` finds the
   `deploy` skill lexically even when its description never says the word.
 - Optional `renderSummaryBlock()` (default = `renderBlock()`) lets a domain seed the
@@ -207,6 +207,10 @@ each noun. A domain gives it; the package does not get it from the block.
 > cosine seam has no production conformer in this package — a caller supplies its own
 > `TextEmbedding` — and what the re-export keeps visible to consumers unchanged is
 > `RRF`/`BM25`/`Trigram`/`Tokenizer`/`Hit`/`Signals`/`TextEmbedding` alone.)*
+
+> *(Superseded in part, 2026-12-06 — decision #18. The fields of the signals, the sum of
+> the reciprocal ranks and the weights below are not current. Trigram reads each short
+> text. BM25 and the embedding read the long text. The rule "best kind" fuses them.)*
 
 Three independent signals per query, each producing a **ranking**, fused by rank —
 never by raw score (the scales are incomparable: BM25 unbounded, Dice aggregate can
@@ -290,7 +294,9 @@ and `HybridRanker` builds a `BM25Corpus` over each document at each search. The
   the index that changes one vector copies one block, not the matrix.
 - **Slots.** Each entry lives in a slot; a removed entry frees its slot for a later
   entry. A change of some items changes only their slots.
-- **An exact scorer.** `RetrievalScorer` scans the entries on all cores and computes
+- **An exact scorer.** *(The comparison with `HybridRanker` is superseded by decision
+  #18: `RetrievalScorerReferenceTests` compares the scorer with a direct form of its rule.)*
+  `RetrievalScorer` scans the entries on all cores and computes
   the same three signals, the same RRF arithmetic and normalization, and the same
   order (ties by catalog position) as `HybridRanker.topMatches`. The cosine of a row
   uses the sequential `Float` arithmetic of `CosineScoring.cosineSimilarity`, not a
@@ -944,7 +950,8 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     **Search is general.** This package has the one query syntax and the one search for
     each noun. No noun has a query parser, a key list or a filter of its own: a noun only
     gives the metadata of its items (§4). The stored catalog has the metadata of each
-    entry, so its format has version 2. A stored catalog of version 1 is dropped by the
+    entry, its features and the vectors of its parts, so its format has version 3. A stored
+    catalog of an older version is dropped by the
     rule of decision #10, and the next update of the caller builds it again.
 
     `QUERY.md` is the one definition of the syntax, and
@@ -963,6 +970,30 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
       caller. It is a log record with the type of the error.
     - The cursor of a model tier has the ids that remain, because a second answer of the
       model can be different. The cursor of a list or of the retrieval tier has a position.
+
+    **An item has two kinds of text.** The short metadata is the id and each text value of
+    `searchMetadata`, but not the description. The long text is the description and
+    `renderBody(from:)`. Trigram reads only the short texts, one by one, and BM25 and the
+    embedding read only the long text. This replaces the two fields of BM25 (id ×5). Over
+    a long text, the trigram signal ranks by the size of the text. Multitool found this,
+    and had to set the weight of the signal to zero.
+
+    **The fusion is the rule "best kind".** Each list gives `1 / (k + rank)`. The short
+    value is the one of the trigram list. The long value is the mean over the BM25 list and
+    the cosine list in use. The better one counts. With the sum of the lists, an item with
+    only short metadata is in one list and is behind the items in three lists. The
+    measurement (`Benchmarks/Results/2026-12-06-mixed-catalog`) gives for a catalog where
+    one half of the items has a long text, with the embedding, a mean reciprocal rank of
+    0.52 for the sum and 0.90 for "best kind". Where each item has a long text, it is 0.89
+    and 0.91. A paraphrase is weak with each rule.
+
+    `k = 60` is from the pilot test of Cormack, Clarke and Buettcher (SIGIR 2009). Their
+    ranks start at 1, and the ranks here start at 0. The ranking does not change for this
+    difference.
+
+    `Weights`, `renderIndexedText(from:)` and `renderEmbeddedText(from:)` stay only until
+    their callers have moved. `SharedCatalogEmbedding` is deprecated: the live searchers
+    with the same content share one embed (§8).
 
 ## 12. Public API (as shipped)
 

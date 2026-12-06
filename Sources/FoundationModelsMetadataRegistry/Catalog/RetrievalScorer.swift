@@ -254,8 +254,7 @@ enum RetrievalScorer {
     return low
   }
 
-  /// The positions that `score` gives a score, in `HybridRanker`'s order:
-  /// descending score, then ascending position.
+  /// The positions that `score` gives a score, by descending score, then ascending position.
   private static func ranking(count: Int, _ score: (Int) -> Double?) -> [Int] {
     var scored: [(score: Double, position: Int)] = []
     for position in 0..<count {

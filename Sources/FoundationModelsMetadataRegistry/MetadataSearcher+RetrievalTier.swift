@@ -2,7 +2,7 @@ import FoundationModelsExtras
 import Tracing
 
 /// The `.retrieval` search tier of `MetadataSearcher` (plan.md §5), through
-/// `RetrievalScorer`, which ranks as FoundationModelsRanker's `HybridRanker`.
+/// `RetrievalScorer`.
 extension MetadataSearcher {
   /// Runs the `.retrieval` tier over the live `index`.
   ///
@@ -34,12 +34,9 @@ extension MetadataSearcher {
       candidates: candidates?(index))
   }
 
-  /// Ranks `index` for `intent` with `RetrievalScorer`, which gives the same
-  /// signals, fusion and order as FoundationModelsRanker's
-  /// `HybridRanker.topMatches(ids:documents:query:cosineScores:weights:limit:)`.
+  /// Ranks `index` for `intent` with `RetrievalScorer`.
   ///
-  /// The scorer fuses the BM25 + trigram + cosine rankings and normalizes to
-  /// `[0, 1]`; the ranked positions map back through the catalog to verbatim
+  /// The ranked positions map back through the catalog to verbatim
   /// `Match`es (plan.md §5). Only ever returns documents at least one signal
   /// actually ranked.
   ///

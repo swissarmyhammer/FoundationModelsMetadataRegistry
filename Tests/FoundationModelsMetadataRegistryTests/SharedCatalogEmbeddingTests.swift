@@ -61,7 +61,7 @@ struct SharedCatalogEmbeddingTests {
   func twoSharingSearchersEmbedTheCatalogOneTimeAtTheFirstSearch() async throws {
     let embedder = Self.countingEmbedder()
     let shared = SharedCatalogEmbedding(
-      index: MetadataIndex(items: Self.catalog), embedder: embedder)
+      index: MetadataIndex(items: Self.catalog), embedder: embedder, store: nil)
     let first = MetadataSearcher(sharing: shared)
     let second = MetadataSearcher(sharing: shared)
     // Construction embeds nothing: the catalog embed occurs at the first
@@ -80,7 +80,7 @@ struct SharedCatalogEmbeddingTests {
     let recorder = DiagnosticRecorder()
     let shared = SharedCatalogEmbedding(
       index: MetadataIndex(items: Self.catalog),
-      embedder: Self.countingEmbedder(),
+      embedder: Self.countingEmbedder(), store: nil,
       onDiagnostic: { recorder.record($0) },
     )
     let first = MetadataSearcher(sharing: shared, onDiagnostic: { recorder.record($0) })
@@ -109,7 +109,7 @@ struct SharedCatalogEmbeddingTests {
       gatedTexts: Set(Self.catalogBlocks),
     )
     let shared = SharedCatalogEmbedding(
-      index: MetadataIndex(items: Self.catalog), embedder: embedder)
+      index: MetadataIndex(items: Self.catalog), embedder: embedder, store: nil)
     let firstSearcher = MetadataSearcher(sharing: shared)
     let secondSearcher = MetadataSearcher(sharing: shared)
 
@@ -136,7 +136,7 @@ struct SharedCatalogEmbeddingTests {
   @Test(arguments: weightSets)
   func sharingSearcherRanksTheSameAsASearcherWithItsOwnCatchUp(weights: Weights) async throws {
     let index = MetadataIndex(items: Self.catalog)
-    let shared = SharedCatalogEmbedding(index: index, embedder: Self.countingEmbedder())
+    let shared = SharedCatalogEmbedding(index: index, embedder: Self.countingEmbedder(), store: nil)
     let sharing = MetadataSearcher(sharing: shared, mode: .retrieval, weights: weights)
     let alone = MetadataSearcher(
       index: index, mode: .retrieval, weights: weights, embedder: Self.countingEmbedder(),
@@ -159,7 +159,7 @@ struct SharedCatalogEmbeddingTests {
   func failedCatalogEmbedLeavesBothSearchersKeywordOnlyWithNoSecondCatalogEmbed() async throws {
     let embedder = FakeEmbedder(failure: EmbedFailure())
     let shared = SharedCatalogEmbedding(
-      index: MetadataIndex(items: Self.catalog), embedder: embedder)
+      index: MetadataIndex(items: Self.catalog), embedder: embedder, store: nil)
     let first = MetadataSearcher(sharing: shared)
     let second = MetadataSearcher(sharing: shared)
 
@@ -179,7 +179,7 @@ struct SharedCatalogEmbeddingTests {
   @Test
   func updateOnOneSharingSearcherLeavesTheOtherSearcherUnchanged() async throws {
     let shared = SharedCatalogEmbedding(
-      index: MetadataIndex(items: Self.catalog), embedder: Self.countingEmbedder(),
+      index: MetadataIndex(items: Self.catalog), embedder: Self.countingEmbedder(), store: nil,
     )
     let updated = MetadataSearcher(sharing: shared, mode: .retrieval)
     let untouched = MetadataSearcher(sharing: shared, mode: .retrieval)

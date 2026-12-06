@@ -145,7 +145,7 @@ enum RegistryTelemetry {
 
   /// The ranker of a rank span: the value of ``AttributeKey/rankRanker``.
   enum Ranker: String {
-    /// `HybridRanker` of FoundationModelsRanker, for the retrieval tier.
+    /// `RetrievalScorer`, for the retrieval tier.
     case hybrid
 
     /// `SelectionTier` of FoundationModelsRanker.

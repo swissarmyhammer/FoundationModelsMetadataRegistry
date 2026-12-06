@@ -4,8 +4,7 @@ extension Signals {
   /// The `Signals` of an item that the retrieval tier does not rank: `0.0`
   /// for each signal.
   ///
-  /// This is the value that `HybridRanker` gives an item that no signal
-  /// ranks, and `Match.signals.cosine` holds `0.0` for an item with no
+  /// `Match.signals.cosine` holds `0.0` for an item with no
   /// cosine score (see `MetadataSearcher`).
   static let unranked = Signals(bm25: 0, trigram: 0, cosine: 0)
 }

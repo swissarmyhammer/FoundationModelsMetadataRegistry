@@ -266,7 +266,7 @@ struct TelemetryContentSafetyTests {
     ) { _ in
       let shared = SharedCatalogEmbedding(
         index: MetadataIndex(items: Self.catalog),
-        embedder: Self.makeEmbedder(),
+        embedder: Self.makeEmbedder(), store: nil,
       )
       let retrieval = MetadataSearcher(sharing: shared, mode: .retrieval)
       let selection = MetadataSearcher(

@@ -73,6 +73,10 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   ///     when the catalog embed starts. The sharing searchers do not report
   ///     the catalog embed themselves. Defaults to logging via
   ///     `MetadataDiagnostic.log(_:)`.
+  @available(
+    *, deprecated,
+    message: "Make each searcher with the same items and the same embedder. They share one embed."
+  )
   public init(
     index: MetadataIndex<Item>,
     embedder: any PooledEmbedding,
@@ -92,7 +96,7 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
     index: MetadataIndex<Item>,
     embedder: any PooledEmbedding,
     store: (any CatalogSaving<Item>)?,
-    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
+    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.index = index
     self.embedder = embedder

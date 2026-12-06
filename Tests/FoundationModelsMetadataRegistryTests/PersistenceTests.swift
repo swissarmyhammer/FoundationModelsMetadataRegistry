@@ -356,7 +356,8 @@ struct PersistenceTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let persistence = CatalogPersistence(folder: folder, embeddingModelID: Self.modelID)
     let shared = await SharedCatalogEmbedding<StoredItem>(
-      persistence: persistence, embedder: FakeEmbedder(vectorsByText: Self.vectors),
+      store: CatalogStore(persistence: persistence, onDiagnostic: { _ in }),
+      embedder: FakeEmbedder(vectorsByText: Self.vectors),
       onDiagnostic: { _ in })
     let keyword = MetadataSearcher(sharing: shared, mode: .retrieval, onDiagnostic: { _ in })
     let semantic = MetadataSearcher(sharing: shared, mode: .retrieval, onDiagnostic: { _ in })
@@ -369,7 +370,8 @@ struct PersistenceTests {
 
     let embedder = FakeEmbedder(vectorsByText: Self.vectors)
     let reopened = await SharedCatalogEmbedding<StoredItem>(
-      persistence: persistence, embedder: embedder, onDiagnostic: { _ in })
+      store: CatalogStore(persistence: persistence, onDiagnostic: { _ in }), embedder: embedder,
+      onDiagnostic: { _ in })
     let searcher = MetadataSearcher(sharing: reopened, mode: .retrieval, onDiagnostic: { _ in })
 
     #expect(reopened.index.ids == Self.catalog.map(\.id))

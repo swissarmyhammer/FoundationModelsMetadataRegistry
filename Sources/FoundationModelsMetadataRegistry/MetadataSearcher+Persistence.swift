@@ -117,12 +117,25 @@ extension SharedCatalogEmbedding where Item: Codable {
   ///   - onDiagnostic: called with `.embedCatchUp` when the catalog embed
   ///     starts, and with the diagnostics of the stored catalog. Defaults to
   ///     logging via `MetadataDiagnostic.log(_:)`.
+  @available(
+    *, deprecated,
+    message: "Make each searcher with the same items and the same embedder. They share one embed."
+  )
   public init(
     persistence: CatalogPersistence,
     embedder: any PooledEmbedding,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) async {
-    let store = CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic)
+    await self.init(
+      store: CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic),
+      embedder: embedder, onDiagnostic: onDiagnostic)
+  }
+
+  /// Makes a shared catalog embed over a stored catalog.
+  init(
+    store: CatalogStore<Item>, embedder: any PooledEmbedding,
+    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
+  ) async {
     let index = await store.load()
     self.init(index: index, embedder: embedder, store: store, onDiagnostic: onDiagnostic)
   }

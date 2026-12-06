@@ -1,21 +1,14 @@
 import FoundationModelsExtras
 
-/// Per-signal fusion weights for `MetadataSearcher`'s retrieval tier (plan.md §5).
+/// Which signals of the retrieval tier are in use (plan.md §5).
 ///
-/// FoundationModelsRanker's `SignalWeights` under this package's
-/// established name: the relative weight `HybridRanker` gives each of the
-/// BM25, trigram, and cosine rankings when fusing them.
+/// A weight of `0.0` removes its signal from the ranking. Each weight above zero
+/// means "in use": its size changes nothing, because the rule "best kind" (see
+/// `RetrievalScorer`) has no weight. Do not set a weight in new code. This type
+/// leaves the public API when no caller sets one.
 ///
-/// A weight of `0.0` excludes that signal from the fused ranking entirely —
-/// left out of the fusion and the normalization ceiling altogether, rather
-/// than included at zero, so the ceiling never counts a signal that couldn't
-/// have scored anything (plan.md §5 "absent-signal rule"). `cosine` only
-/// takes effect when the searcher is configured with an embedder
-/// (`init(items:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` or
-/// `init(index:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`) — without
-/// one, cosine never ranks
-/// anything regardless of this weight — and a zero `cosine` weight skips the
-/// cosine computation without an `.embeddingUnavailable` diagnostic.
+/// A zero `cosine` weight also skips the embed of the query, with no
+/// `.embeddingUnavailable` diagnostic.
 public typealias Weights = SignalWeights
 
 /// Searches a catalog of `SearchableMetadata` on behalf of a Foundation Models session (plan.md §3).
@@ -23,10 +16,11 @@ public typealias Weights = SignalWeights
 /// An in-memory `MetadataIndex` plus the per-signal `Weights` retrieval
 /// fuses by, exposed through one `search(intent:limit:)` entry point.
 ///
-/// `.retrieval` (BM25 (two fields) + character-trigram Dice + cosine, when an
-/// embedder is configured, fused and normalized to `[0, 1]` by
-/// FoundationModelsRanker's `HybridRanker`, plan.md §5) answers with no
-/// session, no tokens. Without an
+/// `.retrieval` (character trigrams over the short metadata, BM25 and, when an
+/// embedder is configured, cosine over the long text, fused by
+/// `RetrievalScorer`, plan.md §5) answers with no
+/// session, no tokens. It is weak for a paraphrase, which shares no word with
+/// the item: the model tiers are for that. Without an
 /// `embedder` (or before any catalog item has been embedded), the cosine
 /// signal never ranks anything, not a crash or a special case (plan.md §5
 /// "absent-signal rule"), and `.embeddingUnavailable` is reported via
@@ -65,7 +59,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// every real change.
   var index: MetadataIndex<Item>
 
-  /// The per-signal fusion weights this searcher's retrieval tier uses.
+  /// Which signals this searcher's retrieval tier uses.
   let weights: Weights
 
   /// Which tier `search(intent:limit:)` uses.

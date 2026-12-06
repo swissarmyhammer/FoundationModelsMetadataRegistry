@@ -40,7 +40,7 @@ struct RankedLists {
 /// A rule that gives each item its fused value from the reciprocal ranks of
 /// its lists. A value is `nil` when the item is not in the list.
 enum Rule: String, CaseIterable {
-  /// The sum of the three lists: the rule of today.
+  /// The sum of the three lists: the rule before decision #18.
   case sum = "sum of the lists"
   /// The sum, divided by the count of lists that can hold the item.
   case itemMean = "mean of the possible lists"
