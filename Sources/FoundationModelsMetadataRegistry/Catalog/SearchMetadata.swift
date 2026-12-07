@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 
 /// One plain value of the metadata of an item.
 public enum MetadataScalar: Sendable, Hashable {
@@ -77,8 +78,6 @@ extension MetadataValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral
   public init(arrayLiteral elements: MetadataValue...) { self = .list(elements) }
 }
 
-/// A cross reference: another item that an item refers to. The other item can
-/// be of any noun.
 /// Whether the caller can see the target of a reference: the other item, by its
 /// `noun` and its `id`.
 ///
@@ -90,6 +89,8 @@ extension MetadataValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral
 /// groups.
 public typealias TargetVisibility = @Sendable (MetadataReference) -> Bool
 
+/// A cross reference: another item that an item refers to. The other item can
+/// be of any noun.
 public struct MetadataReference: Sendable, Hashable {
   /// The roles that have one meaning for each noun. A domain can use each
   /// other role, for example `assignee`.
@@ -173,8 +174,9 @@ public struct SearchMetadata: Sendable, Hashable {
     public static let aliases = "aliases"
 
     /// Whether the item is in the Trash, a bool. Each catalog hides an item in
-    /// the Trash by default; `is:trashed` lists the Trash.
-    public static let trashed = "trashed"
+    /// the Trash by default; `is:trashed` lists the Trash. The one key of the
+    /// Trash is `Trash.metadataKey` of FoundationModelsExtras.
+    public static let trashed = Trash.metadataKey
   }
 
   /// The character between the keys of nested maps.

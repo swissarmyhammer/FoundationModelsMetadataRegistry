@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8780'
+position_column: doing
+position_ordinal: '8280'
 title: Measure the query prefix and the document prefix of the embedder
 ---
 ## What

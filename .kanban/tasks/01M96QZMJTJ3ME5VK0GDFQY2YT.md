@@ -12,8 +12,8 @@ comments:
   timestamp: 2026-12-07T17:03:27.860238+00:00
 depends_on:
 - 01M96MAXJK9D3TR04SPS9ERRV8
-position_column: todo
-position_ordinal: '8680'
+position_column: doing
+position_ordinal: '8180'
 title: 'Search 7: remove the old search and the scores of a match'
 ---
 ## What
