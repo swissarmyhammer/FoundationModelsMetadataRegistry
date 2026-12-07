@@ -99,6 +99,32 @@ import Testing
     #expect(recorder.diagnostics.filter { $0 == .embeddingTokenLimitUnknown }.count == 1)
   }
 
+  /// An embedder that gives one token count, also for more texts.
+  struct ShortCountEmbedder: PooledEmbedding {
+    let counter = EmbedCallCounter()
+
+    func embed(texts: [String]) async throws -> [[Float]] {
+      counter.record(texts)
+      return texts.map { _ in [1, 0] }
+    }
+
+    func tokenLimit() async throws -> Int? { limit }
+
+    func tokenCounts(of texts: [String]) async throws -> [Int] { [1] }
+  }
+
+  @Test func aMissingTokenCountIsAFailedEmbedAndNotAnUnknownLimit() async {
+    let recorder = DiagnosticRecorder()
+    let embedder = ShortCountEmbedder()
+    let index = await MetadataIndex.build(
+      items: [StoredItem(id: "a", block: "one"), StoredItem(id: "b", block: "two")],
+      embedder: embedder, onDiagnostic: { recorder.record($0) })
+
+    #expect(!index.hasEmbeddings)
+    #expect(embedder.counter.batches.isEmpty)
+    #expect(!recorder.diagnostics.contains(.embeddingTokenLimitUnknown))
+  }
+
   @Test func aKnownTokenLimitIsNotReported() async {
     let recorder = DiagnosticRecorder()
     _ = await MetadataIndex.build(

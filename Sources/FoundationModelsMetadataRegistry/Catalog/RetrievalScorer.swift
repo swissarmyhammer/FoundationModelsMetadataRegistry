@@ -128,14 +128,13 @@ enum RetrievalScorer {
     let short =
       signals.contains(.trigram)
       ? [ranking(count: count) { trigram[$0] > 0.0 ? trigram[$0] : nil }] : []
-    var long: [[Int]] = []
-    if signals.contains(.bm25) {
-      long.append(ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil })
-    }
-    if queryVector != nil, signals.contains(.cosine) {
-      long.append(ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil })
-    }
-    let fused = fuse(kinds: [short, long], count: count)
+    let words =
+      signals.contains(.bm25)
+      ? [ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil }] : []
+    let meaning =
+      queryVector != nil && signals.contains(.cosine)
+      ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
+    let fused = fuse(kinds: [short, words + meaning], count: count)
     return fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
@@ -171,8 +170,8 @@ enum RetrievalScorer {
     averageLength: Double,
   ) -> Double {
     guard !terms.isEmpty, averageLength > 0 else { return 0.0 }
-    let termCount = Int(words[0])
-    let documentLength = Double(words[2])
+    let termCount = Int(words[DocumentFeatures.Header.termCount])
+    let documentLength = Double(words[DocumentFeatures.Header.length])
     let lengthNorm = BM25.k1 * (1.0 - BM25.b + BM25.b * documentLength / averageLength)
     let idsStart = DocumentFeatures.headerCount
     var total = 0.0
@@ -193,10 +192,12 @@ enum RetrievalScorer {
     queryIDs: [UInt32],
     queryCount: Int,
   ) -> Double {
-    let countsStart = DocumentFeatures.headerCount + 2 * Int(words[0])
-    var start = countsStart + Int(words[1])
+    let countsStart = DocumentFeatures.trigramCountsStart(
+      termCount: Int(words[DocumentFeatures.Header.termCount]))
+    let countsEnd = countsStart + Int(words[DocumentFeatures.Header.shortTextCount])
+    var start = countsEnd
     var best = 0.0
-    for place in countsStart..<(countsStart + Int(words[1])) {
+    for place in countsStart..<countsEnd {
       let targetCount = Int(words[place])
       let shared = intersectionCount(queryIDs, words, from: start, to: start + targetCount)
       best = max(best, dice(shared: shared, queryCount: queryCount, targetCount: targetCount))

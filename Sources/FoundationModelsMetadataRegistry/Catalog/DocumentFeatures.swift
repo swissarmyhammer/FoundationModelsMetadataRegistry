@@ -65,8 +65,23 @@ struct PreparedFeatures: Sendable {
 /// One array for each entry keeps the allocations few, and the persisted form
 /// is the same words.
 struct DocumentFeatures: Sendable, Equatable {
+  /// The places of the header words in the layout above.
+  enum Header {
+    static let termCount = 0
+    static let shortTextCount = 1
+    static let length = 2
+  }
+
   /// The count of header words before the lists.
-  static let headerCount = 3
+  static let headerCount = Header.length + 1
+
+  /// The place of the first trigram count: after the term ids and the term
+  /// counts, which have the same length.
+  ///
+  /// - Parameter termCount: the count of distinct terms.
+  static func trigramCountsStart(termCount: Int) -> Int {
+    headerCount + termCount + termCount
+  }
 
   /// The words of the layout above.
   let words: [UInt32]
@@ -78,8 +93,8 @@ struct DocumentFeatures: Sendable, Equatable {
   ///   count of words.
   init?(words: [UInt32]) {
     guard words.count >= Self.headerCount else { return nil }
-    let countsStart = Self.headerCount + 2 * Int(words[0])
-    let trigramStart = countsStart + Int(words[1])
+    let countsStart = Self.trigramCountsStart(termCount: Int(words[Header.termCount]))
+    let trigramStart = countsStart + Int(words[Header.shortTextCount])
     guard trigramStart <= words.count else { return nil }
     let trigramCount = words[countsStart..<trigramStart].reduce(0) { $0 + Int($1) }
     guard trigramStart + trigramCount == words.count else { return nil }
@@ -100,7 +115,7 @@ struct DocumentFeatures: Sendable, Equatable {
     }
     var words = [UInt32(terms.count), UInt32(trigrams.count), UInt32(prepared.length)]
     words.reserveCapacity(
-      Self.headerCount + 2 * terms.count + trigrams.reduce(0) { $0 + 1 + $1.count })
+      Self.trigramCountsStart(termCount: terms.count) + trigrams.reduce(0) { $0 + 1 + $1.count })
     words.append(contentsOf: terms.map(\.0))
     words.append(contentsOf: terms.map(\.1))
     words.append(contentsOf: trigrams.map { UInt32($0.count) })
@@ -109,10 +124,10 @@ struct DocumentFeatures: Sendable, Equatable {
   }
 
   /// The count of distinct terms.
-  var termCount: Int { Int(words[0]) }
+  var termCount: Int { Int(words[Header.termCount]) }
 
   /// The count of tokens of the long text.
-  var length: Int { Int(words[2]) }
+  var length: Int { Int(words[Header.length]) }
 
   /// The ids of the terms.
   var termIDs: ArraySlice<UInt32> {
@@ -121,7 +136,7 @@ struct DocumentFeatures: Sendable, Equatable {
 
   /// The trigram ids of all short texts.
   var trigramIDs: ArraySlice<UInt32> {
-    words[(Self.headerCount + 2 * termCount + Int(words[1]))...]
+    words[(Self.trigramCountsStart(termCount: termCount) + Int(words[Header.shortTextCount]))...]
   }
 
   /// Whether the document has a term.

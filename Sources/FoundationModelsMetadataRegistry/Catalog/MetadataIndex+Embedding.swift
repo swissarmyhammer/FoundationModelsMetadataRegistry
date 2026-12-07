@@ -275,8 +275,9 @@ extension MetadataIndex {
   ///   - embedder: the embedder.
   /// - Returns: the parts of each pending entry, in the order of `pending`, and
   ///   whether the embedder knows its token limit.
-  /// - Throws: the error of the embedder, or `EmbedVectorCountMismatch` when
-  ///   it gave a count of vectors other than the count of texts.
+  /// - Throws: the error of the embedder, `EmbedTokenCountMismatch`, or
+  ///   `EmbedVectorCountMismatch` when it gave a count of vectors other than the
+  ///   count of texts.
   private static func embeddedParts(
     of pending: PendingEmbeddings, with embedder: any PooledEmbedding,
   ) async throws -> (parts: [[EmbeddedPart]], knowsTokenLimit: Bool) {
@@ -324,17 +325,20 @@ extension MetadataIndex {
   /// - Returns: the ranges of each text, one range for a text that is in the
   ///   limit, or `nil` when the embedder does not know its limit or cannot
   ///   count tokens.
-  /// - Throws: the error of the embedder.
+  /// - Throws: the error of the embedder, or `EmbedTokenCountMismatch` when it
+  ///   gave some counts, but not one for each text.
   private static func partRanges(
     of texts: [String], with embedder: any PooledEmbedding,
   ) async throws -> [[Range<String.Index>]]? {
     guard let limit = try await embedder.tokenLimit() else { return nil }
     let counts = try await embedder.tokenCounts(of: texts)
-    guard counts.count == texts.count else { return nil }
+    // An empty array says that the embedder cannot count.
+    guard !counts.isEmpty else { return nil }
+    guard counts.count == texts.count else { throw EmbedTokenCountMismatch() }
     var ranges = texts.map { [$0.startIndex..<$0.endIndex] }
     let splitter = EmbeddedTextSplitter(limit: limit) { text in
       guard let count = try await embedder.tokenCounts(of: [text]).first else {
-        throw EmbedTokenCountMissing()
+        throw EmbedTokenCountMismatch()
       }
       return count
     }
@@ -345,9 +349,10 @@ extension MetadataIndex {
   }
 }
 
-/// Thrown inside a catalog embed when an embedder that counted the tokens of
-/// the catalog texts gives no count for a part of one of them.
-struct EmbedTokenCountMissing: Error {}
+/// Thrown inside a catalog embed when an embedder that can count tokens does not
+/// give one count for each text. The embed span records it as the failure of the
+/// embed.
+struct EmbedTokenCountMismatch: Error {}
 
 /// Thrown inside a catalog embed when the embedder gives a count of vectors
 /// other than the count of texts that it got. The embed span records it as

@@ -170,12 +170,12 @@ for (catalogName, rounds) in catalogs {
             longText: hasLongText(position) ? item.block : nil)
         }
         for probe in probes {
-          let lists = lists(
+          let ranked = lists(
             probe.text, queryVector: usesCosine ? vectors[probe.text] : nil, items: items,
             vectors: vectors)
-          let short = reciprocal(lists.trigram, count: items.count)
-          let bm25 = reciprocal(lists.bm25, count: items.count)
-          let cosine = reciprocal(lists.cosine, count: items.count)
+          let short = reciprocal(ranked.trigram, count: items.count)
+          let bm25 = reciprocal(ranked.bm25, count: items.count)
+          let cosine = reciprocal(ranked.cosine, count: items.count)
           let order = ranking(
             items.indices.map { position in
               let value = rule.value(
