@@ -9,9 +9,12 @@ import Foundation
 public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertible {
   /// Where the next page starts.
   enum Place: Sendable, Hashable, Codable {
-    /// After this count of matches or groups. The order of a list and of the
-    /// retrieval tier can be made again.
-    case offset(Int)
+    /// The keys of the matches or the groups that the pages before gave. The
+    /// next page ranks the catalog again with no such match or group. So a
+    /// change of the catalog between two pages gives no match two times, and
+    /// loses only a removed match. The cursor grows by one page of keys for each
+    /// page.
+    case given([String])
 
     /// These ids remain. The answer of a model can change, so the next page
     /// does not ask the model again.
@@ -63,13 +66,17 @@ public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertib
   ///
   /// - Parameters:
   ///   - query: the query.
+  ///   - filter: the filter of the search, or `nil`.
   ///   - isGrouped: whether the search groups its matches.
   /// - Returns: the digest.
   /// - Throws: an error of the encoder.
-  static func fingerprint(of query: SearchQuery, isGrouped: Bool) throws -> Data {
+  static func fingerprint(of query: SearchQuery, filter: SearchQuery?, isGrouped: Bool) throws
+    -> Data
+  {
     let encoder = encoder()
     var hash = SHA256()
     hash.update(data: try encoder.encode(query))
+    hash.update(data: try encoder.encode(filter))
     hash.update(data: try encoder.encode(isGrouped))
     return Data(hash.finalize())
   }

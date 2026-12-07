@@ -86,7 +86,7 @@ import Testing
 
     #expect(matches.map(\.id) == ["shell.execute", "shell.getLines"])
     for match in matches {
-      #expect(match.rankSignals?.trigram == Trigram.dice(query: query, target: match.id))
+      #expect(match.rankSignals?.trigram == ShortTextMatch(query: query).score(of: match.id))
     }
   }
 
@@ -113,7 +113,8 @@ import Testing
   }
 
   /// FoundationModelsRules found this problem: `main` and `keychain` share the
-  /// letters `ain`, and the id was before the text that has each word.
+  /// letters `ain`, and the id was before the text that has each word. A shared
+  /// trigram does not find a short text now (`ShortTextMatch`).
   @Test(arguments: ["main branch", "main"])
   func anItemWithEachWordIsBeforeAnItemThatSharesOnlyLetters(query: String) async throws {
     let searcher = Self.searcher([
@@ -123,7 +124,7 @@ import Testing
 
     let page = try await searcher.search(query: .gmt(query), limit: 2, snippetLength: nil)
 
-    #expect(page.hits.map(\.id) == ["user:no-push", "builtin:keychain-access"])
+    #expect(page.hits.map(\.id) == ["user:no-push"])
   }
 
   /// Only "zero" and "above zero" are different. The deprecated weights go

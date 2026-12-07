@@ -297,3 +297,332 @@ for (catalogName, rounds) in catalogs {
     }
   }
 }
+
+// MARK: - When a short field is found
+
+/// The test that a short field must pass to be in the trigram list.
+enum Found: String, CaseIterable {
+  /// One shared trigram: the rule before this measurement.
+  case oneTrigram = "one shared trigram"
+  /// The field has one half or more of the trigrams of a query word.
+  case half = "half of the trigrams of a query word"
+  /// The field has each trigram of a query word.
+  case eachTrigram = "each trigram of a query word"
+  /// The field has a query word, also inside a word, or one of its words is one
+  /// edit from it (a letter or a space that is absent, added, wrong or swapped).
+  case word = "the query word, or one edit"
+  /// As `word`. The query word and the word of the field share a trigram, or they
+  /// are equal.
+  case wordWithTrigram = "the query word, or one edit, with a shared trigram"
+  /// As `wordWithTrigram`, and a word of the field that is inside a longer query
+  /// word is not found.
+  case wordNotInside = "as before, and not a field inside the query word"
+  /// As `wordNotInside`, but the query word with no last letter is found: a plural
+  /// finds its word.
+  case lastLetter = "as before, but the query word with no last letter is found"
+
+  func passes(queryWords: [String], field: String) -> Bool {
+    let words = Tokenizer.tokenize(text: field)
+    let trigrams = Set(Tokenizer.charTrigrams(text: words.joined(separator: " ")))
+    return queryWords.contains { word in
+      let own = Set(Tokenizer.charTrigrams(text: word))
+      let shared = own.intersection(trigrams).count
+      return switch self {
+      case .oneTrigram: true
+      case .half: shared > 0 && shared + shared >= own.count
+      case .eachTrigram: shared > 0 && shared == own.count
+      case .word:
+        (words + zip(words, words.dropFirst()).map { $0 + $1 }).contains {
+          $0.contains(word) || isOneEdit(word, $0)
+        }
+      case .wordWithTrigram, .wordNotInside, .lastLetter:
+        (words + zip(words, words.dropFirst()).map { $0 + $1 }).contains {
+          if $0 == word { return true }
+          guard !own.isDisjoint(with: Tokenizer.charTrigrams(text: $0)) else { return false }
+          return $0.contains(word)
+            || isOneEdit(word, $0)
+              && (self == .wordWithTrigram || !word.contains($0)
+                || self == .lastLetter && word.hasPrefix($0))
+        }
+      }
+    }
+  }
+}
+
+/// The value of a short field in the trigram list: 0 when the field is not found.
+/// A found field with no trigram, of fewer than three letters, has the Dice
+/// coefficient of the words in place of the trigrams.
+func shortScore(_ found: Found, _ query: String, _ field: String) -> Double {
+  let queryWords = Tokenizer.tokenize(text: query)
+  guard found.passes(queryWords: queryWords, field: field) else { return 0 }
+  let dice = Trigram.dice(query: query, target: field)
+  guard dice == 0, found != .oneTrigram else { return dice }
+  let (a, b) = (Set(queryWords), Set(Tokenizer.tokenize(text: field)))
+  return 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
+}
+
+/// Whether one edit of Damerau (an absent, added or wrong letter, or two swapped
+/// letters) makes one word from the other.
+func isOneEdit(_ first: String, _ second: String) -> Bool {
+  let (a, b) = (Array(first), Array(second))
+  guard abs(a.count - b.count) <= 1 else { return false }
+  let start = zip(a, b).prefix { $0 == $1 }.count
+  let (x, y) = (a[start...], b[start...])
+  if x.count != y.count {
+    return x.count > y.count ? x.dropFirst().elementsEqual(y) : y.dropFirst().elementsEqual(x)
+  }
+  if x.dropFirst().elementsEqual(y.dropFirst()) { return true }
+  return x.count >= 2 && x.prefix(2).reversed().elementsEqual(y.prefix(2))
+    && x.dropFirst(2).elementsEqual(y.dropFirst(2))
+}
+
+print("\n### When a short field is found: trigram alone, over the short fields\n")
+print("Each cell is: mean reciprocal rank / part of the targets that are found / items found.\n")
+// A license on each item, as a catalog of skills has it.
+let licensed = catalog.map {
+  MixedItem(
+    id: $0.id, shortFields: [$0.id, name(of: $0.id), $0.domain.rawValue, "MIT"], longText: nil)
+}
+print("| rule | \(kinds.joined(separator: " | ")) |")
+print("|---|\(String(repeating: "---|", count: kinds.count))")
+for found in Found.allCases {
+  let cells = kinds.map { kind -> String in
+    let own = probes.filter { $0.kind == kind }
+    var (mean, hits, count) = (0.0, 0, 0)
+    for probe in own {
+      let queryWords = Tokenizer.tokenize(text: probe.text)
+      let order = ranking(
+        licensed.map { item in
+          let best =
+            item.shortFields.filter { found.passes(queryWords: queryWords, field: $0) }
+            .map { Trigram.dice(query: probe.text, target: $0) }.max() ?? 0
+          return best > 0 ? best : nil
+        })
+      count += order.count
+      guard let rank = order.firstIndex(where: { licensed[$0].id == probe.target }) else {
+        continue
+      }
+      hits += 1
+      mean += 1 / Double(rank + 1)
+    }
+    let total = Double(own.count)
+    return String(
+      format: "%.2f / %.2f / %.1f", mean / total, Double(hits) / total, Double(count) / total)
+  }
+  print("| \(found.rawValue) | \(cells.joined(separator: " | ")) |")
+}
+
+print("\n### Single cases: whether the field is found\n")
+let cases = [
+  ("commit", "MIT"), ("emit", "MIT"), ("commits", "commit"), ("comm", "commit"),
+  ("comit", "commit"), ("comimt", "commit"), ("chain", "keychain"), ("main", "keychain"),
+  ("deploying", "deploy"), ("getuser", "get_user"), ("gitHub", "git"), ("go", "go"),
+  ("golang", "go"), ("usr", "user"),
+]
+print("| query | field | \(Found.allCases.map(\.rawValue).joined(separator: " | ")) |")
+print("|---|---|\(String(repeating: "---|", count: Found.allCases.count))")
+for (query, field) in cases {
+  let cells = Found.allCases.map { found -> String in
+    let passes = found.passes(queryWords: Tokenizer.tokenize(text: query), field: field)
+    return shortScore(found, query, field) > 0 ? "yes" : "no"
+  }
+  print("| `\(query)` | `\(field)` | \(cells.joined(separator: " | ")) |")
+}
+
+// MARK: - The order key, with the trigram rule
+
+/// What puts some items first, before the rule "best kind".
+enum OrderKey: String {
+  /// Nothing: only "best kind".
+  case none = "N"
+  /// The items with each word of the query.
+  case each = "A"
+  /// The items with each rare word of the query. A word is rare when fewer than
+  /// one half of the long texts have it: then its weight of Robertson and Sparck
+  /// Jones, `log((N - n + 0.5) / (n + 0.5))`, the IDF of the first BM25, is above
+  /// zero. A query with no rare word puts no item first.
+  case rare = "I"
+}
+
+/// One form of the ranking: a trigram rule and an order key.
+struct Variant {
+  let name: String
+  let found: Found
+  let key: OrderKey
+}
+
+let variants = [
+  Variant(name: "main now: one trigram, A", found: .oneTrigram, key: .each),
+  Variant(name: "S2, N", found: .lastLetter, key: .none),
+  Variant(name: "S2, A", found: .lastLetter, key: .each),
+  Variant(name: "S2, I", found: .lastLetter, key: .rare),
+]
+
+/// The order of a catalog for a query, and whether each item has each word.
+func order(
+  _ query: String, items: [MixedItem], variant: Variant, queryVector: [Float]?,
+  vectors: [String: [Float]]
+) -> (order: [Int], hasEachWord: [Bool]) {
+  var ranked = lists(query, queryVector: queryVector, items: items, vectors: vectors)
+  ranked.dice = items.map { item in
+    item.shortFields.map { shortScore(variant.found, query, $0) }.max() ?? 0
+  }
+  ranked.trigram = ranking(ranked.dice.map { $0 > 0 ? $0 : nil })
+  let count = items.count
+  let short = reciprocal(ranked.trigram, count: count)
+  let bm25 = reciprocal(ranked.bm25, count: count)
+  let cosine = reciprocal(ranked.cosine, count: count)
+  let longLists = queryVector == nil ? 1 : 2
+  let values = items.indices.map { position in
+    Rule.kindBest.value(
+      short: short[position], dice: ranked.dice[position], bm25: bm25[position],
+      cosine: cosine[position], hasLong: items[position].longText != nil, longLists: longLists)
+  }
+  let queryWords = Set(Tokenizer.tokenize(text: query))
+  let itemWords = items.map { item in
+    Set(item.shortFields.flatMap(Tokenizer.tokenize(text:)))
+      .union(item.longText.map(Tokenizer.tokenize(text:)) ?? [])
+  }
+  let longTexts = items.compactMap { $0.longText.map { Set(Tokenizer.tokenize(text: $0)) } }
+  let rare = queryWords.filter { word in 2 * longTexts.count { $0.contains(word) } < longTexts.count
+  }
+  let hasEachWord = itemWords.map { queryWords.isSubset(of: $0) }
+  let isFirst = items.indices.map { position -> Int in
+    switch variant.key {
+    case .none: 0
+    case .each: hasEachWord[position] ? 1 : 0
+    case .rare: !rare.isEmpty && rare.isSubset(of: itemWords[position]) ? 1 : 0
+    }
+  }
+  let order = items.indices.filter { values[$0] > 0 }.sorted {
+    (isFirst[$0], values[$0], $1) > (isFirst[$1], values[$1], $0)
+  }
+  return (order, hasEachWord)
+}
+
+/// Whether an item with each word is behind an item without.
+func isWrong(_ result: (order: [Int], hasEachWord: [Bool])) -> Bool {
+  let flags = result.order.map { result.hasEachWord[$0] }
+  guard let last = flags.lastIndex(of: true) else { return false }
+  return flags[..<last].contains(false)
+}
+
+/// The tools of Multitool as items, and their queries. The first seven are the
+/// queries of `EnvironmentSearchTests` and `GitSearchTests`; the rest are written
+/// here, with common words and the right tool by its short name.
+let tools = MultitoolCatalog.tools.map {
+  MixedItem(id: $0.id, shortFields: [$0.id, $0.name] + $0.aliases, longText: $0.body)
+}
+let toolProbes: [(query: String, target: String)] = [
+  ("environment variable", "environment.variables"), ("operating system", "environment.os"),
+  ("current date", "environment.now"), ("what time is it", "environment.now"),
+  ("diff", "git.diff"), ("blame", "git.blame"), ("branch", "git.branches"),
+  ("what is the date today", "environment.now"),
+  ("which operating system is this", "environment.os"),
+  ("show the current branch", "git.branches"), ("who changed this line", "git.blame"),
+  ("list the files in a folder", "files.list"), ("delete a file", "files.delete"),
+  ("search for text in files", "files.grep"), ("write text to a file", "files.write"),
+]
+
+/// The case of FoundationModelsRules and the case of FoundationModelsSkills.
+let rulesItems = [
+  MixedItem(
+    id: "builtin:keychain-access", shortFields: ["builtin:keychain-access"],
+    longText: "Never read a password of the user."),
+  MixedItem(
+    id: "user:no-push", shortFields: ["user:no-push"], longText: "Never push to the main branch."),
+]
+let skillItems = [
+  MixedItem(id: "lint", shortFields: ["lint", "MIT"], longText: "Check the style. Run it."),
+  MixedItem(id: "commit", shortFields: ["commit", "MIT"], longText: "Write a commit message."),
+]
+let cases2: [(name: String, items: [MixedItem], query: String, target: String)] =
+  [
+    ("Rules", rulesItems, "main branch", "user:no-push"),
+    ("Rules", rulesItems, "main", "user:no-push"),
+    ("Skills", skillItems, "commit", "commit"),
+  ]
+  + toolProbes.map { ("Multitool", tools, $0.query, $0.target) }
+
+let extraTexts =
+  tools.compactMap(\.longText) + rulesItems.compactMap(\.longText)
+  + skillItems.compactMap(\.longText) + cases2.map(\.query)
+let allVectors = vectors.merging(
+  zip(extraTexts, try await embedder.embed(texts: extraTexts)).map { ($0, $1) },
+  uniquingKeysWith: { first, _ in first })
+
+print("\n### The order key, with the trigram rule: the labeled catalog\n")
+print(
+  "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
+)
+print("| catalog | embedder | form | all other queries | all words of the text | wrong orders |")
+print("|---|---|---|---|---|---:|")
+for (catalogName, rounds) in catalogs {
+  for usesCosine in [false, true] {
+    for variant in variants {
+      var ranks: [String: [Int?]] = [:]
+      var wrong = 0
+      for hasLongText in rounds {
+        let items = catalog.enumerated().map { position, item in
+          MixedItem(
+            id: item.id, shortFields: [item.id, name(of: item.id), item.domain.rawValue],
+            longText: hasLongText(position) ? item.block : nil)
+        }
+        for probe in probes {
+          let target = items.firstIndex { $0.id == probe.target }!
+          if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
+          let result = order(
+            probe.text, items: items, variant: variant,
+            queryVector: usesCosine ? allVectors[probe.text] : nil, vectors: allVectors)
+          if isWrong(result) { wrong += 1 }
+          let total = longTextKinds.contains(probe.kind) ? totals[1] : totals[0]
+          ranks[total, default: []].append(result.order.firstIndex(of: target))
+        }
+      }
+      let cells = totals.map { column -> String in
+        let values = ranks[column] ?? []
+        let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
+        let found = values.count { ($0 ?? .max) < cutoff }
+        return String(
+          format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
+      }
+      print(
+        "| \(catalogName) | \(usesCosine ? "yes" : "no") | \(variant.name) | \(cells.joined(separator: " | ")) | \(wrong) |"
+      )
+    }
+  }
+}
+
+print("\n### The order key, with the trigram rule: the cases\n")
+print(
+  "Each cell is: the place of the right item (1 is first, - is not found); the first item when it is not first; the count of items found.\n"
+)
+let caseHeader = [false, true].flatMap { cosine in
+  variants.map { "\($0.name)\(cosine ? ", embedder" : "")" }
+}
+print("| case | query | right item | \(caseHeader.joined(separator: " | ")) |")
+print("|---|---|---|\(String(repeating: "---|", count: caseHeader.count))")
+var caseTotals = [Double](repeating: 0, count: caseHeader.count)
+var caseWrong = [Int](repeating: 0, count: caseHeader.count)
+for item in cases2 {
+  var cells: [String] = []
+  for (column, (cosine, variant)) in [false, true].flatMap({ c in variants.map { (c, $0) } })
+    .enumerated()
+  {
+    let result = order(
+      item.query, items: item.items, variant: variant,
+      queryVector: cosine ? allVectors[item.query] : nil, vectors: allVectors)
+    if isWrong(result) { caseWrong[column] += 1 }
+    let rank = result.order.firstIndex { item.items[$0].id == item.target }
+    caseTotals[column] += rank.map { 1 / Double($0 + 1) } ?? 0
+    let first = result.order.first.map { item.items[$0].id } ?? "none"
+    cells.append(
+      "\(rank.map { String($0 + 1) } ?? "-")\(rank == 0 ? "" : " (\(first))") / \(result.order.count)"
+    )
+  }
+  print("| \(item.name) | `\(item.query)` | \(item.target) | \(cells.joined(separator: " | ")) |")
+}
+print(
+  "| all | mean reciprocal rank | | \(caseTotals.map { String(format: "%.2f", $0 / Double(cases2.count)) }.joined(separator: " | ")) |"
+)
+print("| all | wrong orders | | \(caseWrong.map(String.init).joined(separator: " | ")) |")

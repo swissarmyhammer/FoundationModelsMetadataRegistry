@@ -126,14 +126,14 @@ struct RetrievalSearchTests {
 
   @Test
   func aSignalNotInUseRanksNothing() async throws {
-    // "deployy" has no exact token anywhere in the catalog, and is near to
+    // "depoy" has no exact token anywhere in the catalog, and is one edit from
     // the id `deploy`. Only the trigram signal finds it.
     let withTrigram = MetadataSearcher(items: Self.catalog)
-    let matchesWithTrigram = try await withTrigram.matches(intent: "deployy", limit: 5)
+    let matchesWithTrigram = try await withTrigram.matches(intent: "depoy", limit: 5)
     #expect(matchesWithTrigram.contains { $0.id == "deploy" })
 
     let withoutTrigram = MetadataSearcher(items: Self.catalog, signals: [.bm25, .cosine])
-    let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "deployy", limit: 5)
+    let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "depoy", limit: 5)
     #expect(matchesWithoutTrigram.isEmpty)
   }
 

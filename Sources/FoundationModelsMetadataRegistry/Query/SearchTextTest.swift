@@ -86,4 +86,25 @@ extension SearchQuery {
         ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)
     } ?? false
   }
+
+  /// The metadata keys that this query names and no item of a list has, in the
+  /// order of the query, with no index and no embedder.
+  ///
+  /// A list with a filter (`matches(_:defaultQuery:parent:)`) that is empty gives
+  /// these keys, so the person can see why. They are the `unknownKeys` of a search
+  /// over the same items. An item has a key that it takes from its parent.
+  ///
+  /// - Parameters:
+  ///   - items: the items that the viewer can see, before the filter.
+  ///   - parents: the metadata of the parents of the items. Defaults to none.
+  /// - Returns: the keys. With no item, each key that the query names.
+  public func unknownKeys<Item: SearchableMetadata>(
+    in items: [Item], parents: [MetadataParent] = [],
+  ) -> [String] {
+    let keys = metadataKeys
+    guard !keys.isEmpty else { return [] }
+    let parents = MetadataParents(keys: Item.keysFromParent, parents: parents)
+    let facts = items.map { parents.facts(id: $0.id, metadata: $0.searchMetadata) }
+    return keys.filter { key in !facts.contains { $0.hasKey(key) } }
+  }
 }

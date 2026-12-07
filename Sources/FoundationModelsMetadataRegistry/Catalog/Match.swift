@@ -21,7 +21,7 @@ public struct Match<Item: SearchableMetadata>: Sendable {
   @available(
     *, deprecated,
     message:
-      "A search result has no score. Use the order of `search(query:limit:snippetLength:cursor:visible:)`."
+      "A search result has no score. Use the order of `search(query:filter:limit:snippetLength:cursor:visible:)`."
   )
   public var score: Double { rankScore }
 
@@ -34,7 +34,7 @@ public struct Match<Item: SearchableMetadata>: Sendable {
   @available(
     *, deprecated,
     message:
-      "A search result has no signals. Use the order of `search(query:limit:snippetLength:cursor:visible:)`."
+      "A search result has no signals. Use the order of `search(query:filter:limit:snippetLength:cursor:visible:)`."
   )
   public var signals: Signals? { rankSignals }
 

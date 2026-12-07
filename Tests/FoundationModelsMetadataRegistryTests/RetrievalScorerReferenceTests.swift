@@ -102,7 +102,7 @@ struct RetrievalScorerReferenceTests {
     return values
   }
 
-  /// The items with each word of the query, and then the rule "best kind", in
+  /// The items with each rare word of the query, and then the rule "best kind", in
   /// their direct form.
   static func reference(
     _ index: MetadataIndex<ParityItem>, query: String, queryVector: [Float]?,
@@ -115,8 +115,9 @@ struct RetrievalScorerReferenceTests {
     let corpus = BM25Corpus(
       queryTokens: queryTokens,
       documents: tokens.filter { !$0.isEmpty }.map { ($0.count, Set($0)) })
+    let shortMatch = ShortTextMatch(query: query)
     let trigram = items.map { item in
-      ([item.id] + item.tags).map { Trigram.dice(query: query, target: $0) }.max() ?? 0
+      ([item.id] + item.tags).map(shortMatch.score(of:)).max() ?? 0
     }
     let bm25 = tokens.map { words in
       words.isEmpty
@@ -139,10 +140,15 @@ struct RetrievalScorerReferenceTests {
     let values = items.indices.map { position in
       max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
     }
-    let readsWords = signals.isSuperset(of: [.bm25, .trigram]) && !queryTokens.isEmpty
+    // A word is rare when fewer than one half of the long texts have it.
+    let longTexts = tokens.filter { !$0.isEmpty }.map(Set.init)
+    let rare = Set(queryTokens).filter { word in
+      2 * longTexts.count { $0.contains(word) } < longTexts.count
+    }
+    let readsWords = signals.isSuperset(of: [.bm25, .trigram]) && !rare.isEmpty
     let hasEachWord = items.indices.map { position in
       let short = ([items[position].id] + items[position].tags).flatMap(Tokenizer.tokenize(text:))
-      return readsWords && Set(queryTokens).isSubset(of: tokens[position] + short) ? 1 : 0
+      return readsWords && rare.isSubset(of: tokens[position] + short) ? 1 : 0
     }
     return values.indices.filter { values[$0] > 0 }
       .sorted { (hasEachWord[$0], values[$0], $1) > (hasEachWord[$1], values[$1], $0) }

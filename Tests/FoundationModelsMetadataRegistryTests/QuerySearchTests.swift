@@ -3,7 +3,7 @@ import Testing
 
 @testable import FoundationModelsMetadataRegistry
 
-/// Tests for `search(query:limit:snippetLength:cursor:visible:)` and
+/// Tests for `search(query:filter:limit:snippetLength:cursor:visible:)` and
 /// `searchGroups(...)` with no embedder and no model, so each order is
 /// deterministic.
 struct QuerySearchTests {
@@ -82,7 +82,9 @@ struct QuerySearchTests {
 
   @Test
   func aWordAndATestApplyTogether() async throws {
-    #expect(try await Self.ids("login #bug") == ["login", "logout"])
+    // `logout` shares only letters with `login`, so the trigram signal does not
+    // find it.
+    #expect(try await Self.ids("login #bug") == ["login"])
     #expect(try await Self.ids("login -budget #bug || #docs") == ["search"])
   }
 
@@ -251,13 +253,13 @@ struct QuerySearchTests {
   @Test
   func twoEqualCursorsHaveTheSameText() throws {
     func cursor() -> SearchCursor {
-      SearchCursor(tier: .retrieval, place: .offset(2), fingerprint: Data([1, 2]))
+      SearchCursor(tier: .retrieval, place: .given(["ia"]), fingerprint: Data([1, 2]))
     }
     let data = try #require(Data(base64Encoded: cursor().description))
 
     #expect(
       String(decoding: data, as: UTF8.self)
-        == #"{"fingerprint":"AQI=","place":{"offset":{"_0":2}},"tier":"retrieval"}"#)
+        == #"{"fingerprint":"AQI=","place":{"given":{"_0":["ia"]}},"tier":"retrieval"}"#)
     #expect(cursor().description == cursor().description)
     #expect(SearchCursor(cursor().description) == cursor())
   }

@@ -191,7 +191,7 @@ extension MetadataSearcher {
   ///   tier is configured (`init(..., decision:)`); otherwise whatever the
   ///   underlying selection session or decision session throws.
   @available(
-    *, deprecated, message: "Use `search(query:limit:snippetLength:cursor:visible:)`."
+    *, deprecated, message: "Use `search(query:filter:limit:snippetLength:cursor:visible:)`."
   )
   public func search(intent: String, limit: Int) async throws -> [Match<Item>] {
     try await matches(intent: intent, limit: limit)

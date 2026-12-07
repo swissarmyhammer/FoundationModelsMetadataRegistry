@@ -89,7 +89,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// nothing from it.
   let decisionConfig: DecisionConfig?
 
-  /// The query that applies to `search(query:limit:snippetLength:cursor:visible:)`
+  /// The query that applies to `search(query:filter:limit:snippetLength:cursor:visible:)`
   /// when the query does not name its key, or `nil`.
   let defaultQuery: SearchQuery?
 

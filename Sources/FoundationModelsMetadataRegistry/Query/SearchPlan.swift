@@ -30,25 +30,32 @@ struct SearchPlan: Sendable {
   ///
   /// - Parameters:
   ///   - query: the query.
-  ///   - defaultQuery: the default query of the catalog, or `nil`.
+  ///   - filter: a query that is only a test, or `nil`.
+  ///   - defaultQuery: the default query of the catalog, or `nil`. A key that the
+  ///     query or the filter names stops its part.
   ///   - parents: the parents of the items.
-  init(_ query: SearchQuery, defaultQuery: SearchQuery?, parents: MetadataParents) {
+  init(
+    _ query: SearchQuery, filter: SearchQuery? = nil, defaultQuery: SearchQuery?,
+    parents: MetadataParents,
+  ) {
     self.parents = parents
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
+    let both = SearchQuery(
+      expression: .and([query.expression] + (filter.map { [$0.expression] } ?? [])),
+      timeZone: query.timeZone)
     let expression = SearchQuery.Expression.and(
-      query.applicableParts(of: defaultQuery) + query.tests)
-    filter = SearchQuery.Evaluator(expression)
+      both.applicableParts(of: defaultQuery) + query.tests
+        + (filter.map { [$0.expression] } ?? []))
+    self.filter = SearchQuery.Evaluator(expression)
     filterTerms = expression.terms
-    keys = query.metadataKeys
+    keys = both.metadataKeys
     timeZone = query.timeZone
   }
 
   /// What the metadata tests read of an entry.
   private func facts<Item>(of entry: MetadataIndex<Item>.Entry) -> SearchFacts {
-    SearchFacts(
-      id: entry.item.id, metadata: entry.metadata, keysFromParent: parents.keys,
-      parent: { parents.parent(of: entry.metadata) })
+    parents.facts(id: entry.item.id, metadata: entry.metadata)
   }
 
   /// The keys of the query that no item has, in the order of the query. An item
@@ -65,7 +72,7 @@ struct SearchPlan: Sendable {
   func unknownKeys<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [String] {
     keys.filter { key in
       !index.entries.contains { entry in
-        guard let entry, facts(of: entry).source(of: key).hasKey(key) else { return false }
+        guard let entry, facts(of: entry).hasKey(key) else { return false }
         return visible?(entry.item.id) ?? true
       }
     }

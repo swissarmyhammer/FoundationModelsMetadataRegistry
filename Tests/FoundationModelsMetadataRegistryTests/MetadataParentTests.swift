@@ -117,6 +117,28 @@ import Testing
     #expect(page.unknownKeys == ["agent", "nothing"])
   }
 
+  /// The messages `own` and `taken` have the parent `s1`, and `alone` has none.
+  @Test(
+    arguments: [
+      "folder:/b agent:claude nothing:x", "is:archived #red", "not:archived -gone:1",
+      "after:2026-01-01 session:s1 parent:s1 id:own", "login", "nothing:x || Folder:/a",
+    ], [["own", "taken", "alone"], ["own"], ["taken"], ["alone"], []])
+  func theUnknownKeysOfAListAreThoseOfTheSearch(query: String, visible: [String]) async throws {
+    let items = [
+      Message(id: "own", archived: true, updated: "2026-12-06"), Message(id: "taken"),
+      Message(id: "alone", session: nil),
+    ]
+    let parents = [Self.session("s1", ["folder": "/a", "agent": "claude", "tags": ["red"]])]
+    let searcher = try Self.searcher(items, parents: parents)
+
+    let page = try await searcher.search(
+      query: .gmt(query), limit: 10, snippetLength: nil, visible: { visible.contains($0) })
+    let keys = try SearchQuery.gmt(query).unknownKeys(
+      in: items.filter { visible.contains($0.id) }, parents: parents)
+
+    #expect(keys == page.unknownKeys)
+  }
+
   // MARK: - The updates
 
   @Test func aSearchAfterAnUpdateOfAParentReadsTheNewMetadata() async throws {

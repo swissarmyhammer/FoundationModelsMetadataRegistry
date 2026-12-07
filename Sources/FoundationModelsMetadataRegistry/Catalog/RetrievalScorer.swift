@@ -4,8 +4,10 @@ import Foundation
 ///
 /// Each signal reads the kind of text that it is good on:
 ///
-/// - Trigram: the Dice coefficient of the query and each short text alone. The
-///   best text is the score of the item.
+/// - Trigram: the Dice coefficient of the query and each short text alone, for a
+///   short text that a word of the query finds (`ShortTextMatch`). The best text
+///   is the score of the item. One shared trigram is not sufficient: `commit`
+///   does not find the value `MIT`.
 /// - BM25: the formula and the constants of `BM25Corpus`, over the long texts.
 /// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential `Float`
 ///   arithmetic, over the parts of the query and of the long text. The best pair is the score.
@@ -17,12 +19,17 @@ import Foundation
 /// an item with no long text, or with no metadata that matches, is not behind
 /// an item that is in more lists. There is no weight and no threshold.
 ///
-/// **The items that have each word of the query are first.** A word is a whole
-/// token, in a short text or in the long text. Without this, the first place of
-/// the trigram list is equal to the first place of the BM25 list, also when the
-/// short text shares only letters with the query: `main` and `keychain`. This
-/// applies when BM25 and trigram are both in use. At the same value, the catalog
-/// order decides.
+/// **The items that have each rare word of the query are first.** A word is a
+/// whole token, in a short text or in the long text. A word is rare when fewer
+/// than one half of the long texts have it: then its weight of Robertson and
+/// Sparck Jones, `log((N - n + 0.5) / (n + 0.5))`, the IDF of the first BM25, is
+/// above zero. So the line is where the weight changes its sign, and there is no
+/// number of this package. A query with no rare word puts no item first. Without
+/// this key, an item with each word of the query was behind an item with fewer
+/// words; with all words in place of the rare words, a long text with "what",
+/// "is" and "it" was before the short item that the query means. This applies
+/// when BM25 and trigram are both in use. At the same value, the catalog order
+/// decides.
 ///
 /// The source of the rule is a measurement: `MixedCatalogBenchmark` of the
 /// `Benchmarks` package, with its result in
@@ -89,8 +96,10 @@ enum RetrievalScorer {
     let terms = queryTerms(query, in: index)
     let averageLength =
       Double(index.lexicon.totalLength) / Double(max(1, index.lexicon.documentCount))
-    let wordIDs = signals.isSuperset(of: [.bm25, .trigram]) ? wordIDs(query, in: index) : nil
-    let trigramSet = Trigram.canonicalTrigramSet(text: query)
+    let rareIDs = signals.isSuperset(of: [.bm25, .trigram]) ? rareWordIDs(query, in: index) : nil
+    let shortMatch = ShortTextMatch(query: query)
+    let trigramSet = shortMatch.queryTrigrams
+    let shortWordIDs = shortMatch.wordsWithNoTrigram.compactMap { index.lexicon.termID($0) }
     let trigramIDs = trigramSet.compactMap { index.lexicon.trigramID($0) }.sorted()
     let queryTrigramCount = trigramSet.count
 
@@ -98,9 +107,9 @@ enum RetrievalScorer {
     let trigram = UnsafeMutableBufferPointer<Double>.allocate(capacity: count)
     let cosine = UnsafeMutableBufferPointer<Double>.allocate(capacity: count)
     let hasCosine = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
-    let hasEachWord = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
+    let hasRareWords = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
     defer {
-      hasEachWord.deallocate()
+      hasRareWords.deallocate()
       bm25.deallocate()
       trigram.deallocate()
       cosine.deallocate()
@@ -109,7 +118,7 @@ enum RetrievalScorer {
     let outputs = (
       bm25: SendableBuffer(bm25), trigram: SendableBuffer(trigram),
       cosine: SendableBuffer(cosine), hasCosine: SendableBuffer(hasCosine),
-      hasEachWord: SendableBuffer(hasEachWord)
+      hasRareWords: SendableBuffer(hasRareWords)
     )
 
     ParallelWork.forEachChunk(count: count) { range in
@@ -124,8 +133,16 @@ enum RetrievalScorer {
           outputs.trigram[position] = trigramScore(
             words, queryIDs: trigramIDs, queryCount: queryTrigramCount)
         }
-        outputs.hasEachWord[position] =
-          wordIDs?.allSatisfy(entry.features.contains(termID:)) ?? false
+        // The stored trigrams find the texts that share a trigram with the query,
+        // and the words decide which of them are found.
+        if outputs.trigram[position] > 0
+          || shortWordIDs.contains(where: entry.features.contains(termID:))
+        {
+          outputs.trigram[position] =
+            entry.metadata.shortTexts(id: entry.item.id).map(shortMatch.score(of:)).max() ?? 0
+        }
+        outputs.hasRareWords[position] =
+          rareIDs?.allSatisfy(entry.features.contains(termID:)) ?? false
         if let queryVectors,
           let score = index.vectors.bestPart(slot: slot, query: queryVectors)?.score
         {
@@ -147,7 +164,7 @@ enum RetrievalScorer {
     let meaning =
       queryVectors != nil && signals.contains(.cosine)
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
-    let fused = fuse(kinds: [short, words + meaning], count: count) { hasEachWord[$0] }
+    let fused = fuse(kinds: [short, words + meaning], count: count) { hasRareWords[$0] }
     return fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
@@ -158,12 +175,20 @@ enum RetrievalScorer {
     }
   }
 
-  /// The ids of the words of `query`, or `nil` when no entry can have each word:
-  /// the query has no word, or the lexicon does not have one of them.
-  private static func wordIDs<Item>(_ query: String, in index: MetadataIndex<Item>) -> [UInt32]? {
-    let words = Set(Tokenizer.tokenize(text: query))
-    let ids = words.compactMap { index.lexicon.termID($0) }
-    return ids.isEmpty || ids.count < words.count ? nil : ids
+  /// The ids of the rare words of `query` (see `RetrievalScorer`), or `nil` when
+  /// no entry is first: the query has no rare word, or the lexicon does not have
+  /// one of them.
+  private static func rareWordIDs<Item>(_ query: String, in index: MetadataIndex<Item>)
+    -> [UInt32]?
+  {
+    let documentCount = index.lexicon.documentCount
+    var ids: [UInt32] = []
+    for word in Set(Tokenizer.tokenize(text: query)) {
+      guard let id = index.lexicon.termID(word) else { return nil }
+      let frequency = Int(index.lexicon.documentFrequency[Int(id)])
+      if frequency + frequency < documentCount { ids.append(id) }
+    }
+    return ids.isEmpty ? nil : ids
   }
 
   /// The distinct terms of `query` that some long text has, in the order of

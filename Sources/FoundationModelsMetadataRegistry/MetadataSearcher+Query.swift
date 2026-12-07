@@ -9,13 +9,17 @@ extension MetadataSearcher {
   /// enough items pass. Do not filter the result.
   ///
   /// The order comes from the tier that `SearchMode` selects. The retrieval tier
-  /// gives the items that have each word of the query first, when `.bm25` and
+  /// gives the items that have each rare word of the query first, when `.bm25` and
   /// `.trigram` are both in use. Then the better rank of the short metadata and
   /// the long text counts, and then the catalog order. A query with no
   /// ranking text asks no tier: the newest `updated` comes first, and the
   /// items with no date come last. A query with no plain word outside each
   /// "or" and each "not" gives each item that passes: the items that the tier
   /// does not find come after the others, as a list.
+  ///
+  /// **This is a ranking, not a filter.** With an embedder, it ranks each item that has
+  /// a vector and excludes none of them for a plain word. A list with a filter uses
+  /// `SearchQuery.matches(_:defaultQuery:parent:)` and `SearchQuery.unknownKeys(in:parents:)`.
   ///
   /// With `.auto`, a model tier that fails gives the order of the retrieval
   /// tier, and `SearchPage.tier` says so. A retrieval page is an order only.
@@ -24,6 +28,10 @@ extension MetadataSearcher {
   ///
   /// - Parameters:
   ///   - query: the query.
+  ///   - filter: a query that is only a test, as in
+  ///     `SearchQuery.matches(_:defaultQuery:parent:)`: an item that does not pass
+  ///     it is not in the result, and its plain words do not rank. Defaults to
+  ///     none.
   ///   - limit: the maximum number of matches of the page. `limit <= 0` gives
   ///     an empty page.
   ///   - snippetLength: the maximum number of characters of a snippet, or
@@ -39,6 +47,7 @@ extension MetadataSearcher {
   ///   mode names; `CancellationError`.
   public func search(
     query: SearchQuery,
+    filter: SearchQuery? = nil,
     limit: Int,
     snippetLength: Int?,
     cursor: SearchCursor? = nil,
@@ -46,7 +55,7 @@ extension MetadataSearcher {
   ) async throws -> SearchPage<Item> {
     try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
-        query, limit: limit, isGrouped: false, cursor: cursor, visible: visible)
+        query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, visible: visible)
       let (slots, next) = ranked.page(of: ranked.slots.map { [$0] }, limit: limit)
       let hits = slots.joined().compactMap { ranked.hit($0, snippetLength: snippetLength) }
       return SearchAnswer(
@@ -61,7 +70,7 @@ extension MetadataSearcher {
   /// parent (`SearchMetadata.parent`). An item with no parent is a group of
   /// its own.
   ///
-  /// The search is that of `search(query:limit:snippetLength:cursor:visible:)`.
+  /// The search is that of `search(query:filter:limit:snippetLength:cursor:visible:)`.
   /// The group with the best match comes first.
   ///
   /// - Parameters:
@@ -76,10 +85,11 @@ extension MetadataSearcher {
   ///   - visible: whether the viewer can see the item with an id, or `nil`
   ///     when the viewer can see each item.
   /// - Returns: the page.
-  /// - Throws: what `search(query:limit:snippetLength:cursor:visible:)`
+  /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
   ///   throws.
   public func searchGroups(
     query: SearchQuery,
+    filter: SearchQuery? = nil,
     limit: Int,
     hitsPerGroup: Int,
     snippetLength: Int?,
@@ -88,7 +98,7 @@ extension MetadataSearcher {
   ) async throws -> SearchGroupPage<Item> {
     try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
-        query, limit: limit, isGrouped: true, cursor: cursor, visible: visible)
+        query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, visible: visible)
       let (groups, next) = ranked.page(of: ranked.groups, limit: limit)
       let results = groups.map { slots in
         SearchGroup(
@@ -122,8 +132,12 @@ extension MetadataSearcher {
     /// The slots of the matches, the best one first.
     let slots: [Int]
 
-    /// The count of matches or groups that the pages before have.
-    let offset: Int
+    /// The keys of the matches or the groups that the pages before gave (see
+    /// `SearchCursor.Place.given`).
+    let given: [String]
+
+    /// Whether the units are groups.
+    let isGrouped: Bool
 
     /// The digest for the next cursor.
     let fingerprint: Data
@@ -147,8 +161,7 @@ extension MetadataSearcher {
           groups.append([slot])
           continue
         }
-        // The length keeps the noun and the id apart.
-        let key = "\(parent.noun.count) \(parent.noun)\(parent.id)"
+        let key = Self.groupKey(of: parent)
         if let place = places[key] {
           groups[place].append(slot)
         } else {
@@ -159,7 +172,23 @@ extension MetadataSearcher {
       return groups
     }
 
-    /// Cuts one page.
+    /// The key of a group of a parent. The length keeps the noun and the id apart.
+    static func groupKey(of parent: MetadataReference) -> String {
+      "p\(parent.noun.count) \(parent.noun)\(parent.id)"
+    }
+
+    /// The key of a match, or of the group of a match, in a cursor.
+    ///
+    /// - Parameters:
+    ///   - entry: the entry of the match.
+    ///   - isGrouped: whether the units are groups.
+    /// - Returns: the key: the group key of its parent, or `i` and its id.
+    static func unitKey(of entry: MetadataIndex<Item>.Entry, isGrouped: Bool) -> String {
+      if isGrouped, let parent = entry.metadata.parent { return groupKey(of: parent) }
+      return "i" + entry.item.id
+    }
+
+    /// Cuts one page. The units that the pages before gave are not in `units`.
     ///
     /// - Parameters:
     ///   - units: the matches or the groups, in order.
@@ -167,13 +196,17 @@ extension MetadataSearcher {
     /// - Returns: the units of the page, and the cursor of the next page.
     func page(of units: [[Int]], limit: Int) -> (units: ArraySlice<[Int]>, next: SearchCursor?) {
       guard limit > 0 else { return ([], nil) }
-      let rest = units.dropFirst(offset)
-      let page = rest.prefix(limit)
-      let remaining = rest.dropFirst(limit)
+      let page = units.prefix(limit)
+      let remaining = units.dropFirst(limit)
       guard !remaining.isEmpty else { return (page, nil) }
       let place: SearchCursor.Place =
         switch tier {
-        case .listing, .retrieval: .offset(offset + page.count)
+        case .listing, .retrieval:
+          .given(
+            given
+              + page.compactMap { unit in
+                index.entries[unit[0]].map { Self.unitKey(of: $0, isGrouped: isGrouped) }
+              })
         case .selection, .decision:
           .remaining(remaining.joined().compactMap { index.entries[$0]?.item.id })
         }
@@ -220,27 +253,38 @@ extension MetadataSearcher {
   ///   - cursor: the cursor of the page, or `nil`.
   ///   - visible: whether the viewer can see an item, or `nil`.
   /// - Returns: the order.
-  /// - Throws: what `search(query:limit:snippetLength:cursor:visible:)`
+  /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
   ///   throws.
   private func ranked(
-    _ query: SearchQuery, limit: Int, isGrouped: Bool, cursor: SearchCursor?,
-    visible: (@Sendable (String) -> Bool)?,
+    _ query: SearchQuery, filter: SearchQuery?, limit: Int, isGrouped: Bool,
+    cursor: SearchCursor?, visible: (@Sendable (String) -> Bool)?,
   ) async throws -> Ranked {
-    let fingerprint = try SearchCursor.fingerprint(of: query, isGrouped: isGrouped)
+    let fingerprint = try SearchCursor.fingerprint(
+      of: query, filter: filter, isGrouped: isGrouped)
     guard cursor == nil || cursor?.fingerprint == fingerprint else { throw SearchCursorMismatch() }
     reportMissingParents()
-    let plan = SearchPlan(query, defaultQuery: defaultQuery, parents: parents)
+    let plan = SearchPlan(query, filter: filter, defaultQuery: defaultQuery, parents: parents)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
-    let candidates: CandidateFilter = { plan.positions(in: $0, visible: visible) }
-    var offset = 0
-    if case .offset(let count) = cursor?.place { offset = max(0, count) }
+    var given: [String] = []
+    if case .given(let keys) = cursor?.place { given = keys }
+    let givenKeys = Set(given)
+    // The matches and the groups that the pages before gave are not ranked again.
+    let candidates: CandidateFilter = { index in
+      let positions = plan.positions(in: index, visible: visible)
+      guard !givenKeys.isEmpty else { return positions }
+      return positions.filter { position in
+        guard let entry = index.entries[index.slotOrder[position]] else { return false }
+        return !givenKeys.contains(Ranked.unitKey(of: entry, isGrouped: isGrouped))
+      }
+    }
 
     func result(
       _ tier: SearchTier, _ signals: [RegistryTelemetry.Signal], _ index: MetadataIndex<Item>,
       _ slots: [Int], queryVectors: PreparedQueryVectors? = nil,
     ) -> Ranked {
       Ranked(
-        tier: tier, signals: signals, index: index, slots: slots, offset: offset,
+        tier: tier, signals: signals, index: index, slots: slots, given: given,
+        isGrouped: isGrouped,
         fingerprint: fingerprint, queryTokens: queryTokens, queryVectors: queryVectors,
         unknownKeys: plan.unknownKeys(in: index, visible: visible))
     }
@@ -258,8 +302,7 @@ extension MetadataSearcher {
 
     startFirstEmbed()
     // One more match than the page has says whether a next page exists.
-    let (end, overflows) = offset.addingReportingOverflow(limit)
-    let needed = isGrouped || overflows || end == .max ? Int.max : end + 1
+    let needed = isGrouped || limit == .max ? Int.max : limit + 1
     // The order of a page after a retrieval page is also a retrieval order.
     let answer = try await answer(
       cursor?.tier == .retrieval ? .retrieval : tierRoute, intent: plan.rankingText,

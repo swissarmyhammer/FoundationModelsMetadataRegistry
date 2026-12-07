@@ -9,14 +9,16 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchableMetadata.searchMetadata`: the metadata and the cross references of an item.
 - `SearchQuery(parsing:timeZone:)`: the one parser. `SearchQuery.syntaxSummary` and
   `SearchQuery.syntaxGuide` are the texts of the syntax for a tool.
-- `search(query:limit:snippetLength:cursor:visible:)` and
-  `searchGroups(query:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
+- `search(query:filter:limit:snippetLength:cursor:visible:)` and
+  `searchGroups(query:filter:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
 - `SearchQuery.matches(_:defaultQuery:parent:)`: the test of one item with no index.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
 - `defaultQuery:` of a searcher.
+- `filter:` of `search` and `searchGroups`: a query that is only a test.
+- `SearchQuery.unknownKeys(in:parents:)`: the unknown keys of a query in a list of items.
 - `keysFromParent`, `MetadataParent`, `parents:` and `update(parents:removing:)`: the items
   of one parent take the named keys from it. A change of the parent updates no item.
 - `renderBody(from:)`: the prose of an item, for BM25 and the embedding.
@@ -27,9 +29,13 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Changed
 
+- A cursor holds the matches or the groups that the pages before gave, in place of a count.
+  A change of the catalog between two pages gives no match two times. A cursor text of an
+  older version is a mismatch.
 - The ranking. Trigram reads the short metadata, and BM25 and the embedding read the long
-  text. The items that have each word of the query are first. Then the better rank of the
-  two kinds gives the place. A sort by the deprecated `Match.score` is not this order.
+  text. A short text counts only when a word of the query finds it, and not for shared
+  letters. The items that have each rare word of the query are first. Then the better rank
+  of the two kinds gives the place. A sort by the deprecated `Match.score` is not this order.
 - The stored format has version 3. A stored catalog of an older version is dropped, and the
   next update embeds it one time.
 - A text or a query that is longer than the limit of the embedder has one vector for each

@@ -67,9 +67,16 @@ struct MetadataParents: Sendable {
     for parent in parents { metadata[parent.id] = parent.metadata }
   }
 
-  /// The metadata of the parent of an item, or `nil`.
-  func parent(of item: SearchMetadata) -> SearchMetadata? {
-    item.parent.flatMap { metadata[MetadataParent.ID(noun: $0.noun, id: $0.id)] }
+  /// What the metadata tests read of an item.
+  ///
+  /// - Parameters:
+  ///   - id: the id of the item.
+  ///   - item: the metadata of the item.
+  /// - Returns: the facts of the item.
+  func facts(id: String, metadata item: SearchMetadata) -> SearchFacts {
+    SearchFacts(id: id, metadata: item, keysFromParent: keys) {
+      item.parent.flatMap { metadata[MetadataParent.ID(noun: $0.noun, id: $0.id)] }
+    }
   }
 }
 
@@ -95,6 +102,11 @@ struct SearchFacts {
   func source(of key: String) -> SearchMetadata {
     guard keysFromParent.contains(key), !metadata.hasKey(key) else { return metadata }
     return parent() ?? metadata
+  }
+
+  /// Whether the item has a key, or takes it from its parent.
+  func hasKey(_ key: String) -> Bool {
+    source(of: key).hasKey(key)
   }
 }
 

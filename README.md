@@ -37,7 +37,7 @@ for hit in page.hits {
 This path does not need an embedder, a model, or a session. Each signal reads the
 text that it is good on. Character trigrams read the short metadata: the id, the
 name, the tags. BM25 reads the long text: the description and the body. The items that
-have each word of the query are first. Then the better one of the two ranks gives the
+have each rare word of the query are first. Then the better one of the two ranks gives the
 place of the item. Thus `commit` gets the first rank
 although its own block never says the word `commit`. See "Short metadata and long
 text" in `QUERY.md`. Give an `embedder:` to get a cosine

@@ -210,7 +210,7 @@ each noun. A domain gives it; the package does not get it from the block.
 
 > *(Superseded in part, 2026-12-06 — decision #18. The fields of the signals, the sum of
 > the reciprocal ranks and the weights below are not current. Trigram reads each short
-> text. BM25 and the embedding read the long text. The items with each word of the
+> text. BM25 and the embedding read the long text. The items with each rare word of the
 > query are first, and then the rule "best kind" fuses the signals.)*
 
 Three independent signals per query, each producing a **ranking**, fused by rank —
@@ -954,7 +954,7 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     rule of decision #10, and the next update of the caller builds it again.
 
     `QUERY.md` is the one definition of the syntax, and
-    `search(query:limit:snippetLength:cursor:visible:)` applies it:
+    `search(query:filter:limit:snippetLength:cursor:visible:)` applies it:
 
     - The default query of the catalog, the access test and the metadata terms apply
       first, then the phrases and the text tests, and then the tier ranks. The limit is
@@ -1006,6 +1006,17 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     branch." No cell of the measurement is worse with this rule. A count of words at a tie,
     and the rank of the other kind at a tie, were measured too. Each has worse cells, so the
     catalog order decides at a tie. The rule applies when BM25 and trigram are both in use.
+
+    **2026-12-07: a word finds a short text, and only the rare words put an item first.**
+    Skills found that `commit` found each skill with `license: MIT`, because one shared
+    trigram was sufficient. Now a word of the query must find the text (the word, a word
+    that contains it, or one edit of Damerau 1964 with a shared trigram). Multitool found
+    that "what time is it" put the long text of `files.read` first, because it has each of
+    these common words. Now only the rare words count: a word that fewer than one half of
+    the long texts have, where the weight of Robertson and Sparck Jones is above zero. The
+    measurement is in `Benchmarks/Results/2026-12-07-short-text-and-order`. With no key at
+    all, an item with each word was behind 17 times in the labeled catalog, so the key
+    stays.
 
     `k = 60` is from the pilot test of Cormack, Clarke and Buettcher (SIGIR 2009). Their
     ranks start at 1, and the ranks here start at 0. The ranking does not change for this

@@ -6,7 +6,7 @@ No noun has a query parser, a list of keys, or a filter of its own. A noun gives
 
 The decisions here are from the user, 2026-12-06. The contract of the tools and the endpoints is in `TestudoApp/features/catalog-contract.md`, section "The search".
 
-State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:limit:snippetLength:cursor:visible:)` applies it. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
+State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:filter:limit:snippetLength:cursor:visible:)` applies it. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
 
 The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, and `SearchQuery.syntaxGuide` for the full guide. The two come from one list of forms and rules. A test compares that list with the tables and the rules of this document, and parses an example of each form.
 
@@ -46,11 +46,11 @@ An item has two kinds of text, and each ranking signal reads the kind that it is
 | Short metadata | `id`, `name`, `tags`, `aliases`, and each other text value of the metadata | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
 | Long text | `description` and the body of the item | BM25 and the embedding. No trigram. |
 
-The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. A query that is longer than the input limit of the embedder is also cut into parts. The best pair of a query part and a text part counts. An item with no long text is not embedded: it is found by its short metadata only.
+The trigram signal compares the query with each short text alone, and the best one counts. A short text counts only when a word of the query finds it: a word of the text is the query word, contains it, or is one edit from it (a letter that is absent, added or wrong, or two letters that change places), and the two words share a trigram. A word of the text that is inside a longer query word is not found, so `commit` does not find the value `MIT`, and `commits` does not find `commit`. A value of fewer than three letters is found only by the equal word. The embedding compares it with each part of the long text, and the best part counts. A query that is longer than the input limit of the embedder is also cut into parts. The best pair of a query part and a text part counts. An item with no long text is not embedded: it is found by its short metadata only.
 
-The items that have each word of the query come first. A word is a whole word of a short text or of the long text, so `main` is before `keychain`, which shares only letters with it. This applies when the BM25 signal and the trigram signal are both in use. With one of them alone, the caller asks for the order of that signal.
+The items that have each rare word of the query come first. A word is a whole word of a short text or of the long text. A word is rare when fewer than one half of the long texts have it: then its weight in the first BM25 is above zero. So `what`, `is` and `it` do not put a long text first when they are in most texts. A query with no rare word puts no item first. This applies when the BM25 signal and the trigram signal are both in use. With one of them alone, the caller asks for the order of that signal.
 
-Then the order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. When two items have the same value, the one that is earlier in the catalog comes first. The source of the two rules is the measurement in `Benchmarks/Results/2026-12-06-mixed-catalog`.
+Then the order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. When two items have the same value, the one that is earlier in the catalog comes first. The source of these rules is the measurements in `Benchmarks/Results/2026-12-06-mixed-catalog` and `Benchmarks/Results/2026-12-07-short-text-and-order`.
 
 A paraphrase shares no word with the item that it means. The retrieval tier is weak for it with each rule that was measured. The selection tier and the decision tier are for such a query.
 
@@ -144,6 +144,12 @@ Two things are not a part of the syntax. They are the same for each noun.
 A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
 The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:)` uses the code of the search. No caller applies a default query on its own.
+
+A search can also take a `filter:`: a second query that is only a test, as in `SearchQuery.matches(_:defaultQuery:parent:)`. An item that does not pass it is not in the result, and its plain words do not rank. The cursor is tied to the query and to the filter, and `unknownKeys` has the keys of the two.
+
+A cursor holds the matches or the groups that the pages before gave. The next page ranks the catalog again with no such match or group, so a change of the catalog between two pages gives no match two times, and loses only a removed match. The cost: the cursor grows by one page of ids for each page.
+
+**A search is a ranking, and a list filter is a test.** With an embedder, a search ranks each item that has a vector, and a plain word excludes none of them. So a list with a `filter` uses `SearchQuery.matches(_:defaultQuery:parent:)` for each item. When the list is empty, `SearchQuery.unknownKeys(in:parents:)` gives the unknown keys, by the rule of the search, with no index.
 
 ## No old forms
 
