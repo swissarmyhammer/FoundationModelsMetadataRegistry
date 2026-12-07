@@ -19,7 +19,7 @@ A term of a query reads the metadata of an item. The metadata is general:
 | `id` | The id of the item. |
 | `name` | The display name. A noun maps its own name to it: the `title` of a session is its `name`. |
 | `description` | The description. |
-| `tags` | A list of tags. |
+| `tags` | A list of tags. Two tags are compared by the tag rule (see "The rules"). |
 | `aliases` | The other names of the item. |
 | `created`, `updated` | The dates of the item. |
 | Each other key | The YAML metadata of the item as it is, and each fact that the noun has as data, for example `layer` or `folder`. A value is a text, a number, true or false, a date, or a list of these. |
@@ -62,7 +62,7 @@ A search result is the items in their order. It has no score, and a caller must 
 |---|---|
 | `word` | A plain word. It goes into the ranking. Inside an "or" or a "not", it is also a test of the text. |
 | `"two words"` | A phrase. The text of a match must have these words one after the other. It also goes into the ranking. |
-| `#<tag>` | The items with this tag. The same as `tags:<tag>`. |
+| `#<tag>` | The items with this tag. The same as `tags:<tag>`. Letter case does not count, and a space, a `-` and a `_` are the same: `#bug-fix` finds `Bug Fix`. |
 | `^<id>` | The item with this id. The same as `id:<id>`. |
 | `@<moniker or id>` | A cross reference. The items that refer to the item with this moniker or this id. The other item can be of any noun. |
 | `<key>:<value>` | The items whose metadata `key` has this value. |
@@ -119,6 +119,7 @@ A name that no item refers to is not an error. `@x` then matches no item, and `-
 - `error:x` is always a test of the key `error`. When no item has the key, the term matches no item. The page of the search then names the key in `unknownKeys`, so the caller can tell the person why, and can show the form in quotes: `"error:x"`.
 - `unknownKeys` has the metadata keys that the query names and no visible item has. A key that an item takes from its parent is a key of the item. This includes the keys of `is:`, `not:` and the dates, and `tags` for `#x`. It does not have a value: `#x` is not in it when an item has another tag, and `@x` is never in it.
 - The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
+- Two tags are the same when they differ only in letter case and in their separators. A space, a `-`, a `_` and each other white space are one separator, a run of separators is one, and a separator at the start or at the end does not count. Each other character stays: `Bug Fix`, `bug-fix` and `bug_fix` are one tag, and `c++`, `c#` and `c` are three tags. The rule is `TagKey` of FoundationModelsExtras, and it is the rule of each noun.
 - A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
 - A query with no plain word outside each "or" and each "not" gives each item that passes. The items that the ranking does not find come last, the newest `updated` first. So `login || #bug` also gives a bug with no word `login`.
 - A date can also be a text in the metadata: a day in the form `YYYY-MM-DD`, or an ISO 8601 time.

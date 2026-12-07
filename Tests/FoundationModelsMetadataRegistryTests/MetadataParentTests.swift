@@ -44,8 +44,7 @@ import Testing
   static func ids(_ query: String, in searcher: MetadataSearcher<Message>) async throws -> Set<
     String
   > {
-    let page = try await searcher.search(query: .gmt(query), limit: 10, snippetLength: nil)
-    return Set(page.hits.map(\.id))
+    try await searcher.ids(query)
   }
 
   // MARK: - The terms

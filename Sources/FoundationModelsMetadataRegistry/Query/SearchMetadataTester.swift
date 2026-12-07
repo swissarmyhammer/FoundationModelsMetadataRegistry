@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 
 /// The tests of a query that read the id and the metadata of an item.
 struct SearchMetadataTester {
@@ -44,9 +45,15 @@ struct SearchMetadataTester {
 
   /// Whether an item has a value under a key. The id of the item is a value
   /// of `id`, and a cross reference is a value of its noun and of its role.
+  /// A tag is compared by the one tag rule of FoundationModelsExtras
+  /// (`TagKey`): letter case does not count, and the separators are equal.
   private func has(_ value: String, under key: String, _ facts: SearchFacts) -> Bool {
     let metadata = facts.source(of: key)
-    return metadata[key].contains { equals($0, value) }
+    let isTags = key == SearchMetadata.Key.tags
+    return metadata[key].contains { scalar in
+      guard isTags, case .text(let tag) = scalar else { return equals(scalar, value) }
+      return TagKey.isSame(tag, as: value)
+    }
       || key == SearchMetadata.Key.id && facts.id.isSameText(as: value)
       || metadata.references.contains { $0.hasKey(key) && $0.isNamed(value) }
   }

@@ -35,6 +35,12 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Changed
 
+- `#tag` and `tags:` compare a tag by the one tag rule of FoundationModelsExtras
+  (`TagKey`): letter case does not count (the full Unicode case folding, so `ß` is `ss`), and
+  a space, a `-`, a `_` and other white space are one separator. Each other character stays.
+  So `#bug-fix` finds `Bug Fix`, and `c++`, `c#` and `c` are three tags. This is the same for
+  a tag of the item and a tag of its parent. Each other key keeps its compare. The stored
+  format is the same.
 - A start replays each journal record in place, and no longer copies the whole catalog for
   each record. At 100,000 items a start with a journal of 4,096 entries takes 2.24 s (before:
   10.0 s). A stored catalog writes a new snapshot when its journal holds more than 4,096 added

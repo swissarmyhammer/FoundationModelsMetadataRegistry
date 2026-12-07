@@ -33,3 +33,16 @@ extension SearchQuery {
     try SearchQuery(parsing: text, timeZone: .gmt)
   }
 }
+
+extension MetadataSearcher {
+  /// The ids of the items that a query finds, with days in GMT. The order of
+  /// the page does not count.
+  ///
+  /// - Parameters:
+  ///   - query: the text of the query.
+  ///   - limit: the largest count of matches.
+  func ids(_ query: String, limit: Int = 10) async throws -> Set<String> {
+    let page = try await search(query: .gmt(query), limit: limit, snippetLength: nil)
+    return Set(page.hits.map(\.id))
+  }
+}

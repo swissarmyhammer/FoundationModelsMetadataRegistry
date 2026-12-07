@@ -25,7 +25,8 @@ extension SearchQuery {
   /// ```
   public static let syntaxSummary =
     "The query. Terms: \(code(of: syntaxTerms)). Operators: \(code(of: syntaxOperators)). "
-    + "A space is \"and\". A date is YYYY-MM-DD."
+    + "A space is \"and\". A date is YYYY-MM-DD. "
+    + "In a tag, letter case does not count, and a space, - and _ are the same."
 
   /// The guide of the syntax, for the description of a tool or for the
   /// instructions of a model. It has the meaning of each form, and the rules
@@ -54,7 +55,10 @@ extension SearchQuery {
         "A phrase. The text of a match must have these words one after the other. It also goes into the ranking."
     ),
     SyntaxForm(
-      forms: ["#<tag>"], meaning: "The items with this tag. The same as `tags:<tag>`."),
+      forms: ["#<tag>"],
+      meaning:
+        "The items with this tag. The same as `tags:<tag>`. Letter case does not count, and a space, a `-` and a `_` are the same: `#bug-fix` finds `Bug Fix`."
+    ),
     SyntaxForm(forms: ["^<id>"], meaning: "The item with this id. The same as `id:<id>`."),
     SyntaxForm(
       forms: ["@<moniker or id>"],
@@ -92,6 +96,7 @@ extension SearchQuery {
     "A value can be in quotes, directly after its sigil or its `:`. Example: `@\"Fix login\"`, `#\"two words\"`, `folder:\"/Users/me/my app\"`.",
     "A term with a sigil (`#x`, `^x`, `@x`) is never a plain word, and its meaning does not depend on the items of the catalog. When no item has the tag, the id or the cross reference, the term matches no item, and its exclusion excludes no item. To search for the word, write it in quotes: `\"@Test\"`, `\"#include\"`.",
     "The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.",
+    "Two tags are the same when they differ only in letter case and in their separators. A space, a `-`, a `_` and each other white space are one separator, a run of separators is one, and a separator at the start or at the end does not count. Each other character stays: `Bug Fix`, `bug-fix` and `bug_fix` are one tag, and `c++`, `c#` and `c` are three tags. The rule is `TagKey` of FoundationModelsExtras, and it is the rule of each noun.",
   ]
 
   /// The ways to write each form, in one line.
