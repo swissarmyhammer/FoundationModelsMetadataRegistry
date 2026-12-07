@@ -13,6 +13,9 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   `searchGroups(query:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
 - `SearchQuery.matches(_:defaultQuery:parent:)`: the test of one item with no index.
+- `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
+  process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
+  `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
 - `defaultQuery:` of a searcher.
 - `keysFromParent`, `MetadataParent`, `parents:` and `update(parents:removing:)`: the items
   of one parent take the named keys from it. A change of the parent updates no item.

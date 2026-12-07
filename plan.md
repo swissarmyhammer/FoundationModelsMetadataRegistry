@@ -970,6 +970,12 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     - The cursor of a model tier has the ids that remain, because a second answer of the
       model can be different. The cursor of a list or of the retrieval tier has a position.
 
+    **The parsed query is a flat list.** The code that Swift makes for the release, the
+    comparison and the encode of a nested `indirect enum` is recursive, so a query of some
+    hundred levels stopped the process on the thread of a task. `SearchQuery.Expression` is
+    thus a list of steps in postfix order. There is no limit of depth, because no source
+    gives its number.
+
     **An item takes named keys from its parent.** Some thousand messages can be a part of
     one session, and a fact of the session on each message makes each change of the session
     an update of each message. So the searcher has the metadata of the parents one time.

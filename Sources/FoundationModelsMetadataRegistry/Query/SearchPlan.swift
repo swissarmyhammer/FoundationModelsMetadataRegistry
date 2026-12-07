@@ -15,7 +15,10 @@ struct SearchPlan: Sendable {
   private let keys: [String]
 
   /// What an item must pass.
-  private let filter: SearchQuery.Expression
+  private let filter: SearchQuery.Evaluator
+
+  /// The terms of the filter.
+  private let filterTerms: [SearchQuery.Term]
 
   /// The time zone of the query.
   private let timeZone: TimeZone
@@ -33,7 +36,10 @@ struct SearchPlan: Sendable {
     self.parents = parents
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
-    filter = .and(query.applicableParts(of: defaultQuery) + query.tests)
+    let expression = SearchQuery.Expression.and(
+      query.applicableParts(of: defaultQuery) + query.tests)
+    filter = SearchQuery.Evaluator(expression)
+    filterTerms = expression.terms
     keys = query.metadataKeys
     timeZone = query.timeZone
   }
@@ -77,10 +83,10 @@ struct SearchPlan: Sendable {
   /// - Returns: the positions in `index.ids`.
   func positions<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [Int] {
     // With no test, each item passes.
-    guard visible != nil || !filter.allTerms.isEmpty else { return Array(index.ids.indices) }
+    guard visible != nil || !filterTerms.isEmpty else { return Array(index.ids.indices) }
     let tester = SearchMetadataTester(timeZone: timeZone)
     let textTests = Dictionary(
-      filter.allTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },
+      filterTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },
       uniquingKeysWith: { first, _ in first })
     return index.ids.indices.filter { position in
       let id = index.ids[position]

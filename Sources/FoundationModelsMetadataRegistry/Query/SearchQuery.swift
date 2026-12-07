@@ -7,24 +7,6 @@ import Foundation
 /// Each `key:value` term is a field term, whatever the catalog has. The page of
 /// a search names the keys that no item has.
 public struct SearchQuery: Sendable, Hashable, Codable {
-  /// The expression of a query.
-  ///
-  /// An `and` and an `or` have two or more parts, and no part of the same
-  /// kind.
-  public indirect enum Expression: Sendable, Hashable, Codable {
-    /// One term.
-    case term(Term)
-
-    /// Each part must pass.
-    case and([Expression])
-
-    /// One or more parts must pass.
-    case or([Expression])
-
-    /// The expression must not pass.
-    case not(Expression)
-  }
-
   /// One term of a query.
   public struct Term: Sendable, Hashable, Codable {
     /// The term as the query writes it, with no quotes.
@@ -104,27 +86,6 @@ public struct SearchQuery: Sendable, Hashable, Codable {
   public var rankingText: String {
     expression.rankingTerms.filter { $0.test == .word || $0.test == .phrase }
       .map(\.text).joined(separator: " ")
-  }
-}
-
-extension SearchQuery.Expression {
-  /// The terms that an even number of nots contains, in the order of the
-  /// query.
-  var rankingTerms: [SearchQuery.Term] {
-    terms(negated: false)
-  }
-
-  /// The terms of this expression that are not excluded.
-  ///
-  /// - Parameter negated: whether an odd number of nots contains this
-  ///   expression.
-  /// - Returns: the terms.
-  private func terms(negated: Bool) -> [SearchQuery.Term] {
-    switch self {
-    case .term(let term): negated ? [] : [term]
-    case .and(let parts), .or(let parts): parts.flatMap { $0.terms(negated: negated) }
-    case .not(let inner): inner.terms(negated: !negated)
-    }
   }
 }
 

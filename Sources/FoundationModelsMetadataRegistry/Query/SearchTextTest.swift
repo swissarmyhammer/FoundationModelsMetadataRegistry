@@ -69,19 +69,19 @@ extension SearchQuery {
   public func matches<Item: SearchableMetadata>(
     _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
   ) -> Bool {
-    let expression = Expression.and(applicableParts(of: defaultQuery) + [expression])
+    let filter = Evaluator(.and(applicableParts(of: defaultQuery) + [expression]))
     let metadata = item.searchMetadata
     let facts = SearchFacts(
       id: item.id, metadata: metadata,
       keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }), parent: { parent })
     let tester = SearchMetadataTester(timeZone: timeZone)
-    let byMetadata = expression.value {
+    let byMetadata = filter.value {
       tester.value(of: $0.test, for: facts)
     }
     if let byMetadata { return byMetadata }
     let shortTexts = metadata.shortTexts(id: item.id)
     let longText = item.textForWords(from: item.renderBlock())
-    return expression.value {
+    return filter.value {
       tester.value(of: $0.test, for: facts)
         ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)
     } ?? false

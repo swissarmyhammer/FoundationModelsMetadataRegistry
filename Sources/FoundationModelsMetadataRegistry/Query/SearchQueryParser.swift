@@ -18,9 +18,6 @@ struct SearchQueryParser {
   /// The calendar of the days of the query.
   private let calendar: Calendar
 
-  /// The index of the next token.
-  private var index = 0
-
   /// Parses the text of a query.
   ///
   /// - Parameters:
@@ -35,9 +32,8 @@ struct SearchQueryParser {
     guard !tokens.isEmpty else {
       throw SearchQueryError(problem: .empty, term: "", position: 0..<0)
     }
-    var parser = SearchQueryParser(tokens: tokens, calendar: .searchDays(in: timeZone))
-    // The scanner refused each `)` with no `(`, so `or` reads each token.
-    return try parser.or()
+    let parser = SearchQueryParser(tokens: tokens, calendar: .searchDays(in: timeZone))
+    return try parser.expression()
   }
 
   /// Makes a parser.
@@ -100,69 +96,95 @@ struct SearchQueryParser {
 
   // MARK: - Rules
 
-  /// The kind of the next token, or `nil` at the end.
-  private var next: SearchQueryToken.Kind? {
-    index < tokens.count ? tokens[index].kind : nil
+  /// A group that is open, or the whole query.
+  private struct Group {
+    /// The `(` of the group, or `nil` for the whole query.
+    let open: SearchQueryToken?
+
+    /// Whether an odd number of nots is directly before the group.
+    let isNegated: Bool
+
+    /// The count of the parts of the "or" that are complete.
+    var orParts = 0
+
+    /// The count of the parts of the "and" that is open.
+    var andParts = 0
   }
 
-  /// The rule `or`.
-  private mutating func or() throws(SearchQueryError) -> SearchQuery.Expression {
-    var parts = [try and()]
-    while next == .or {
-      index += 1
-      parts.append(try and())
+  /// Reads the tokens, with the rules of the grammar.
+  ///
+  /// The open groups are in an array and not on the stack of the thread, because a
+  /// client writes the query: a deep query must not stop the process.
+  private func expression() throws(SearchQueryError) -> SearchQuery.Expression {
+    var builder = SearchQuery.Expression.Builder()
+    var groups = [Group(open: nil, isNegated: false)]
+    var isNegated = false
+    var needsTerm = true
+
+    /// Adds the last expression to the "and" that is open.
+    func endPart(isNegated: Bool) {
+      if isNegated { builder.negate() }
+      groups[groups.count - 1].andParts += builder.takeParts(of: .and)
     }
-    return .joined(parts, as: .or)
-  }
 
-  /// The rule `and`.
-  private mutating func and() throws(SearchQueryError) -> SearchQuery.Expression {
-    var parts = [try not()]
-    while let kind = next, kind != .or, kind != .close {
-      if kind == .and { index += 1 }
-      parts.append(try not())
+    /// Ends the "and" that is open, and adds it to the "or".
+    func endAnd() {
+      builder.join(groups[groups.count - 1].andParts, as: .and)
+      groups[groups.count - 1].andParts = 0
+      groups[groups.count - 1].orParts += builder.takeParts(of: .or)
     }
-    return .joined(parts, as: .and)
+
+    for (index, token) in tokens.enumerated() {
+      switch token.kind {
+      case .and, .or:
+        guard !needsTerm else { throw missingTerm(at: token) }
+        if token.kind == .or { endAnd() }
+        needsTerm = true
+      case .close:
+        // The scanner refused a `)` with no `(`, so a token is before this one.
+        guard !needsTerm else { throw missingTerm(at: tokens[index - 1]) }
+        endAnd()
+        let group = groups.removeLast()
+        builder.join(group.orParts, as: .or)
+        endPart(isNegated: group.isNegated)
+      case .not:
+        isNegated.toggle()
+        needsTerm = true
+      case .open:
+        groups.append(Group(open: token, isNegated: isNegated))
+        isNegated = false
+        needsTerm = true
+      case .word, .phrase, .sigil, .field:
+        builder.steps.append(.term(try term(of: token)))
+        endPart(isNegated: isNegated)
+        isNegated = false
+        needsTerm = false
+      }
+    }
+
+    let last = tokens[tokens.count - 1]
+    if needsTerm, last.kind != .open { throw missingTerm(at: last) }
+    if let open = groups[groups.count - 1].open { throw error(.unclosedGroup, at: open) }
+    endAnd()
+    builder.join(groups[0].orParts, as: .or)
+    return builder.expression
   }
 
-  /// The rule `not`.
-  private mutating func not() throws(SearchQueryError) -> SearchQuery.Expression {
-    guard index < tokens.count else { throw missingTerm(at: tokens[tokens.count - 1]) }
-    let start = index
-    let token = tokens[start]
-    index += 1
+  /// The term of a token that is not an operator and not a parenthesis.
+  private func term(of token: SearchQueryToken) throws(SearchQueryError) -> SearchQuery.Term {
     switch token.kind {
-    case .not:
-      return try not().negated
-    case .open:
-      return try group(from: token)
-    case .and, .or:
-      throw missingTerm(at: token)
-    case .close:
-      // The scanner refused a `)` with no `(`, so a token is before this one.
-      throw missingTerm(at: tokens[start - 1])
     case .word(let text):
-      return .term(SearchQuery.Term(text: text, test: .word))
+      return SearchQuery.Term(text: text, test: .word)
     case .phrase(let text):
-      return .term(SearchQuery.Term(text: text, test: .phrase))
+      return SearchQuery.Term(text: text, test: .phrase)
     case .sigil(let sigil, let value):
-      return .term(Self.term(of: sigil, value: value))
+      return Self.term(of: sigil, value: value)
     case .field(let key, let value):
-      return .term(
-        SearchQuery.Term(
-          text: Self.unquoted(token), test: try test(ofKey: key, value: value, in: token)))
+      return SearchQuery.Term(
+        text: Self.unquoted(token), test: try test(ofKey: key, value: value, in: token))
+    case .open, .close, .and, .or, .not:
+      throw missingTerm(at: token)
     }
-  }
-
-  /// The rest of a group after its `(`.
-  private mutating func group(from open: SearchQueryToken) throws(SearchQueryError)
-    -> SearchQuery.Expression
-  {
-    guard next != nil else { throw error(.unclosedGroup, at: open) }
-    let expression = try or()
-    guard next == .close else { throw error(.unclosedGroup, at: open) }
-    index += 1
-    return expression
   }
 
   // MARK: - Terms
@@ -264,31 +286,5 @@ struct SearchQueryParser {
     -> SearchQueryError
   {
     SearchQueryError(problem: problem, term: token.source, position: token.position)
-  }
-}
-
-extension SearchQuery.Expression {
-  /// How an expression joins its parts.
-  fileprivate enum Join {
-    case and, or
-  }
-
-  /// Joins parts. One part is itself, and a part of the same kind gives its
-  /// own parts.
-  fileprivate static func joined(_ parts: [Self], as join: Join) -> Self {
-    guard parts.count > 1 else { return parts[0] }
-    let flat = parts.flatMap { part -> [Self] in
-      switch (join, part) {
-      case (.and, .and(let inner)), (.or, .or(let inner)): inner
-      default: [part]
-      }
-    }
-    return join == .and ? .and(flat) : .or(flat)
-  }
-
-  /// The not of this expression. Two nots cancel.
-  fileprivate var negated: Self {
-    if case .not(let inner) = self { return inner }
-    return .not(self)
   }
 }
