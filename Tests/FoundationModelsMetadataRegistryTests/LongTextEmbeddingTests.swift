@@ -61,6 +61,7 @@ import Testing
     // of the catalog.
     let embedder = LimitedEmbedder(limit: Self.limit)
     let searcher = MetadataSearcher(items: items, mode: .retrieval, embedder: embedder)
+    await searcher.waitForEmbeddings()
     let matches = try await searcher.matches(intent: LimitedEmbedder.query, limit: 5)
 
     #expect(matches.map(\.id) == ["long", "short"])

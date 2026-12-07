@@ -103,6 +103,7 @@ import Testing
     let short = TextItem(id: "short", values: ["name": "release notes"])
     let searcher = Self.searcher(long + [short], FakeEmbedder())
 
+    await searcher.waitForEmbeddings()
     let page = try await searcher.search(query: .gmt("release notes"), limit: 6, snippetLength: nil)
 
     // The first item of the long lists can have the same value, and it is
@@ -181,6 +182,7 @@ import Testing
     let searcher = Self.searcher(
       [TextItem(id: "long", body: LongTextEmbeddingTests.longText)], embedder)
 
+    await searcher.waitForEmbeddings()
     let page = try await searcher.search(
       query: .gmt(LongTextEmbeddingTests.LimitedEmbedder.query), limit: 1, snippetLength: 16)
 

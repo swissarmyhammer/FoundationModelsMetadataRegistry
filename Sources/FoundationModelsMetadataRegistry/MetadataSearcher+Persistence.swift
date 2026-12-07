@@ -63,7 +63,7 @@ extension MetadataSearcher where Item: Codable {
       embedder: embedder,
       sharedEmbedding: nil,
       store: store,
-      catchUpAtFirstSearch: false,
+      embedsAtFirstSearch: false,
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,

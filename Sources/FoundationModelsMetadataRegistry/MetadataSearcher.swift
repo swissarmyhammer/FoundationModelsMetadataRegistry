@@ -21,11 +21,10 @@ import FoundationModelsExtras
 /// synchronous and embeds nothing. A searcher with an embedder over
 /// not-yet-embedded items (`init(items:mode:signals:embedder:selection:
 /// decision:defaultQuery:onDiagnostic:)`, or `init(index:mode:signals:embedder:selection:
-/// decision:defaultQuery:onDiagnostic:)` over an index with no embeddings) closes that gap
-/// itself: its first
-/// `search(intent:limit:)` embeds every pending block one time before it
-/// ranks (see `FirstSearchCatchUp`), so it never reports
-/// `.embeddingUnavailable` for a catalog its embedder could have embedded.
+/// decision:defaultQuery:onDiagnostic:)` over an index with no embeddings) starts the
+/// embed at its first search. No search waits for the embed: until the first
+/// vectors are there, the keyword signals rank. A caller that needs the vectors
+/// awaits `waitForEmbeddings()` before its search.
 /// `.selection` (plan.md §6) drives
 /// FoundationModelsRanker's `SelectionTier` when one is configured
 /// (`init(..., selection:)`), re-attaching each `SelectionMatch`'s typed
@@ -61,10 +60,10 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// degrades to keyword-only. Catalog items are embedded in batches, not
   /// per search: at index-build time via `MetadataIndex.build(items:
   /// embedder:previous:onDiagnostic:)`, and by the two catch-ups that
-  /// share `catchUpEmbeddings(with:source:)` — the
+  /// share `startEmbedOfNewestCatalog(with:source:sharing:)` — the
   /// single-flight reload loop of `update(items:)` for the blocks a reload
   /// changed (see `ReloadEmbedLoop`), and the first search for a
-  /// synchronously built index (see `FirstSearchCatchUp`).
+  /// synchronously built index (see `startFirstEmbed()`).
   /// The same embedder instance is reused for both roles across every
   /// `update`.
   let embedder: (any PooledEmbedding)?
@@ -127,15 +126,12 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// `SelectionConfig.model`.
   var selectionTier: ConfiguredSelectionTier?
 
-  /// This searcher's first-search catch-up state (see `FirstSearchCatchUp`).
-  ///
-  /// Starts `.done` when no embedder is configured — a keyword-only
-  /// searcher has nothing to catch up, and its behavior is unchanged —
-  /// and `.pending` otherwise.
-  var firstSearchCatchUp: FirstSearchCatchUp
+  /// Whether the first search must start the embed of the catalog (see
+  /// `startFirstEmbed()`).
+  var firstEmbedIsPending: Bool
 
-  /// The catalog embed that the first search awaits in place of an embed of
-  /// its own (see `runFirstSearchCatchUp()`), or `nil`. Set only by
+  /// The catalog embed whose vectors this searcher takes in place of an embed
+  /// of its own (see `startFirstEmbed()`), or `nil`. Set only by
   /// `init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`.
   let sharedEmbedding: SharedCatalogEmbedding<Item>?
 
@@ -207,9 +203,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// (plan.md §5, §8).
   ///
   /// This is the one initializer that takes `items` and an `embedder`. The
-  /// index is built with no embedding. The first `search(intent:limit:)`
-  /// embeds every item's block through `embedder`, one time, before that
-  /// search ranks (see `FirstSearchCatchUp`). Thus a caller makes the
+  /// index is built with no embedding. The first search, or
+  /// `waitForEmbeddings()`, starts the embed, and no search waits for it. Thus a caller makes the
   /// searcher with no `await`, also from an asynchronous context, for
   /// example over a FoundationModelsExtras `PooledEmbedder`, which loads
   /// nothing until its first embed:
@@ -273,10 +268,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// re-deriving the index from `items` on every call.
   ///
   /// Nothing is embedded here. With an `embedder`, every entry of `index`
-  /// that carries no embedding is embedded at the first
-  /// `search(intent:limit:)` instead, one time, before that search ranks
-  /// (see `FirstSearchCatchUp`) — reported through `.embedCatchUp`, never
-  /// through `.embeddingUnavailable`.
+  /// that carries no embedding is embedded in the background. The first search,
+  /// or `waitForEmbeddings()`, starts this embed, and no search waits for it.
   ///
   /// - Parameters:
   ///   - index: the prebuilt index to search over.
@@ -322,9 +315,9 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// The designated initializer that every other initializer calls. Each
   /// parameter is the same as in `init(index:mode:signals:embedder:
   /// selection:decision:defaultQuery:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
-  /// embed that the first search awaits, or `nil`, and `store` is the
-  /// stored catalog to save to, or `nil`. With `catchUpAtFirstSearch`
-  /// `false`, the first search embeds nothing: the caller starts the reload
+  /// embed whose vectors this searcher takes, or `nil`, and `store` is the
+  /// stored catalog to save to, or `nil`. With `embedsAtFirstSearch`
+  /// `false`, the first search starts no embed: the caller starts the reload
   /// embed loop instead. It records the size of `index` in the
   /// `RegistryTelemetry.MetricName.catalogSize` gauge.
   init(
@@ -334,7 +327,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     embedder: (any PooledEmbedding)?,
     sharedEmbedding: SharedCatalogEmbedding<Item>?,
     store: (any CatalogSaving<Item>)?,
-    catchUpAtFirstSearch: Bool = true,
+    embedsAtFirstSearch: Bool = true,
     selection: SelectionConfig?,
     decision: DecisionConfig?,
     defaultQuery: SearchQuery?,
@@ -351,7 +344,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selectionConfig = selection
     decisionConfig = decision
     self.defaultQuery = defaultQuery
-    firstSearchCatchUp = embedder == nil || !catchUpAtFirstSearch ? .done : .pending
+    firstEmbedIsPending = embedsAtFirstSearch
     reloadEmbedLoop = .idle
     selectionTier = Self.buildSelectionTierIfConfigured(
       config: selection, index: index, onDiagnostic: onDiagnostic,

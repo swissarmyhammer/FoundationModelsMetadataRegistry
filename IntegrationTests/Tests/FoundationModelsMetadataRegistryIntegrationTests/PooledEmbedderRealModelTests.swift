@@ -14,10 +14,10 @@ private let pooledEmbedderTimeLimitMinutes = 10
 ///
 /// **What this measures.** A `MetadataSearcher` that a synchronous
 /// initializer builds over `PooledEmbedder(ref:)` embeds nothing at `init`.
-/// Its first search loads the model from `ModelPool.shared`, embeds the
-/// catalog, and ranks it. The query is a paraphrase of one catalog entry, and
+/// `waitForEmbeddings()` loads the model from `ModelPool.shared` and embeds the
+/// catalog. The query is a paraphrase of one catalog entry, and
 /// it shares no word with that entry, so only the cosine signal can find it.
-/// The searcher gives weight to the cosine signal only, thus the first match
+/// The searcher uses the cosine signal only, thus the first match
 /// is the entry whose vector is nearest to the vector of the query.
 ///
 /// The first run downloads the model from Hugging Face.
@@ -72,11 +72,12 @@ struct PooledEmbedderRealModelTests {
       embedder: PooledEmbedder(ref: Self.embeddingModel),
     )
 
+    await searcher.waitForEmbeddings()
     let page = try await searcher.search(
       query: SearchQuery(parsing: Self.query, timeZone: .gmt), limit: Self.catalog.count,
       snippetLength: nil)
 
-    // Only the cosine signal has a weight, so an order shows that it ranked.
+    // Only the cosine signal is in use, so an order shows that it ranked.
     let ids = page.hits.map(\.id)
     #expect(ids.first == Self.paraphrasedID, "the ranking was \(ids)")
   }

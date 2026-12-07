@@ -53,7 +53,10 @@ let semantic = MetadataSearcher(
 ```
 
 The initializer is synchronous. It embeds nothing, and `PooledEmbedder(ref:)`
-loads nothing. The first search loads the model and embeds the catalog.
+loads nothing. The first search starts the load of the model
+and the embed of the catalog, and answers at once from the keyword signals. Call
+`await semantic.waitForEmbeddings()` before a search that needs the vectors. An
+`update` also returns before the embed, and each search after it finds the new items.
 Add a `SelectionConfig` to let an LLM select verbatim ids
 from catalogs too large for one prompt.
 

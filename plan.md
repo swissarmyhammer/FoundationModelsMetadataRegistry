@@ -511,17 +511,13 @@ notifications, a Multitool rebuild. Semantics:
    callers-refresh-nothing guarantee are unchanged.)*
 5. Surface the interim gap: `.embedCatchUp(pending:total:)` diagnostics report how many
    items are still serving keyword-only while embedding catches up.
-6. *(2026-09-10; 2026-09-30: each initializer with an embedder is synchronous)* A
-   searcher built synchronously with an embedder
-   (`init(items:mode:weights:embedder:selection:onDiagnostic:)`, or
-   `init(index:mode:weights:embedder:selection:onDiagnostic:)`) over items that carry
-   no embedding runs the same catch-up itself, one time, at its first `search()` —
-   before it ranks, whichever tier the mode selects. Two searches that arrive before
-   that embed resolves share one embedder call. Such a searcher reports
-   `.embedCatchUp` once and never `.embeddingUnavailable`; a consumer that must build
-   with no `await` (a synchronous registry initializer) needs no wrapper that calls
-   `update(items:)` before the first search. An `update(items:)` that lands first
-   takes the catch-up over, so a search in its interim window stays keyword-only.
+6. *(2026-12-06, replaces the one of 2026-09-10)* **No search waits for the embed of the
+   catalog.** An initializer with an embedder is synchronous and embeds nothing. The first
+   search starts the embed and answers at once. Until the first vectors are there, the
+   keyword signals rank, and each such search reports `.embeddingUnavailable`. No tier
+   needs the vectors. A caller that needs them calls `waitForEmbeddings()`, which also
+   starts the embed of a new searcher. When the catalog has some vectors, a search embeds
+   its query on the same model, and can wait for the embed chunk in flight.
 7. *(2026-09-27)* Coalesce bursts. The embed of `update(items:)` runs in one
    single-flight loop for each searcher. When an embed is in flight, a new call assigns
    its keyword index at once, marks that a newer catalog is pending, and starts no embed
@@ -534,7 +530,8 @@ notifications, a Multitool rebuild. Semantics:
    the queue of stale calls that an embedder which runs one call at a time (the pooled
    embedder, decision #16) would otherwise build.
    **Decision (2026-12-06, replaces the one of 2026-09-27):** an update returns when the
-   new catalog is searchable with the keyword signals, and the embed continues in the
+   new catalog is searchable with the keyword signals. Each search that starts after that
+   has the new state. This is a promise of the API. The embed continues in the
    background. `waitForEmbeddings()` returns when the embed of the newest catalog is
    done. The embed of a searcher that nobody uses stops after the chunk in flight. An
    embed that fails leaves its items pending, and the loop does not repeat on a failure;

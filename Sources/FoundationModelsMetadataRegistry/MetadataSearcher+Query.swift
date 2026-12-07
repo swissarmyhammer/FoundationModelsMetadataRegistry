@@ -251,7 +251,7 @@ extension MetadataSearcher {
       return result(.listing, [], index, plan.listed(slots, in: index))
     }
 
-    await catchUpEmbeddingsBeforeFirstSearch()
+    startFirstEmbed()
     // One more match than the page has says whether a next page exists.
     let (end, overflows) = offset.addingReportingOverflow(limit)
     let needed = isGrouped || overflows || end == .max ? Int.max : end + 1

@@ -49,6 +49,7 @@ struct EmbeddingTests {
     #expect(!keywordOnlyMatches.contains { $0.id == "commit" })
 
     let searcher = MetadataSearcher(items: [commit, status], embedder: embedder)
+    await searcher.waitForEmbeddings()
     let matches = try await searcher.matches(intent: query, limit: 5)
 
     let first = try #require(matches.first)
@@ -98,6 +99,7 @@ struct EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
+    await searcher.waitForEmbeddings()
     _ = try await searcher.matches(intent: "commit", limit: 5)
 
     #expect(recorder.diagnostics.contains(.embeddingUnavailable))
@@ -114,6 +116,7 @@ struct EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
+    await searcher.waitForEmbeddings()
     _ = try await searcher.matches(intent: "commit", limit: 5)
 
     #expect(!recorder.diagnostics.contains(.embeddingUnavailable))
@@ -150,12 +153,13 @@ struct EmbeddingTests {
 
     let searcher = MetadataSearcher(index: index, embedder: workingEmbedder)
 
+    await searcher.waitForEmbeddings()
     let cosineMatches = try await searcher.matches(intent: query, limit: 5)
     #expect(cosineMatches.first?.id == "commit")
 
     // A keyword query aimed at the item that carried no embedding must
-    // still surface it through BM25 + trigram. The first search above
-    // caught that item up through `workingEmbedder`, which maps its
+    // still surface it through BM25 + trigram. The embed above
+    // gave that item a vector through `workingEmbedder`, which maps its
     // unregistered block to the all-zero vector. That vector gives a real
     // cosine of `0.0`, which ranks, but below the keyword match.
     let keywordMatches = try await searcher.matches(intent: "release health", limit: 5)
@@ -181,7 +185,7 @@ struct EmbeddingTests {
       gatedTexts: [branch.block],
     )
     let searcher = MetadataSearcher(items: [commit], embedder: embedder)
-    _ = try await searcher.matches(intent: query, limit: 5)
+    await searcher.waitForEmbeddings()
     await searcher.update(items: [commit, branch])
     await gate.waitForStart()
 

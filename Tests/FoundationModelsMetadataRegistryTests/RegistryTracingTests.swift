@@ -196,6 +196,7 @@ struct RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
+      await searcher.waitForEmbeddings()
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
@@ -207,7 +208,7 @@ struct RegistryTracingTests {
   }
 
   @Test
-  func retrievalSearchLeavesOutAKeywordSignalWithAZeroWeight() async throws {
+  func retrievalSearchLeavesOutASignalNotInUse() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Self.catalog,
@@ -390,7 +391,7 @@ extension RegistryTracingTests {
   // MARK: - Catalog embed spans
 
   @Test
-  func firstSearchCatchUpEmbedsInAChildSpanOfTheSearch() async throws {
+  func theFirstSearchStartsTheEmbedInAChildSpan() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         index: MetadataIndex(items: Self.catalog),
@@ -398,6 +399,7 @@ extension RegistryTracingTests {
         embedder: Self.makeEmbedder(),
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
+      await searcher.waitForEmbeddings()
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
@@ -410,7 +412,7 @@ extension RegistryTracingTests {
   }
 
   @Test
-  func firstSearchCatchUpThatFailsEndsItsSpanWithTheFailedOutcome() async throws {
+  func theEmbedOfTheFirstSearchThatFailsEndsItsSpanWithTheFailedOutcome() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         index: MetadataIndex(items: Self.catalog),
@@ -419,6 +421,7 @@ extension RegistryTracingTests {
         onDiagnostic: { _ in },
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
+      await searcher.waitForEmbeddings()
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("first_search"))
@@ -438,6 +441,9 @@ extension RegistryTracingTests {
       let second = MetadataSearcher(sharing: shared, mode: .retrieval)
       _ = try await first.matches(intent: Self.query, limit: Self.searchLimit)
       _ = try await second.matches(intent: Self.query, limit: Self.searchLimit)
+
+      await first.waitForEmbeddings()
+      await second.waitForEmbeddings()
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("shared"))

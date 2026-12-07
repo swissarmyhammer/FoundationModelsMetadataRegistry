@@ -1,6 +1,6 @@
 import FoundationModelsExtras
 
-/// One first-search catalog embed that two or more `MetadataSearcher`s share
+/// One catalog embed that two or more `MetadataSearcher`s share
 /// (plan.md §5, §8).
 ///
 /// A consumer that must build its searchers with no `await` uses
@@ -19,9 +19,8 @@ import FoundationModelsExtras
 /// ```
 ///
 /// The init is synchronous and embeds nothing. The first search of any
-/// sharing searcher starts the catalog embed. The embed is single flight:
-/// every search that arrives while it runs awaits the same embed, and every
-/// later search gets its result at once. A failed embed is not tried again
+/// sharing searcher starts the catalog embed. The embed is single flight,
+/// and no search waits for it. A failed embed is not tried again
 /// for the life of this value, and each sharing searcher stays keyword-only.
 public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   /// Where the one catalog embed of this value stands.
@@ -140,7 +139,7 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
 
 extension MetadataSearcher {
   /// Builds a searcher synchronously over the index of `shared`, and shares
-  /// the first-search catalog embed of `shared` with every other searcher
+  /// the catalog embed of `shared` with every other searcher
   /// built over it.
   ///
   /// Use this initializer when two or more searchers must search one
@@ -152,8 +151,8 @@ extension MetadataSearcher {
   ///
   /// Nothing is embedded here. The first `search(intent:limit:)` of any
   /// sharing searcher starts the catalog embed of `shared` (single flight),
-  /// and the first search of each sharing searcher awaits that one embed
-  /// and merges its vectors into its own index. The rankings are the same
+  /// and each sharing searcher merges the vectors of that one embed into its
+  /// own index. No search waits for it. The rankings are the same
   /// as the rankings of a searcher that ran its own catch-up. When the
   /// shared embed fails, each sharing searcher stays keyword-only, and
   /// `shared` does not embed the catalog again.

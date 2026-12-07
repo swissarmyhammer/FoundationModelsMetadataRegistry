@@ -28,7 +28,7 @@ extension MetadataSearcher {
   /// vectors by the digest of the embedded text, the single-flight reload
   /// embed loop (the call returns before the embed; see
   /// `waitForEmbeddings()`), the new build of the selection tier when the content
-  /// changed, and the end of the first-search catch-up. Each call runs in
+  /// changed, and the promise for the searches after this call. Each call runs in
   /// one `RegistryTelemetry.SpanName.catalogUpdate` span, whose item count
   /// is the count of `upserting` plus the count of `removing`.
   ///
@@ -40,7 +40,7 @@ extension MetadataSearcher {
       span in
       span.attributes[RegistryTelemetry.AttributeKey.catalogItemCount] =
         upserting.count + removing.count
-      firstSearchCatchUp = .done
+      firstEmbedIsPending = false
       let change = index.apply(
         upserting: upserting, removing: removing, willChange: { live = nil },
         onDiagnostic: onDiagnostic)

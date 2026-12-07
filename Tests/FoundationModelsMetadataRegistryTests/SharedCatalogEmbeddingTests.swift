@@ -58,16 +58,17 @@ struct SharedCatalogEmbeddingTests {
   // MARK: - One catalog embed for two searchers
 
   @Test
-  func twoSharingSearchersEmbedTheCatalogOneTimeAtTheFirstSearch() async throws {
+  func twoSharingSearchersEmbedTheCatalogOneTime() async throws {
     let embedder = Self.countingEmbedder()
     let shared = SharedCatalogEmbedding(
       index: MetadataIndex(items: Self.catalog), embedder: embedder, store: nil)
     let first = MetadataSearcher(sharing: shared)
     let second = MetadataSearcher(sharing: shared)
-    // Construction embeds nothing: the catalog embed occurs at the first
-    // search, not at init.
+    // Construction embeds nothing.
     #expect(embedder.embeddedBatches.isEmpty)
 
+    await first.waitForEmbeddings()
+    await second.waitForEmbeddings()
     _ = try await first.matches(intent: Self.queries[0], limit: Self.searchLimit)
     _ = try await second.matches(intent: Self.queries[1], limit: Self.searchLimit)
 
@@ -86,6 +87,8 @@ struct SharedCatalogEmbeddingTests {
     let first = MetadataSearcher(sharing: shared, onDiagnostic: { recorder.record($0) })
     let second = MetadataSearcher(sharing: shared, onDiagnostic: { recorder.record($0) })
 
+    await first.waitForEmbeddings()
+    await second.waitForEmbeddings()
     _ = try await first.matches(intent: Self.queries[0], limit: Self.searchLimit)
     _ = try await second.matches(intent: Self.queries[0], limit: Self.searchLimit)
 
@@ -99,10 +102,10 @@ struct SharedCatalogEmbeddingTests {
   /// that never starts the catalog embed never signals the gate, and this
   /// test must then fail rather than wait forever.
   @Test(.timeLimit(.minutes(1)))
-  func twoConcurrentFirstSearchesOnTwoSharingSearchersEmbedTheCatalogOneTime() async throws {
+  func theFirstSearchesOfTwoSharingSearchersDoNotWaitForTheOneEmbed() async throws {
     let gate = EmbedGate()
-    // Only the catalog batch is gated, so the query embed of each search
-    // resolves at once after the catalog embed lets it through.
+    // Only the catalog batch is gated, so a query embed resolves
+    // at once.
     let embedder = GatedEmbedder(
       vectorsByText: Self.vectorsByText,
       gate: gate,
@@ -113,22 +116,20 @@ struct SharedCatalogEmbeddingTests {
     let firstSearcher = MetadataSearcher(sharing: shared)
     let secondSearcher = MetadataSearcher(sharing: shared)
 
-    // `queries[2]` has the same vector as the block of `status`, and
-    // `status` is also its best keyword match. Thus a top match with a
-    // cosine that is not `0.0` shows that the search ranked over the
-    // shared catalog vectors.
-    async let firstMatches = firstSearcher.matches(intent: Self.queries[2], limit: Self.searchLimit)
-    // The catalog embed is now suspended inside the embedder, so the
-    // second search starts while the catalog is still pending.
+    // `queries[2]` has the same vector as the block of `status`. The two
+    // searches end while the gate holds the catalog embed, so they do not wait
+    // for it.
+    _ = try await firstSearcher.matches(intent: Self.queries[2], limit: Self.searchLimit)
     await gate.waitForStart()
-    async let secondMatches = secondSearcher.matches(
-      intent: Self.queries[2], limit: Self.searchLimit)
+    _ = try await secondSearcher.matches(intent: Self.queries[2], limit: Self.searchLimit)
     await gate.release()
-    let (first, second) = try await (firstMatches, secondMatches)
 
+    for searcher in [firstSearcher, secondSearcher] {
+      await searcher.waitForEmbeddings()
+      let matches = try await searcher.matches(intent: Self.queries[2], limit: Self.searchLimit)
+      #expect(try #require(matches.first?.rankSignals?.cosine) > 0.0)
+    }
     #expect(embedder.embeddedBatches.count(where: { $0 == Self.catalogBlocks }) == 1)
-    #expect(try #require(first.first?.rankSignals?.cosine) > 0.0)
-    #expect(try #require(second.first?.rankSignals?.cosine) > 0.0)
   }
 
   // MARK: - Ranking parity
@@ -144,6 +145,8 @@ struct SharedCatalogEmbeddingTests {
       index: index, mode: .retrieval, signals: signals, embedder: Self.countingEmbedder(),
     )
 
+    await sharing.waitForEmbeddings()
+    await alone.waitForEmbeddings()
     for query in Self.queries {
       let sharedMatches = try await sharing.matches(intent: query, limit: Self.searchLimit)
       let aloneMatches = try await alone.matches(intent: query, limit: Self.searchLimit)
@@ -165,6 +168,8 @@ struct SharedCatalogEmbeddingTests {
     let first = MetadataSearcher(sharing: shared)
     let second = MetadataSearcher(sharing: shared)
 
+    await first.waitForEmbeddings()
+    await second.waitForEmbeddings()
     var everyMatch: [Match<FixtureItem>] = []
     for query in Self.queries {
       try await everyMatch += first.matches(intent: query, limit: Self.searchLimit)
@@ -190,6 +195,7 @@ struct SharedCatalogEmbeddingTests {
     await updated.update(items: Self.catalog + [added])
     await updated.waitForEmbeddings()
 
+    await untouched.waitForEmbeddings()
     let updatedIDs = try await updated.matches(intent: "rebase", limit: Self.searchLimit).map(\.id)
     let untouchedIDs = try await untouched.matches(intent: "rebase", limit: Self.searchLimit).map(
       \.id)

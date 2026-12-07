@@ -101,8 +101,8 @@ import Testing
     let first = Self.searcher(items, embedder)
     let second = Self.searcher(items, embedder)
 
-    async let one: Void = first.catchUpEmbeddingsBeforeFirstSearch()
-    async let two: Void = second.catchUpEmbeddingsBeforeFirstSearch()
+    async let one: Void = first.waitForEmbeddings()
+    async let two: Void = second.waitForEmbeddings()
     _ = await (one, two)
 
     #expect(base.embeddedBatches == [items.map(\.block)])
@@ -117,7 +117,7 @@ import Testing
     for _ in 0..<2 {
       let embedder = IdentifiedEmbedder(
         base: base, embeddingIdentity: hasIdentity ? Self.identity() : nil)
-      await Self.searcher(items, embedder).catchUpEmbeddingsBeforeFirstSearch()
+      await Self.searcher(items, embedder).waitForEmbeddings()
     }
 
     #expect(base.embeddedBatches == [items.map(\.block), items.map(\.block)])
@@ -133,8 +133,8 @@ import Testing
     let second = Self.searcher(
       items, IdentifiedEmbedder(base: FakeEmbedder(), embeddingIdentity: identity))
 
-    await first.catchUpEmbeddingsBeforeFirstSearch()
-    await second.catchUpEmbeddingsBeforeFirstSearch()
+    await first.waitForEmbeddings()
+    await second.waitForEmbeddings()
 
     #expect(await first.index.pendingEmbeddingCount == items.count)
     #expect(await second.index.pendingEmbeddingCount == 0)
@@ -147,8 +147,8 @@ import Testing
     let embedder = IdentifiedEmbedder(base: base, embeddingIdentity: Self.identity())
     let first = Self.searcher(items, embedder)
     let second = Self.searcher(items, embedder)
-    await first.catchUpEmbeddingsBeforeFirstSearch()
-    await second.catchUpEmbeddingsBeforeFirstSearch()
+    await first.waitForEmbeddings()
+    await second.waitForEmbeddings()
 
     await first.update(upserting: added)
     await first.waitForEmbeddings()

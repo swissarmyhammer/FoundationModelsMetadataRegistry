@@ -182,7 +182,7 @@ extension MetadataIndex {
   /// Embeds at most `limit` entries of this index that have no embedding, in one batch.
   ///
   /// Every catalog embed calls through this function: index build, the
-  /// first-search catch-up and the reload embed loop of `MetadataSearcher`,
+  /// reload embed loop of `MetadataSearcher`,
   /// and `SharedCatalogEmbedding`. The caller merges the result with
   /// `merge(_:)` or `EmbeddedBatch.merged(into:)`.
   ///

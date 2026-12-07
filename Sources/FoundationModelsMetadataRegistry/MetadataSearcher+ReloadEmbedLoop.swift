@@ -32,16 +32,17 @@ extension MetadataSearcher {
     case runningWithNewerCatalog(Task<Void, Never>)
   }
 
-  /// Returns when each embed that an update started is done, or failed.
+  /// Returns when the embed of the catalog is done, or failed.
   ///
-  /// `update(items:)` and `update(upserting:removing:)` return before the
-  /// embed of their items. A search does not need this call: until the embed
-  /// is done, it ranks the new items with the keyword signals. Use it when the
-  /// vectors must be there, for example in a test. A process that ends calls only
+  /// No search waits for the embed, and no update does. Until the embed is done,
+  /// a search ranks the items with no vector by the keyword signals. Use this
+  /// call when the vectors must be there, for example in a test. On a new
+  /// searcher, it also starts the embed. A process that ends calls only
   /// `waitForSaves()`, which waits for the embed too.
   ///
   /// A searcher with no embedder, or with nothing to embed, returns at once.
   public func waitForEmbeddings() async {
+    startFirstEmbed()
     while true {
       switch reloadEmbedLoop {
       case .idle: return
@@ -50,25 +51,59 @@ extension MetadataSearcher {
     }
   }
 
+  /// Starts the embed of a searcher that a synchronous initializer made. Only
+  /// the first call has an effect, and an update before it does the same work.
+  /// Returns at once.
+  ///
+  /// A searcher made with `init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`
+  /// takes the vectors of the one embed of its `SharedCatalogEmbedding`.
+  func startFirstEmbed() {
+    guard firstEmbedIsPending else { return }
+    firstEmbedIsPending = false
+    guard let embedder, index.pendingEmbeddingCount > 0 else { return }
+    startEmbedOfNewestCatalog(with: embedder, source: .firstSearch, sharing: sharedEmbedding)
+  }
+
   /// Starts the reload embed loop (see `ReloadEmbedLoop`), or tells the loop
   /// in flight that a newer catalog is pending. Returns at once.
   ///
   /// The loop holds this searcher only while it embeds one chunk. Thus the
   /// embed of a searcher that nobody uses stops after the chunk in flight.
   ///
-  /// - Parameter embedder: the embedder the loop embeds with.
-  func startEmbedOfNewestCatalog(with embedder: any PooledEmbedding) {
+  /// - Parameters:
+  ///   - embedder: the embedder the loop embeds with.
+  ///   - source: the path that starts the embed, for the embed span.
+  ///   - shared: the shared embed whose vectors the first pass takes, or `nil`
+  ///     for a first pass that embeds. When the shared embed failed, the items
+  ///     stay pending for the next update.
+  func startEmbedOfNewestCatalog(
+    with embedder: any PooledEmbedding, source: RegistryTelemetry.EmbedSource = .reload,
+    sharing shared: SharedCatalogEmbedding<Item>? = nil,
+  ) {
     switch reloadEmbedLoop {
     case .idle:
       reloadEmbedLoop = .running(
         Task { [weak self] in
-          repeat {
+          if let shared {
+            let batch = await shared.embeddedBatch()
+            await self?.take(batch)
+          } else {
+            await Self.runEmbedPass(with: embedder, source: source) { [weak self] in self }
+          }
+          while await self?.startsNextPass() == true {
             await Self.runEmbedPass(with: embedder, source: .reload) { [weak self] in self }
-          } while await self?.startsNextPass() == true
+          }
         })
     case .running(let task), .runningWithNewerCatalog(let task):
       reloadEmbedLoop = .runningWithNewerCatalog(task)
     }
+  }
+
+  /// Merges the vectors of a shared embed into the live `index`.
+  private func take(_ batch: MetadataIndex<Item>.EmbeddedBatch?) {
+    guard let batch else { return }
+    index.merge(batch)
+    store?.save(index)
   }
 
   /// Ends one pass of the reload embed loop.

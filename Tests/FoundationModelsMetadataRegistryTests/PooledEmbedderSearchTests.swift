@@ -9,7 +9,7 @@ import Testing
 /// FoundationModelsExtras makes `PooledEmbedder` a `PooledEmbedding`, so the
 /// searcher takes it as its `embedder:` directly. `PooledEmbedder(ref:pool:)`
 /// loads nothing, thus the synchronous initializer embeds nothing, and the
-/// first search embeds the catalog (see `FirstSearchCatchUp`).
+/// first search or `waitForEmbeddings()` starts the embed of the catalog.
 ///
 /// Each test makes its own `ModelPool(loader:)` over a `CountingEmbeddingLoader`,
 /// never `ModelPool.shared`, so the tests share no state and no test loads a
@@ -70,18 +70,19 @@ struct PooledEmbedderSearchTests {
     return (loader, ModelPool(loader: loader))
   }
 
-  // MARK: - Embed at the first search
+  // MARK: - The first embed
 
   /// An async test calls the initializer with no `await`. This compiles only
   /// when the one `embedder:` initializer is synchronous.
   @Test
-  func synchronousInitLoadsNothingAndTheFirstSearchRanksByCosine() async throws {
+  func synchronousInitLoadsNothingAndTheEmbedGivesTheCosineSignal() async throws {
     let (loader, pool) = Self.makePool()
 
     let searcher = MetadataSearcher(
       items: Self.items, embedder: PooledEmbedder(ref: Self.embeddingModel, pool: pool))
     #expect(await loader.loadCount == 0)
 
+    await searcher.waitForEmbeddings()
     let matches = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
     #expect(await loader.loadCount == 1)
@@ -103,6 +104,7 @@ struct PooledEmbedderSearchTests {
     }
 
     for searcher in searchers {
+      await searcher.waitForEmbeddings()
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
