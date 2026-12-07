@@ -206,9 +206,9 @@ extension MetadataSearcher {
     try await recordedSearch(limit: limit) {
       self.startFirstEmbed()
       let answer = try await self.tierAnswer(self.tierRoute, intent: intent, limit: limit)
+      let matches = answer.matches
       return SearchAnswer(
-        value: answer.matches, tier: answer.tier, signals: answer.signals,
-        count: answer.matches.count)
+        value: matches, tier: answer.tier, signals: answer.signals, count: matches.count)
     }
   }
 
@@ -239,14 +239,40 @@ extension MetadataSearcher {
     /// The signals that ranked the answer, in a fixed order.
     let signals: [RegistryTelemetry.Signal]
 
-    /// The matches of the answer.
-    let matches: [Match<Item>]
+    /// The order that the tier gave.
+    let order: Order
 
     /// The index that the tier ranked.
     let snapshot: MetadataIndex<Item>
 
     /// The vector of the query, or `nil` when the cosine signal did not rank.
     var queryVector: PreparedQueryVector?
+
+    /// The order of an answer. The retrieval tier can rank each item of a large
+    /// catalog, so it gives positions, and makes no match that nobody reads.
+    enum Order: Sendable {
+      /// The ranked positions of the retrieval tier.
+      case positions([RetrievalScorer.ScoredPosition])
+
+      /// The matches of a model tier.
+      case matches([Match<Item>])
+    }
+
+    /// The matches of the answer, in order.
+    var matches: [Match<Item>] {
+      switch order {
+      case .positions(let scored): MetadataSearcher.matches(fromScored: scored, in: snapshot)
+      case .matches(let matches): matches
+      }
+    }
+
+    /// The slots of the answer in `snapshot`, in order.
+    var slots: [Int] {
+      switch order {
+      case .positions(let scored): scored.map { snapshot.slotOrder[$0.position] }
+      case .matches(let matches): matches.compactMap { snapshot.slotByID[$0.id] }
+      }
+    }
   }
 
   /// The tier that `mode` selects for one search.
@@ -442,6 +468,6 @@ extension MetadataSearcher {
         item: item)
     }
     return TierAnswer(
-      tier: .selection, signals: [.selection], matches: matches, snapshot: snapshot)
+      tier: .selection, signals: [.selection], order: .matches(matches), snapshot: snapshot)
   }
 }

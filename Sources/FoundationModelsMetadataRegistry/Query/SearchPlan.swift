@@ -63,6 +63,8 @@ struct SearchPlan: Sendable {
   ///     when the viewer can see each item.
   /// - Returns: the positions in `index.ids`.
   func positions<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [Int] {
+    // With no test, each item passes.
+    guard visible != nil || !filter.allTerms.isEmpty else { return Array(index.ids.indices) }
     let tester = SearchMetadataTester(timeZone: timeZone)
     let textTests = Dictionary(
       filter.allTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },

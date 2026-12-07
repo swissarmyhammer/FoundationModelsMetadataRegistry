@@ -95,13 +95,13 @@ extension MetadataSearcher {
     _ config: DecisionConfig, intent: String, limit: Int, candidates filter: CandidateFilter? = nil,
   ) async throws -> TierAnswer {
     guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .decision, signals: [], matches: [], snapshot: index)
+      return TierAnswer(tier: .decision, signals: [], order: .matches([]), snapshot: index)
     }
     let queryVector = await queryVector(for: intent)
     let snapshot = index
     let positions = filter?(snapshot) ?? Array(snapshot.ids.indices)
     guard !positions.isEmpty else {
-      return TierAnswer(tier: .decision, signals: [], matches: [], snapshot: snapshot)
+      return TierAnswer(tier: .decision, signals: [], order: .matches([]), snapshot: snapshot)
     }
     let retrieval = rankRetrieval(
       intent: intent, queryVector: queryVector, limit: snapshot.count, over: snapshot,
@@ -118,7 +118,7 @@ extension MetadataSearcher {
       limit: limit,
     )
     return TierAnswer(
-      tier: .decision, signals: retrieval.signals + [.decision], matches: matches,
+      tier: .decision, signals: retrieval.signals + [.decision], order: .matches(matches),
       snapshot: snapshot)
   }
 

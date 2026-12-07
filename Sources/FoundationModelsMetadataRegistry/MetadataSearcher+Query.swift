@@ -260,7 +260,7 @@ extension MetadataSearcher {
       cursor?.tier == .retrieval ? .retrieval : tierRoute, intent: plan.rankingText,
       retrievalLimit: needed, candidates: candidates)
     try Task.checkCancellation()
-    var slots = answer.matches.compactMap { answer.snapshot.slotByID[$0.id] }
+    var slots = answer.slots
     if plan.keepsEachItem, slots.count < needed {
       let found = Set(slots)
       let others = candidates(answer.snapshot).map { answer.snapshot.slotOrder[$0] }

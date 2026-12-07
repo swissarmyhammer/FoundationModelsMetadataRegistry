@@ -26,7 +26,7 @@ extension MetadataSearcher {
     -> TierAnswer
   {
     guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
+      return TierAnswer(tier: .retrieval, signals: [], order: .positions([]), snapshot: index)
     }
     let queryVector = await queryVector(for: intent)
     return rankRetrieval(
@@ -68,7 +68,7 @@ extension MetadataSearcher {
   ) -> TierAnswer {
     let candidateCount = candidates?.count ?? index.count
     guard limit > 0, candidateCount > 0 else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
+      return TierAnswer(tier: .retrieval, signals: [], order: .positions([]), snapshot: index)
     }
     let signals = signals
     let scored = RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.rank) {
@@ -85,7 +85,7 @@ extension MetadataSearcher {
     return TierAnswer(
       tier: .retrieval,
       signals: Self.retrievalSignals(signals, rankedCosine: queryVector != nil),
-      matches: Self.matches(fromScored: scored, in: index),
+      order: .positions(scored),
       snapshot: index,
       queryVector: queryVector,
     )
@@ -165,7 +165,7 @@ extension MetadataSearcher {
   ///   - scored: the ranked positions, in the order the result preserves.
   ///   - index: the catalog index the positions were ranked over.
   /// - Returns: one `Match` per resolvable position, in order.
-  private static func matches(
+  static func matches(
     fromScored scored: [RetrievalScorer.ScoredPosition], in index: MetadataIndex<Item>,
   ) -> [Match<Item>] {
     scored.compactMap { hit in
