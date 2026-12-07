@@ -316,7 +316,12 @@ Measured at 100,000 items of 500 to 2,000 characters with vectors of 768 dimensi
 (`Benchmarks/Results/2026-11-19-scale/`): a `.retrieval` search with a limit of the
 catalog size takes at most 85 ms, an update of 20 items 11 ms, a start
 from the stored catalog 1.1 s, and the searcher uses about 1,650 MiB.
-*(2026-12-06: `Benchmarks/Results/2026-12-06-scale/`, also with the load of the machine.)* There
+*(2026-12-06: `Benchmarks/Results/2026-12-06-scale/`, also with the load of the machine.)*
+*(2026-12-07: `Benchmarks/Results/2026-12-07-scale/`, at a load of 26 to 31 on 30 cores:
+a search takes at most 171 ms (median 88 ms), an update of 20 items 6 ms, a start 0.94 s,
+and the searcher uses about 1,450 MiB after a start. Each limit is met with a large margin,
+and a load can only make a time longer. The cost of `canSeeTarget` is 0 to 15 % in one run
+under load, not a firm number.)* There
 is still no vector store and no ANN: the scan is exact. Embedding is the *slow*
 path — it happens at `update()` time, incrementally (§8), never at query time (only
 the query itself is embedded per search).

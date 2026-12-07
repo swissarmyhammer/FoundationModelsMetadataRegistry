@@ -141,9 +141,10 @@ let old = try await messages.search(query: archived, limit: 10, snippetLength: n
 
 The searcher supports catalogs of about 100,000 items of up to 2,000 characters.
 At that size, in the stored run, a `.retrieval` search over the whole catalog took at
-most 109 ms, and an update of 20 items at most 9 ms. Other builds used the machine, and
-two other runs were slower. See
-[`Benchmarks/Results/2026-12-06-scale/`](Benchmarks/Results/2026-12-06-scale/).
+most 171 ms (limit 300 ms), an update of 20 items at most 6 ms (limit 100 ms), and a
+start from the stored catalog 0.94 s (limit 5 s). Other builds used the machine (a load
+of 26 to 31 on 30 cores), so the times of a quiet machine are shorter. See
+[`Benchmarks/Results/2026-12-07-scale/`](Benchmarks/Results/2026-12-07-scale/).
 The ranking is the same at each size.
 
 `update(upserting:removing:)` adds, replaces and removes some items by id, and

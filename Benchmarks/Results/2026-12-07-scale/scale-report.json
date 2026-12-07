@@ -1,0 +1,16 @@
+{
+  "averageTextLength" : 1256,
+  "buildMilliseconds" : 5257.3159169999999,
+  "dimension" : 768,
+  "items" : 100000,
+  "passed" : true,
+  "removeMilliseconds" : 2.8131249999999999,
+  "residentAfterBuildMebibytes" : 1580,
+  "residentAfterStartMebibytes" : 1450,
+  "searchMaxMilliseconds" : 170.73833300000001,
+  "searchMedianMilliseconds" : 88.210541000000006,
+  "startMilliseconds" : 944.714834,
+  "storedMebibytes" : 662,
+  "updateMaxMilliseconds" : 6.0365840000000004,
+  "updateMedianMilliseconds" : 5.4541659999999998
+}

@@ -211,6 +211,45 @@ func archivedSearchMilliseconds(hasOwnKey: Bool) async throws -> Double {
   }
   return median(times)
 }
+/// The median time of a search of the parts with `canSeeTarget`: no test, a
+/// test that sees each target, and a test that hides the half of the parents.
+func targetSearchMilliseconds(query text: String, limit: Int) async throws -> (
+  none: Double, all: Double, half: Double
+) {
+  let parts = (0..<itemCount).map { PartItem(number: $0, hasOwnKey: true) }
+  let parents = Set(parts.map(\.parentID)).map {
+    MetadataParent(noun: "parent", id: $0, metadata: SearchMetadata(["archived": false]))
+  }
+  let searcher = MetadataSearcher(items: parts, mode: .retrieval, parents: parents)
+  let query = try SearchQuery(parsing: text, timeZone: .gmt)
+  let seeAll: TargetVisibility = { _ in true }
+  let seeHalf: TargetVisibility = { $0.id.utf8.last.map { $0 % 2 == 0 } ?? true }
+  func medianTime(_ canSeeTarget: TargetVisibility?) async throws -> Double {
+    var times: [Double] = []
+    for _ in 0..<10 {
+      times.append(
+        try await milliseconds {
+          _ = try await searcher.search(
+            query: query, limit: limit, snippet: nil, canSeeTarget: canSeeTarget)
+        })
+    }
+    return median(times)
+  }
+  return (try await medianTime(nil), try await medianTime(seeAll), try await medianTime(seeHalf))
+}
+let targetText = try await targetSearchMilliseconds(query: "text", limit: 10)
+let targetArchived = try await targetSearchMilliseconds(query: "text not:archived", limit: 10)
+let targetAll = try await targetSearchMilliseconds(query: "text", limit: itemCount)
+for (name, value) in [
+  ("`text`, limit 10", targetText), ("`text not:archived`, limit 10", targetArchived),
+  ("`text`, limit = catalog size", targetAll),
+] {
+  log(
+    String(
+      format: "search %@ with canSeeTarget nil: %.1f ms, sees all: %.1f ms, hides half: %.1f ms",
+      name, value.none, value.all, value.half))
+}
+
 let ownKeyMilliseconds = try await archivedSearchMilliseconds(hasOwnKey: true)
 let parentKeyMilliseconds = try await archivedSearchMilliseconds(hasOwnKey: false)
 log(
@@ -299,6 +338,24 @@ markdown += String(
   ownKeyMilliseconds, parentKeyMilliseconds,
   median(saveTimes), buildMilliseconds, firstSaveMilliseconds, restoredSearch,
   restoredResident >> 20, (memoryAfterBuild - memoryBefore) >> 20, folderBytes(storeFolder) >> 20)
+markdown += """
+
+  ## `canSeeTarget`
+
+  \(itemCount) items, each with a reference to one of \(itemCount / PartItem.itemsPerParent) parents. \
+  Median of 10 searches. "Hides half" hides each parent with an even last digit.
+
+  | Search | `canSeeTarget` nil | sees all | hides half |
+  |---|---:|---:|---:|
+
+  """
+for (name, value) in [
+  ("`text`, limit 10", targetText), ("`text not:archived`, limit 10", targetArchived),
+  ("`text`, limit = catalog size", targetAll),
+] {
+  markdown += String(
+    format: "| %@ | %.1f ms | %.1f ms | %.1f ms |\n", name, value.none, value.all, value.half)
+}
 markdown += "\n## Searches\n\n| Query | Time | Matches |\n|---|---:|---:|\n"
 for search in searchTimes {
   markdown += String(
