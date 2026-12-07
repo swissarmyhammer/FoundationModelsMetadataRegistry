@@ -83,12 +83,63 @@ let decided = MetadataSearcher(
 `batchSize: 64` and `minimumProbability: 0.5`. A `.decision` search without a
 `DecisionConfig` throws `DecisionTierUnavailable`.
 
+## Metadata and queries
+
+Search is general: no noun has a query parser or a filter of its own. An item gives its
+metadata (the name, the description, the tags, the dates, each other YAML key, and the
+cross references) with `searchMetadata`, and the search does the rest:
+
+```swift
+struct Message: SearchableMetadata {
+  let id: String
+  let text: String
+  let session: String
+  let archived: Bool
+
+  func renderBlock() -> String { text }
+
+  var searchMetadata: SearchMetadata {
+    SearchMetadata(
+      ["tags": ["chat"], "archived": .bool(archived)],
+      references: [
+        MetadataReference(noun: "session", id: session, role: MetadataReference.Role.parent)
+      ])
+  }
+}
+
+let messages = MetadataSearcher(
+  items: [
+    Message(id: "m1", text: "The login page is slow.", session: "s1", archived: false),
+    Message(id: "m2", text: "Login works again.", session: "s1", archived: false),
+    Message(id: "m3", text: "An old login note.", session: "s2", archived: true),
+  ],
+  mode: .retrieval,
+  defaultQuery: try SearchQuery(parsing: "not:archived", timeZone: .current))
+
+let login = try SearchQuery(parsing: "login #chat", timeZone: .current)
+let groups = try await messages.searchGroups(
+  query: login, limit: 10, hitsPerGroup: 3, snippetLength: 80)
+// One group: the session s1, with m1 and m2.
+
+let archived = try SearchQuery(parsing: "login is:archived", timeZone: .current)
+let old = try await messages.search(query: archived, limit: 10, snippetLength: nil)
+// One match: m3. The query names the key of the default query.
+```
+
+- [`QUERY.md`](QUERY.md) is the one definition of the query syntax.
+- A catalog can have a default query. Each of its terms applies until a query names its key.
+- `searchGroups` groups the matches by their parent: the reference with the role `parent`.
+- `SearchQuery.syntaxSummary` is the text for the query parameter of a tool, and
+  `SearchQuery.syntaxGuide` is the full guide. Do not write your own description.
+- A result is an order with no score. Do not make a threshold of your own.
+
 ## Large catalogs, updates and persistence
 
 The searcher supports catalogs of about 100,000 items of up to 2,000 characters.
-At that size a `.retrieval` search over the whole catalog takes at most
-85 ms, and an update of 20 items 11 ms (see
-[`Benchmarks/Results/2026-11-19-scale/`](Benchmarks/Results/2026-11-19-scale/)).
+At that size, in the stored run, a `.retrieval` search over the whole catalog took at
+most 109 ms, and an update of 20 items at most 9 ms. Other builds used the machine, and
+two other runs were slower. See
+[`Benchmarks/Results/2026-12-06-scale/`](Benchmarks/Results/2026-12-06-scale/).
 The ranking is the same at each size.
 
 `update(upserting:removing:)` adds, replaces and removes some items by id, and

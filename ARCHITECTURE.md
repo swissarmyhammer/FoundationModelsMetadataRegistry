@@ -10,6 +10,10 @@ This package has not shipped, and none of the swissarmyhammer packages has. We d
 
 This rule holds until we ship. When we ship, this section will say what we promise from then on.
 
+## Search
+
+Search is general. This package has the one query syntax and the one search for each noun, and no noun has a parser or a filter of its own. [`QUERY.md`](QUERY.md) is the one definition of the syntax and of the two kinds of text. [`plan.md`](plan.md), decision #18, has the reasons.
+
 ## Nested packages
 
 - `Benchmarks/` is a separate SwiftPM package. The root manifest does not name it and CI does not build or run it.

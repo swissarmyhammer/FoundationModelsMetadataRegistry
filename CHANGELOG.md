@@ -1,0 +1,44 @@
+# Changes
+
+## Not released
+
+The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
+
+### New
+
+- `SearchableMetadata.searchMetadata`: the metadata and the cross references of an item.
+- `SearchQuery(parsing:timeZone:)`: the one parser. `SearchQuery.syntaxSummary` and
+  `SearchQuery.syntaxGuide` are the texts of the syntax for a tool.
+- `search(query:limit:snippetLength:cursor:visible:)` and
+  `searchGroups(query:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
+  snippets and a cursor, and no score.
+- `SearchQuery.matches(_:defaultQuery:)`: the test of one item with no index.
+- `defaultQuery:` of a searcher.
+- `renderBody(from:)`: the prose of an item, for BM25 and the embedding.
+- `signals:`: the set of the ranking signals.
+- `waitForEmbeddings()`: starts the embed of the catalog and waits for it.
+- `MetadataDiagnostic.embeddingTokenLimitUnknown`. A `switch` with no `default` needs it.
+
+### Changed
+
+- The ranking. Trigram reads the short metadata, and BM25 and the embedding read the long
+  text. The better rank of the two kinds gives the place.
+- The stored format has version 3. A stored catalog of an older version is dropped, and the
+  next update embeds it one time.
+- A text that is longer than the limit of the embedder has one vector for each part.
+- An update and the first search do not wait for the embed. A search after an update has
+  the new items.
+- Live searchers with the same items share their work, and with the same embedder they
+  share the embed.
+
+### Deprecated
+
+- `search(intent:limit:)`, `Match.score` and `Match.signals`: use the search with a query.
+- `Weights`: use `signals:`.
+- `renderIndexedText(from:)` and `renderEmbeddedText(from:)`: use `searchMetadata` and
+  `renderBody(from:)`.
+- The initializers of `SharedCatalogEmbedding`: live searchers share their embed.
+
+### Removed
+
+- `MetadataIndex.rankedDocument(forID:)`.
