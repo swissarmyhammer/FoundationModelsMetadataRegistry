@@ -714,8 +714,13 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
       records of removed ids, added or changed entries (with no features: the load
       makes them again), and new vectors, each with its length and its SHA-256. A save
       appends one record; it writes a new snapshot when the catalog order changed in
-      another way than appends and removals, or when the journal holds more than 4,096
-      entries or 64 MiB.
+      another way than appends and removals, when the journal holds more than 1,000
+      added or changed entries, or when the journal is larger than the snapshot.
+      *(Changed 2026-12-07: `Benchmarks/Results/2026-12-07-journal/`. At 100,000 items a
+      start with a journal of 1,000 entries took 4.55 s, and with 4,096 entries 10.0 s,
+      against the start limit of 5 s; the old limits, 4,096 entries and 64 MiB, had no
+      source. The size of the journal does not make a start long, so its cut is a
+      relation to the size of the catalog, with no fixed number.)*
     - **Crash rule.** A snapshot is written to a temporary file and renamed, so a crash
       leaves the old snapshot or the new one. A journal record that is short or whose
       digest is wrong ends the journal: the load keeps the records before it, cuts the

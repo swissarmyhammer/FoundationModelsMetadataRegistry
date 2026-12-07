@@ -16,7 +16,7 @@
 //     swift run -c release --package-path Benchmarks ScaleBenchmark [output folder]
 
 import Foundation
-import FoundationModelsMetadataRegistry
+@_spi(Measurement) import FoundationModelsMetadataRegistry
 
 /// The limits of the cost gate, in milliseconds.
 enum Limits {
@@ -261,32 +261,129 @@ log(
 
 // The start runs in a fresh process, as an app launch does, so that its
 // time and its memory do not include the build of this process.
-let child = Process()
-child.executableURL = Bundle.main.executableURL
-child.arguments = ["--start", storeFolder.path, persistence.embeddingModelID]
-let pipe = Pipe()
-child.standardOutput = pipe
-child.standardError = FileHandle.nullDevice
-try child.run()
-let childOutput = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-child.waitUntilExit()
-let fields = childOutput.split(separator: "\n").last.map { $0.split(separator: " ") } ?? []
-guard fields.count == 5 else {
-  log("error: the start process printed: \(childOutput)")
-  try? FileManager.default.removeItem(at: storeFolder)
-  exit(EXIT_FAILURE)
+/// The fields that the child mode prints, in order.
+enum StartField: Int, CaseIterable {
+  case milliseconds, residentBytes, itemsWithVector, textsEmbedded, searchMilliseconds
 }
-let startMilliseconds = Double(fields[0]) ?? .infinity
-let restoredResident = Int(fields[1]) ?? 0
-let restoredCount = Int(fields[2]) ?? 0
-let restoredPending = Int(fields[3]) ?? -1
-let restoredSearch = Double(fields[4]) ?? 0
+
+/// Starts a searcher from the stored catalog in `folder` in a fresh process,
+/// and returns the fields that it prints, one for each `StartField`.
+func startInFreshProcess(folder: URL) throws -> [Substring] {
+  let child = Process()
+  child.executableURL = Bundle.main.executableURL
+  child.arguments = ["--start", folder.path, persistence.embeddingModelID]
+  let pipe = Pipe()
+  child.standardOutput = pipe
+  child.standardError = FileHandle.nullDevice
+  try child.run()
+  let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  child.waitUntilExit()
+  let fields = output.split(separator: "\n").last.map { $0.split(separator: " ") } ?? []
+  guard fields.count == StartField.allCases.count else {
+    log("error: the start process printed: \(output)")
+    try? FileManager.default.removeItem(at: folder)
+    exit(EXIT_FAILURE)
+  }
+  return fields
+}
+let fields = try startInFreshProcess(folder: storeFolder)
+let startMilliseconds = Double(fields[StartField.milliseconds.rawValue]) ?? .infinity
+let restoredResident = Int(fields[StartField.residentBytes.rawValue]) ?? 0
+let restoredCount = Int(fields[StartField.itemsWithVector.rawValue]) ?? 0
+let restoredPending = Int(fields[StartField.textsEmbedded.rawValue]) ?? -1
+let restoredSearch = Double(fields[StartField.searchMilliseconds.rawValue]) ?? 0
 log(String(format: "start from the stored catalog: %.0f ms", startMilliseconds))
 log("resident memory after the start: \(restoredResident >> 20) MiB")
 log(
   "restored items with a vector: \(restoredCount) of \(expectedCount), texts embedded at the start: \(restoredPending)"
 )
 log(String(format: "first search after the start: %.0f ms", restoredSearch))
+
+// MARK: - Journal
+
+// The time of a start with a journal of 0, 1,000, 4,096 and 16,000 added or
+// changed entries, and the bytes of the journal. The store of this section
+// has no journal limit and no cut at the size of the snapshot, so that no
+// save writes a new snapshot. Each update is
+// one turn of a session: 19 new chunks and one changed chunk.
+let journalFolder = FileManager.default.temporaryDirectory
+  .appendingPathComponent("ScaleBenchmark-journal-\(UUID().uuidString)")
+let journalPersistence = CatalogPersistence(
+  folder: journalFolder, embeddingModelID: persistence.embeddingModelID,
+  maximumJournalEntries: .max, cutsAJournalLargerThanTheSnapshot: false)
+let journalFile = journalFolder.appendingPathComponent("catalog.journal")
+/// The size of the file of `url`, in bytes.
+func fileBytes(_ url: URL) -> Int {
+  (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+}
+/// The plan of the journal section.
+enum JournalPlan {
+  /// The counts of journal entries at which a start is measured: 0, the limit
+  /// of 1,000, the old limit of 4,096, and 16,000, the measurement that card
+  /// 01M974Y0VE8BHP2YB2YBZZHTEW asks for (approximately 4 times the old limit).
+  static let entryCounts = [0, 1_000, 4_096, 16_000]
+
+  /// The entries of one turn of a session: 19 new chunks and one changed chunk,
+  /// as in the update section above.
+  static let entriesPerTurn = 20
+
+  /// The step between the corpus items that the turns change: a prime, so
+  /// that the changed items spread over the corpus.
+  static let changedItemStep = 389
+}
+
+/// One measured row of the journal section.
+struct JournalRow {
+  let entries: Int
+  let updates: Int
+  let bytes: Int
+  let startMilliseconds: Double
+  let items: Int
+}
+
+// The rows are appended in a loop, not made by a map, because each row
+// continues the updates of the row before it on the same store.
+var journalRows: [JournalRow] = []
+var journalSaveTimes: [Double] = []
+do {
+  let journalSearcher = await MetadataSearcher<ChunkItem>(
+    persistence: journalPersistence, mode: .retrieval, embedder: HashEmbedder(),
+    onDiagnostic: { _ in })
+  await journalSearcher.update(items: items)
+  await journalSearcher.waitForEmbeddings()
+  await journalSearcher.waitForSaves()
+  let snapshotJournalBytes = fileBytes(journalFile)
+  var entries = 0
+  var updates = 0
+  for target in JournalPlan.entryCounts {
+    while entries < target {
+      let count = min(JournalPlan.entriesPerTurn, target - entries)
+      var upserts = (0..<(count - 1)).map { index in
+        ChunkItem(id: "turn-\(updates)/\(index)", text: ScaleCorpus.text(using: &generator))
+      }
+      upserts.append(
+        ChunkItem(
+          id: items[(updates * JournalPlan.changedItemStep) % items.count].id, text: ScaleCorpus.text(using: &generator)))
+      await journalSearcher.update(upserting: upserts)
+      await journalSearcher.waitForEmbeddings()
+      journalSaveTimes.append(await milliseconds { await journalSearcher.waitForSaves() })
+      entries += count
+      updates += 1
+    }
+    let fields = try startInFreshProcess(folder: journalFolder)
+    let row = JournalRow(
+      entries: entries, updates: updates, bytes: fileBytes(journalFile) - snapshotJournalBytes,
+      startMilliseconds: Double(fields[StartField.milliseconds.rawValue]) ?? .infinity,
+      items: Int(fields[StartField.itemsWithVector.rawValue]) ?? 0)
+    journalRows.append(row)
+    log(
+      String(
+        format: "journal of %d entries (%d updates, %d bytes): start %.0f ms", entries, updates,
+        row.bytes, row.startMilliseconds))
+  }
+}
+let journalSnapshotBytes = fileBytes(journalFolder.appendingPathComponent("catalog.snapshot"))
+try? FileManager.default.removeItem(at: journalFolder)
 
 // MARK: - Report
 
@@ -356,6 +453,29 @@ for (name, value) in [
   markdown += String(
     format: "| %@ | %.1f ms | %.1f ms | %.1f ms |\n", name, value.none, value.all, value.half)
 }
+let lastJournalBytes = journalRows.last?.bytes ?? 0
+let lastJournalUpdates = journalRows.last?.updates ?? 0
+markdown += """
+
+  ## Journal
+
+  The store of this section has no journal limit and no cut at the size of the snapshot. Each update is one turn: 19 new chunks \
+  and one changed chunk. The start runs in a fresh process. Snapshot: \
+  \(journalSnapshotBytes >> 20) MiB. Save of one update (journal record), median: \
+  \(String(format: "%.1f", median(journalSaveTimes))) ms.
+
+  | Journal entries | Updates | Journal bytes | Start | Items with a vector after the start |
+  |---:|---:|---:|---:|---:|
+
+  """
+for row in journalRows {
+  markdown += String(
+    format: "| %d | %d | %d | %.0f ms | %d |\n", row.entries, row.updates, row.bytes,
+    row.startMilliseconds, row.items)
+}
+markdown += String(
+  format: "\nJournal bytes for each update of %d items: %.0f.\n", JournalPlan.entriesPerTurn,
+  Double(lastJournalBytes) / Double(max(1, lastJournalUpdates)))
 markdown += "\n## Searches\n\n| Query | Time | Matches |\n|---|---:|---:|\n"
 for search in searchTimes {
   markdown += String(

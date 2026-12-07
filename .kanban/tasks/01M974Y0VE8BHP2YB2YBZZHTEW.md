@@ -1,6 +1,19 @@
 ---
-position_column: todo
-position_ordinal: 8a80
+comments:
+- actor: claude-code
+  id: 01m98nfn49j7exh0ss9d3ndg6v
+  text: |-
+    ### Result — done
+    - Measured (`Benchmarks/Results/2026-12-07-journal`, 100,000 items, load 12.6 at start, 52.4 at end, 30 cores): start with 0 / 1,000 / 4,096 / 16,000 journal entries = 0.71 / 4.55 / 10.0 / 28.9 s. 117,551 journal bytes for each turn of 20 items. Snapshot 662 MiB, 1.1 s.
+    - The old limit of 4,096 entries broke the start limit of 5 s (10.0 s).
+    - Decision of the coordinator (swissarmyhammer-92): entries 4,096 -> 1,000 (the largest measured journal with a start below 5 s; 4.55 s, a margin of 9 % under load). 64 MiB -> a cut when the journal is larger than the snapshot (the bytes do not make a start long: the 0 row had ~300 MiB of vectors in the journal and started in 0.71 s).
+    - The limits are on `CatalogPersistence`; `@_spi(Measurement) init(folder:embeddingModelID:maximumJournalEntries:cutsAJournalLargerThanTheSnapshot:)` is for the benchmark only. Tests: `theJournalLimitOfEntriesIsTheMeasuredOne`, `aJournalAboveItsLimitOfEntriesIsCutByANewSnapshot`, `aJournalLargerThanTheSnapshotIsCutByANewSnapshot`. 424 tests pass.
+    - Review: 2 rounds; 8 findings in ScaleBenchmark fixed; 1 left with no change (the named constant `JournalPlan.entryCounts` itself).
+    - The turns of a normal hour have no source: no number for the hour.
+    - Next: the replay cost of 35 to 77 ms for each record (new card).
+  timestamp: 2026-12-07T16:30:40.265965+00:00
+position_column: done
+position_ordinal: ce80
 title: The limits of the journal have a measured source
 ---
 ## Context

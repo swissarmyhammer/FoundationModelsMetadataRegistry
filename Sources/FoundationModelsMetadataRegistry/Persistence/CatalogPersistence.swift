@@ -44,6 +44,44 @@ public struct CatalogPersistence: Sendable, Equatable {
     self.embeddingModelID = embeddingModelID
   }
 
+  /// The count of added or changed entries in the journal above which a
+  /// save writes a new snapshot. The start replays each record of the
+  /// journal, so this count bounds the time of a start. Source: the scale
+  /// benchmark at 100,000 items (`Benchmarks/Results/2026-12-07-journal`): a
+  /// journal of 1,000 entries started in 4.55 s and one of 4,096 entries in
+  /// 10.0 s, and the start limit is 5 s. 1,000 is the largest measured
+  /// journal with a start below that limit.
+  static let defaultMaximumJournalEntries = 1_000
+
+  /// The journal limit of entries of this folder. Only a measurement
+  /// changes it.
+  var maximumJournalEntries = Self.defaultMaximumJournalEntries
+
+  /// Whether a journal larger than the snapshot is cut by a new snapshot.
+  /// Only a measurement turns it off.
+  var cutsAJournalLargerThanTheSnapshot = true
+
+  /// Makes a persistence option with another journal limit of entries. Only
+  /// for a measurement of the journal (the scale benchmark): an app uses
+  /// `init(folder:embeddingModelID:)`.
+  ///
+  /// - Parameters:
+  ///   - folder: the folder of the stored catalog.
+  ///   - embeddingModelID: the id of the embedding model of the searcher.
+  ///   - maximumJournalEntries: the count of added or changed entries in the
+  ///     journal above which a save writes a new snapshot.
+  ///   - cutsAJournalLargerThanTheSnapshot: whether a journal larger than the
+  ///     snapshot is cut by a new snapshot.
+  @_spi(Measurement)
+  public init(
+    folder: URL, embeddingModelID: String, maximumJournalEntries: Int,
+    cutsAJournalLargerThanTheSnapshot: Bool
+  ) {
+    self.init(folder: folder, embeddingModelID: embeddingModelID)
+    self.maximumJournalEntries = maximumJournalEntries
+    self.cutsAJournalLargerThanTheSnapshot = cutsAJournalLargerThanTheSnapshot
+  }
+
   /// The file of the snapshot: the whole catalog at one generation.
   var snapshotURL: URL { folder.appendingPathComponent(CatalogFileFormat.snapshotFileName) }
 

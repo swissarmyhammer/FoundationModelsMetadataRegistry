@@ -40,14 +40,6 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     let hasParts: Bool
   }
 
-  /// The count of added or changed entries in the journal above which a
-  /// save writes a new snapshot. The load builds the features of each such
-  /// entry again, so this count bounds the time of a load.
-  static var maximumJournalEntries: Int { 4_096 }
-
-  /// The size of the journal above which a save writes a new snapshot.
-  static var maximumJournalBytes: Int { 64 << 20 }
-
   /// The folder and the embedding model id.
   let persistence: CatalogPersistence
 
@@ -78,6 +70,11 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
 
   /// The size of the journal. Only on `queue`.
   private var journalBytes = 0
+
+  /// The size of the snapshot. A journal larger than the snapshot is cut by
+  /// a new snapshot, so the files are at most two times the size of the
+  /// catalog. Only on `queue`.
+  private var snapshotBytes = 0
 
   /// The count of added or changed entries in the journal. Only on `queue`.
   private var journalEntries = 0
@@ -177,6 +174,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       let index = try Self.readSnapshotBody(&bodyReader)
       guard bodyReader.isAtEnd else { throw CatalogReadError.damaged }
       self.generation = generation
+      self.snapshotBytes = raw.count
       return index
     }
   }
@@ -451,8 +449,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     guard !changes.isEmpty || !canAppend else { return }
     let needsSnapshot =
       !canAppend || !changes.orderFollows
-      || journalEntries + changes.entries.count > Self.maximumJournalEntries
-      || journalBytes > Self.maximumJournalBytes
+      || journalEntries + changes.entries.count > persistence.maximumJournalEntries
+      || (persistence.cutsAJournalLargerThanTheSnapshot && journalBytes > snapshotBytes)
     do {
       if needsSnapshot {
         try writeSnapshot(index)
@@ -527,11 +525,13 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     let handle = try FileHandle(forWritingTo: temporary)
     var hasher = SHA256()
     var buffer = CatalogByteWriter()
+    var written = 0
 
     func flush(force: Bool) throws {
       guard force || buffer.bytes.count >= 4 << 20 else { return }
       buffer.bytes.withUnsafeBytes { hasher.update(bufferPointer: $0) }
       try handle.write(contentsOf: buffer.bytes)
+      written += buffer.bytes.count
       buffer.bytes.removeAll(keepingCapacity: true)
     }
 
@@ -561,7 +561,9 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
         try flush(force: false)
       }
       try flush(force: true)
-      try handle.write(contentsOf: Array(hasher.finalize()))
+      let digest = Array(hasher.finalize())
+      try handle.write(contentsOf: digest)
+      written += digest.count
       try handle.synchronize()
       try handle.close()
     } catch {
@@ -571,6 +573,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     }
     try Self.replace(persistence.snapshotURL, with: temporary)
     generation = nextGeneration
+    snapshotBytes = written
     canAppend = false
     guard writeEmptyJournal() else { throw CatalogReadError.damaged }
     canAppend = true

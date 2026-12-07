@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import FoundationModelsMetadataRegistry
+@_spi(Measurement) @testable import FoundationModelsMetadataRegistry
 
 /// Tests for the persistence option (plan.md decision #10): a searcher keeps
 /// its catalog and its vectors in a folder, and a new searcher over the same
@@ -138,6 +138,75 @@ struct PersistenceTests {
     #expect(await second.index.embedding(forID: "late") == Self.vectors["save my work"])
     #expect(try await Self.ranking(second, "push work") == expected)
     #expect(Self.embeddedOnlyQueries(embedder, queries: ["push work"]))
+  }
+
+  @Test
+  func aJournalAboveItsLimitOfEntriesIsCutByANewSnapshot() async throws {
+    let folder = Self.makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let persistence = CatalogPersistence(
+      folder: folder, embeddingModelID: Self.modelID, maximumJournalEntries: 2,
+      cutsAJournalLargerThanTheSnapshot: true)
+    let first = await MetadataSearcher<StoredItem>(
+      persistence: persistence, mode: .retrieval,
+      embedder: FakeEmbedder(vectorsByText: Self.vectors), onDiagnostic: { _ in })
+    await first.update(items: Self.catalog)
+    await first.waitForSaves()
+    let snapshot = folder.appendingPathComponent(CatalogFileFormat.snapshotFileName)
+    let firstSnapshot = try Data(contentsOf: snapshot)
+    await first.update(upserting: [StoredItem(id: "late", block: "save my work")])
+    await first.waitForEmbeddings()
+    await first.waitForSaves()
+    // 1 entry is not above the limit of 2: a journal record, the same snapshot.
+    #expect(try Data(contentsOf: snapshot) == firstSnapshot)
+    // 1 + 2 entries is above the limit of 2: a new snapshot.
+    await first.update(upserting: [
+      StoredItem(id: "after", block: "push the branch"),
+      StoredItem(id: "last", block: "commit the staged changes"),
+    ])
+    await first.waitForEmbeddings()
+    await first.waitForSaves()
+    #expect(try Data(contentsOf: snapshot) != firstSnapshot)
+
+    let second = await Self.searcher(in: folder)
+    #expect(await second.index.ids == Self.catalog.map(\.id) + ["late", "after", "last"])
+  }
+
+  @Test
+  func theJournalLimitOfEntriesIsTheMeasuredOne() {
+    // Benchmarks/Results/2026-12-07-journal: the largest measured journal
+    // with a start below 5 s at 100,000 items.
+    #expect(CatalogPersistence.defaultMaximumJournalEntries == 1_000)
+    let persistence = CatalogPersistence(folder: Self.makeFolder(), embeddingModelID: Self.modelID)
+    #expect(persistence.maximumJournalEntries == 1_000)
+  }
+
+  @Test
+  func aJournalLargerThanTheSnapshotIsCutByANewSnapshot() async throws {
+    let folder = Self.makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let first = await Self.searcher(in: folder)
+    await first.update(items: [Self.catalog[0]])
+    await first.waitForEmbeddings()
+    await first.waitForSaves()
+    let snapshot = folder.appendingPathComponent(CatalogFileFormat.snapshotFileName)
+    let journal = folder.appendingPathComponent(CatalogFileFormat.journalFileName)
+    let firstSnapshot = try Data(contentsOf: snapshot)
+    // Each turn appends a record, until the journal is larger than the
+    // snapshot; the save after that writes a new snapshot.
+    var turn = 0
+    while try Data(contentsOf: snapshot) == firstSnapshot {
+      #expect(turn < 100)
+      guard turn < 100 else { break }
+      await first.update(upserting: [StoredItem(id: "deploy", block: "turn \(turn) of the deploy")])
+      await first.waitForEmbeddings()
+      await first.waitForSaves()
+      turn += 1
+    }
+    #expect(turn > 1)
+    #expect(try Data(contentsOf: journal).count <= firstSnapshot.count + 1_024)
+    let second = await Self.searcher(in: folder)
+    #expect(await second.index.block(forID: "deploy") == "turn \(turn - 1) of the deploy")
   }
 
   @Test

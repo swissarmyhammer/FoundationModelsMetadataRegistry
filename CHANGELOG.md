@@ -35,6 +35,10 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Changed
 
+- A stored catalog writes a new snapshot when its journal holds more than 1,000 added or
+  changed entries (before: 4,096), or when the journal is larger than the snapshot (before:
+  64 MiB). At 100,000 items a journal of 4,096 entries made a start of 10.0 s, against the
+  start limit of 5 s (`Benchmarks/Results/2026-12-07-journal`). The stored format is the same.
 - A session item and its messages are one group of `searchGroups`.
 - A cursor holds the matches or the groups that the pages before gave, in place of a count.
   A change of the catalog between two pages gives no match two times. A cursor text of an
