@@ -1,6 +1,6 @@
 ---
-position_column: todo
-position_ordinal: '8480'
+position_column: done
+position_ordinal: ca80
 title: 'Search 5: a long item text is cut for the embedder by the registry, from the real limit'
 ---
 ## Context

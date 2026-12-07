@@ -1,6 +1,6 @@
 ---
-position_column: todo
-position_ordinal: '8580'
+position_column: done
+position_ordinal: cb80
 title: 'Search 6: the index is the cache; no caller keeps a cache or sets weights'
 ---
 ## Why
