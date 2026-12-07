@@ -46,7 +46,7 @@ An item has two kinds of text, and each ranking signal reads the kind that it is
 | Short metadata | `id`, `name`, `tags`, `aliases`, and each other text value of the metadata | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
 | Long text | `description` and the body of the item | BM25 and the embedding. No trigram. |
 
-The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. An item with no long text is not embedded: it is found by its short metadata only.
+The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. A query that is longer than the input limit of the embedder is also cut into parts. The best pair of a query part and a text part counts. An item with no long text is not embedded: it is found by its short metadata only.
 
 The items that have each word of the query come first. A word is a whole word of a short text or of the long text, so `main` is before `keychain`, which shares only letters with it. This applies when the BM25 signal and the trigram signal are both in use. With one of them alone, the caller asks for the order of that signal.
 

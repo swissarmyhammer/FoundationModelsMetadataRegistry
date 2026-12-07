@@ -150,10 +150,7 @@ extension MetadataSearcher {
       let batch = await index.embedPendingEntries(
         with: embedder, source: source, limit: Self.embedChunkSize, onDiagnostic: onDiagnostic)
     else { return false }
-    if !batch.knowsTokenLimit, !didReportUnknownTokenLimit {
-      didReportUnknownTokenLimit = true
-      onDiagnostic(.embeddingTokenLimitUnknown)
-    }
+    if !batch.knowsTokenLimit { reportUnknownTokenLimit() }
     index.merge(batch)
     store?.save(index)
     return true
@@ -246,7 +243,7 @@ extension MetadataSearcher {
     let snapshot: MetadataIndex<Item>
 
     /// The vector of the query, or `nil` when the cosine signal did not rank.
-    var queryVector: PreparedQueryVector?
+    var queryVectors: PreparedQueryVectors?
 
     /// The order of an answer. The retrieval tier can rank each item of a large
     /// catalog, so it gives positions, and makes no match that nobody reads.

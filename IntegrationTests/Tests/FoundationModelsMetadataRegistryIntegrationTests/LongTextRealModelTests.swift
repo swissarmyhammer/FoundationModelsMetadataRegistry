@@ -107,4 +107,31 @@ struct LongTextRealModelTests {
     #expect(page.hits.map(\.id).first == "long-with", "the ranking was \(page.hits.map(\.id))")
     #expect(page.hits.count == items.count)
   }
+
+  @Test("the last sentence of a query that is longer than the limit finds its item")
+  func theLastPartOfALongQueryIsFound() async throws {
+    let embedder = RecordingEmbedder(
+      base: PooledEmbedder(ref: Self.model, pool: ModelPool(loader: CoreMLModelLoader())))
+    let limit = try #require(try await embedder.tokenLimit())
+    let items = [
+      Output(id: "files", text: "Lists the files and folders in a directory."),
+      Output(id: "email", text: "Sends an electronic mail message to a contact."),
+      Output(id: "weather", text: Self.lastSentence),
+    ]
+    let searcher = MetadataSearcher(
+      items: items, mode: .retrieval, signals: [.cosine], embedder: embedder)
+    await searcher.waitForEmbeddings()
+    let query = try await Self.longFiller(limit: limit, embedder: embedder) + "\n\n" + Self.query
+
+    let hits = try await searcher.search(
+      query: SearchQuery(parsing: query, timeZone: .gmt), limit: items.count, snippetLength: nil
+    ).hits
+
+    let parts = embedder.record.texts.withLock { Array($0.dropFirst(items.count)) }
+    let counts = try await embedder.tokenCounts(of: parts)
+    #expect(parts.count > 1)
+    #expect(counts.count == parts.count && counts.allSatisfy { $0 <= limit })
+    #expect(parts.last?.hasSuffix(Self.query) == true)
+    #expect(hits.map(\.id).first == "weather", "the ranking was \(hits.map(\.id))")
+  }
 }

@@ -8,7 +8,7 @@ import Foundation
 ///   best text is the score of the item.
 /// - BM25: the formula and the constants of `BM25Corpus`, over the long texts.
 /// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential `Float`
-///   arithmetic, over the parts of the long text. The best part is the score.
+///   arithmetic, over the parts of the query and of the long text. The best pair is the score.
 ///
 /// **The fusion is the rule "best kind".** Each list gives an item its
 /// reciprocal rank, `1 / (RRF.k + rank)`. The short value is the one of the
@@ -66,7 +66,7 @@ enum RetrievalScorer {
   /// - Parameters:
   ///   - index: the index to rank.
   ///   - query: the search query.
-  ///   - queryVector: the embedding of the query, or `nil` to rank with no
+  ///   - queryVectors: the vectors of the parts of the query, or `nil` to rank with no
   ///     cosine signal.
   ///   - signals: the signals in use.
   ///   - limit: the maximum count of positions to return.
@@ -78,7 +78,7 @@ enum RetrievalScorer {
   static func topMatches<Item>(
     in index: MetadataIndex<Item>,
     query: String,
-    queryVector: PreparedQueryVector?,
+    queryVectors: PreparedQueryVectors?,
     signals: Set<SearchSignal>,
     limit: Int,
     candidates: [Int]? = nil,
@@ -126,8 +126,8 @@ enum RetrievalScorer {
         }
         outputs.hasEachWord[position] =
           wordIDs?.allSatisfy(entry.features.contains(termID:)) ?? false
-        if let queryVector,
-          let score = index.vectors.bestPart(slot: slot, query: queryVector)?.score
+        if let queryVectors,
+          let score = index.vectors.bestPart(slot: slot, query: queryVectors)?.score
         {
           outputs.cosine[position] = score
           outputs.hasCosine[position] = true
@@ -145,7 +145,7 @@ enum RetrievalScorer {
       signals.contains(.bm25)
       ? [ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil }] : []
     let meaning =
-      queryVector != nil && signals.contains(.cosine)
+      queryVectors != nil && signals.contains(.cosine)
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
     let fused = fuse(kinds: [short, words + meaning], count: count) { hasEachWord[$0] }
     return fused.order.prefix(limit).map { position in

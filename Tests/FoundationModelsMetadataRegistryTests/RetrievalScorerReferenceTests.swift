@@ -166,7 +166,7 @@ struct RetrievalScorerReferenceTests {
     let expected = reference(
       index, query: query, queryVector: queryVector, signals: signals, limit: limit)
     let scored = RetrievalScorer.topMatches(
-      in: index, query: query, queryVector: queryVector.map(PreparedQueryVector.init),
+      in: index, query: query, queryVectors: queryVector.map { PreparedQueryVectors([$0]) },
       signals: signals, limit: limit)
 
     #expect(scored.map { index.ids[$0.position] } == expected.map(\.id), "query: \(query)")

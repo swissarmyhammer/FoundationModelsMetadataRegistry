@@ -133,7 +133,7 @@ extension MetadataSearcher {
 
     /// The vector of the ranking text, for the part that a snippet shows, or
     /// `nil` when the cosine signal did not rank.
-    let queryVector: PreparedQueryVector?
+    let queryVectors: PreparedQueryVectors?
 
     /// The keys of the query that no item has.
     let unknownKeys: [String]
@@ -202,8 +202,9 @@ extension MetadataSearcher {
     private func bestPartStart(
       _ slot: Int, entry: MetadataIndex<Item>.Entry, in longText: String,
     ) -> Int {
-      guard let queryVector, entry.digests.embeddedText == entry.digests.indexedText,
-        let part = index.vectors.bestPart(slot: slot, query: queryVector), part.range.lowerBound > 0
+      guard let queryVectors, entry.digests.embeddedText == entry.digests.indexedText,
+        let part = index.vectors.bestPart(slot: slot, query: queryVectors),
+        part.range.lowerBound > 0
       else { return 0 }
       let start = longText.utf8.index(longText.startIndex, offsetBy: part.range.lowerBound)
       return longText.distance(from: longText.startIndex, to: start)
@@ -236,11 +237,11 @@ extension MetadataSearcher {
 
     func result(
       _ tier: SearchTier, _ signals: [RegistryTelemetry.Signal], _ index: MetadataIndex<Item>,
-      _ slots: [Int], queryVector: PreparedQueryVector? = nil,
+      _ slots: [Int], queryVectors: PreparedQueryVectors? = nil,
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, offset: offset,
-        fingerprint: fingerprint, queryTokens: queryTokens, queryVector: queryVector,
+        fingerprint: fingerprint, queryTokens: queryTokens, queryVectors: queryVectors,
         unknownKeys: plan.unknownKeys(in: index, visible: visible))
     }
 
@@ -272,7 +273,7 @@ extension MetadataSearcher {
       slots += plan.listed(others, in: answer.snapshot)
     }
     return result(
-      answer.tier, answer.signals, answer.snapshot, slots, queryVector: answer.queryVector)
+      answer.tier, answer.signals, answer.snapshot, slots, queryVectors: answer.queryVectors)
   }
 
   /// Ranks the candidates with a tier. With `.auto`, the retrieval tier

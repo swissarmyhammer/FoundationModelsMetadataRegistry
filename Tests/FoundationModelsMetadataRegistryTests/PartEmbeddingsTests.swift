@@ -12,7 +12,7 @@ import Testing
   @Test func theBestPartGivesTheScoreOfTheEntry() {
     var embeddings = PartEmbeddings()
     embeddings.set([part("a", 0..<5, [1, 0]), part("b", 5..<9, [0, 1])], slot: 0)
-    let best = embeddings.bestPart(slot: 0, query: PreparedQueryVector([0, 2]))
+    let best = embeddings.bestPart(slot: 0, query: PreparedQueryVectors([[0, 2]]))
     #expect(best == PartEmbeddings.BestPart(score: 1, range: 5..<9))
     #expect(embeddings.count == 1)
   }
@@ -20,7 +20,7 @@ import Testing
   @Test func theFirstOfTwoEqualPartsIsTheBest() {
     var embeddings = PartEmbeddings()
     embeddings.set([part("a", 0..<5, [1, 0]), part("b", 5..<9, [1, 0])], slot: 0)
-    #expect(embeddings.bestPart(slot: 0, query: PreparedQueryVector([1, 0]))?.range == 0..<5)
+    #expect(embeddings.bestPart(slot: 0, query: PreparedQueryVectors([[1, 0]]))?.range == 0..<5)
   }
 
   @Test func anEntryWithNoPartsHasNoScore() {
@@ -29,7 +29,7 @@ import Testing
     for slot in [0, 1, 3] {
       #expect(!embeddings.hasParts(slot: slot))
       #expect(embeddings.parts(slot: slot).isEmpty)
-      #expect(embeddings.bestPart(slot: slot, query: PreparedQueryVector([1, 0])) == nil)
+      #expect(embeddings.bestPart(slot: slot, query: PreparedQueryVectors([[1, 0]])) == nil)
     }
     #expect(embeddings.count == 1)
   }

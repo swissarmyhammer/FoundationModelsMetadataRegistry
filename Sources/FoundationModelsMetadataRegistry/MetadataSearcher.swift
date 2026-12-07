@@ -153,7 +153,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   var reloadEmbedLoop: ReloadEmbedLoop
 
   /// Whether this searcher reported `.embeddingTokenLimitUnknown`. It reports
-  /// this one time, and not for each embed chunk.
+  /// this one time, and not for each embed chunk and each query.
   var didReportUnknownTokenLimit = false
 
   /// The stored catalog that this searcher saves to after each change and

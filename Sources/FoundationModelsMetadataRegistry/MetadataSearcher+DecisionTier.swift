@@ -97,14 +97,14 @@ extension MetadataSearcher {
     guard limit > 0, !index.ids.isEmpty else {
       return TierAnswer(tier: .decision, signals: [], order: .matches([]), snapshot: index)
     }
-    let queryVector = await queryVector(for: intent)
+    let queryVectors = await queryVectors(for: intent)
     let snapshot = index
     let positions = filter?(snapshot) ?? Array(snapshot.ids.indices)
     guard !positions.isEmpty else {
       return TierAnswer(tier: .decision, signals: [], order: .matches([]), snapshot: snapshot)
     }
     let retrieval = rankRetrieval(
-      intent: intent, queryVector: queryVector, limit: snapshot.count, over: snapshot,
+      intent: intent, queryVectors: queryVectors, limit: snapshot.count, over: snapshot,
       candidates: positions)
     let candidates = Self.candidates(
       at: positions, in: snapshot, retrievalMatches: retrieval.matches)

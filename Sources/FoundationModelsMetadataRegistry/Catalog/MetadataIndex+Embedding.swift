@@ -316,6 +316,25 @@ extension MetadataIndex {
     return (parts, knowsTokenLimit)
   }
 
+  /// Cuts a query into parts as `embeddedParts(of:with:)` cuts the text of an
+  /// entry, and embeds them in one embedder call.
+  ///
+  /// - Parameters:
+  ///   - query: the query.
+  ///   - embedder: the embedder.
+  /// - Returns: the vector of each part, and whether the embedder knows its token
+  ///   limit.
+  /// - Throws: what `embeddedParts(of:with:)` throws.
+  static func embeddedParts(
+    ofQuery query: String, with embedder: any PooledEmbedding,
+  ) async throws -> (vectors: [[Float]], knowsTokenLimit: Bool) {
+    let ranges = try await partRanges(of: [query], with: embedder)?.first
+    let texts = ranges?.map { String(query[$0]) } ?? [query]
+    let vectors = try await embedder.embed(texts: texts)
+    guard vectors.count == texts.count else { throw EmbedVectorCountMismatch() }
+    return (vectors, ranges != nil)
+  }
+
   /// The ranges of the parts of each text, from the token limit of the
   /// embedder.
   ///
@@ -349,12 +368,12 @@ extension MetadataIndex {
   }
 }
 
-/// Thrown inside a catalog embed when an embedder that can count tokens does not
+/// Thrown inside an embed when an embedder that can count tokens does not
 /// give one count for each text. The embed span records it as the failure of the
 /// embed.
 struct EmbedTokenCountMismatch: Error {}
 
-/// Thrown inside a catalog embed when the embedder gives a count of vectors
+/// Thrown inside an embed when the embedder gives a count of vectors
 /// other than the count of texts that it got. The embed span records it as
 /// the failure of the embed.
 struct EmbedVectorCountMismatch: Error {}

@@ -29,7 +29,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   two kinds gives the place. A sort by the deprecated `Match.score` is not this order.
 - The stored format has version 3. A stored catalog of an older version is dropped, and the
   next update embeds it one time.
-- A text that is longer than the limit of the embedder has one vector for each part.
+- A text or a query that is longer than the limit of the embedder has one vector for each
+  part. The best pair of parts counts.
 - An update and the first search do not wait for the embed. A search after an update has
   the new items.
 - Live searchers with the same items share their work, and with the same embedder they

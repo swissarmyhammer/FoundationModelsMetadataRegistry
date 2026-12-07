@@ -6,8 +6,8 @@ import Tracing
 extension MetadataSearcher {
   /// Runs the `.retrieval` tier over the live `index`.
   ///
-  /// The query is embedded first (`queryVector(for:)`), which can suspend.
-  /// Then `rankRetrieval(intent:queryVector:limit:over:)` ranks the live
+  /// The query is embedded first (`queryVectors(for:)`), which can suspend.
+  /// Then `rankRetrieval(intent:queryVectors:limit:over:)` ranks the live
   /// `index` with no suspension, so a concurrent `update(items:)` cannot
   /// change the index during the rank, and the search keeps no copy of the
   /// index across a suspension.
@@ -28,9 +28,9 @@ extension MetadataSearcher {
     guard limit > 0, !index.ids.isEmpty else {
       return TierAnswer(tier: .retrieval, signals: [], order: .positions([]), snapshot: index)
     }
-    let queryVector = await queryVector(for: intent)
+    let queryVectors = await queryVectors(for: intent)
     return rankRetrieval(
-      intent: intent, queryVector: queryVector, limit: limit, over: index,
+      intent: intent, queryVectors: queryVectors, limit: limit, over: index,
       candidates: candidates?(index))
   }
 
@@ -51,7 +51,7 @@ extension MetadataSearcher {
   ///
   /// - Parameters:
   ///   - intent: the search query.
-  ///   - queryVector: the embedding of the query, or `nil` to rank with no
+  ///   - queryVectors: the vectors of the parts of the query, or `nil` to rank with no
   ///     cosine signal.
   ///   - limit: the maximum number of matches to return.
   ///   - index: the index to rank. Each `Match` takes its block and its
@@ -61,7 +61,7 @@ extension MetadataSearcher {
   ///   signals that ranked them.
   func rankRetrieval(
     intent: String,
-    queryVector: PreparedQueryVector?,
+    queryVectors: PreparedQueryVectors?,
     limit: Int,
     over index: MetadataIndex<Item>,
     candidates: [Int]? = nil,
@@ -78,16 +78,16 @@ extension MetadataSearcher {
       span.attributes[RegistryTelemetry.AttributeKey.rankCandidateCount] = candidateCount
       return RegistryTelemetry.rankTimer(for: .hybrid).measure {
         RetrievalScorer.topMatches(
-          in: index, query: intent, queryVector: queryVector, signals: signals, limit: limit,
+          in: index, query: intent, queryVectors: queryVectors, signals: signals, limit: limit,
           candidates: candidates)
       }
     }
     return TierAnswer(
       tier: .retrieval,
-      signals: Self.retrievalSignals(signals, rankedCosine: queryVector != nil),
+      signals: Self.retrievalSignals(signals, rankedCosine: queryVectors != nil),
       order: .positions(scored),
       snapshot: index,
-      queryVector: queryVector,
+      queryVectors: queryVectors,
     )
   }
 
@@ -99,7 +99,7 @@ extension MetadataSearcher {
   ///
   /// - Parameters:
   ///   - inUse: the signals of the searcher.
-  ///   - rankedCosine: whether `queryVector(for:)` gave a vector.
+  ///   - rankedCosine: whether `queryVectors(for:)` gave a vector.
   /// - Returns: the signals that ranked.
   private static func retrievalSignals(_ inUse: Set<SearchSignal>, rankedCosine: Bool)
     -> [RegistryTelemetry.Signal]
@@ -137,20 +137,35 @@ extension MetadataSearcher {
   /// BM25 + trigram. Each item with an embedding gets its real score, and
   /// each one ranks, also a zero or negative score.
   ///
+  /// A query that is longer than the token limit of the embedder is cut into
+  /// parts, as the text of an item is, and all parts go to the embedder in one
+  /// call. The best pair of a query part and an item part is the score of the item.
+  /// An embedder that does not know its limit gets the whole query, and the
+  /// searcher reports `.embeddingTokenLimitUnknown` one time.
+  ///
   /// - Parameter intent: the search query.
-  /// - Returns: the prepared query vector, or `nil` to skip the cosine signal.
-  func queryVector(for intent: String) async -> PreparedQueryVector? {
+  /// - Returns: the prepared vectors, or `nil` to skip the cosine signal.
+  func queryVectors(for intent: String) async -> PreparedQueryVectors? {
     guard signals.contains(.cosine) else { return nil }
     // A catalog with only short metadata has nothing to embed. This is not a
     // degradation, so it is not reported.
     guard index.countOfTextsToEmbed > 0 else { return nil }
     guard let embedder, index.hasEmbeddings,
-      let queryEmbedding = try? await embedder.embed(texts: [intent]).first
+      let query = try? await MetadataIndex<Item>.embeddedParts(ofQuery: intent, with: embedder)
     else {
       onDiagnostic(.embeddingUnavailable)
       return nil
     }
-    return PreparedQueryVector(queryEmbedding)
+    if !query.knowsTokenLimit { reportUnknownTokenLimit() }
+    return PreparedQueryVectors(query.vectors)
+  }
+
+  /// Reports one time that the embedder does not know its token limit, or cannot
+  /// count tokens.
+  func reportUnknownTokenLimit() {
+    guard !didReportUnknownTokenLimit else { return }
+    didReportUnknownTokenLimit = true
+    onDiagnostic(.embeddingTokenLimitUnknown)
   }
 
   /// Maps the scored positions back into this package's typed `Match<Item>`es.

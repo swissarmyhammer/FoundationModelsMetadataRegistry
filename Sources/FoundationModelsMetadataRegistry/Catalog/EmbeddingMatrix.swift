@@ -167,6 +167,20 @@ struct EmbeddingMatrix: Sendable {
   }
 }
 
+/// The vectors of the parts of a query. A query in the token limit of the embedder
+/// has one part.
+struct PreparedQueryVectors: Sendable {
+  /// The vector of each part, in the order of the query.
+  let parts: [PreparedQueryVector]
+
+  /// Prepares the vectors of the parts of a query.
+  ///
+  /// - Parameter vectors: the vector of each part, in the order of the query.
+  init(_ vectors: [[Float]]) {
+    parts = vectors.map(PreparedQueryVector.init)
+  }
+}
+
 /// A query vector with its squared magnitude, computed one time for each
 /// search.
 struct PreparedQueryVector: Sendable {

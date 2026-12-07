@@ -12,6 +12,8 @@ import Testing
   struct LimitedEmbedder: PooledEmbedding {
     static let needle: [Float] = [1, 0]
     static let other: [Float] = [0, 1]
+    /// The vector of the text `opposite`: no other text is near it.
+    static let opposite: [Float] = [0, -1]
     static let query = "zzz"
 
     var limit: Int?
@@ -20,7 +22,10 @@ import Testing
 
     func embed(texts: [String]) async throws -> [[Float]] {
       counter.record(texts)
-      return texts.map { $0.contains("needle") || $0 == Self.query ? Self.needle : Self.other }
+      return texts.map {
+        if $0 == "opposite" { return Self.opposite }
+        return $0.contains("needle") || $0 == Self.query ? Self.needle : Self.other
+      }
     }
 
     func tokenLimit() async throws -> Int? { limit }
@@ -66,6 +71,54 @@ import Testing
 
     #expect(matches.map(\.id) == ["long", "short"])
     #expect(matches.first?.rankSignals?.cosine == 1.0)
+  }
+
+  // MARK: - A long query
+
+  /// Only the last part of the query means the item. The other item has no vector
+  /// in common with a part of the query, and no keyword signal is in use.
+  @Test func aQueryWhoseLastPartMeansAnItemFindsTheItem() async throws {
+    let items = [
+      StoredItem(id: "opposite", block: "opposite"), StoredItem(id: "target", block: "the needle"),
+    ]
+    let embedder = LimitedEmbedder(limit: Self.limit)
+    let searcher = MetadataSearcher(
+      items: items, mode: .retrieval, signals: [.cosine], embedder: embedder)
+    await searcher.waitForEmbeddings()
+    let parts = ["q1 q2 q3 ", "q4 q5 q6 ", "q7 needle"]
+
+    let matches = try await searcher.matches(intent: parts.joined(), limit: 5)
+
+    #expect(embedder.counter.batches.last == parts)
+    #expect(embedder.counter.batches.count == 2)
+    #expect(matches.map(\.id) == ["target", "opposite"])
+    #expect(matches.map { $0.rankSignals?.cosine } == [1.0, 0.0])
+  }
+
+  @Test func aQueryInTheLimitIsOneText() async throws {
+    let embedder = LimitedEmbedder(limit: Self.limit)
+    let searcher = MetadataSearcher(
+      items: [StoredItem(id: "a", block: "alpha")], mode: .retrieval, embedder: embedder)
+    await searcher.waitForEmbeddings()
+
+    _ = try await searcher.matches(intent: "one two three", limit: 5)
+
+    #expect(embedder.counter.batches == [["alpha"], ["one two three"]])
+  }
+
+  @Test func anEmbedderWithNoKnownLimitGetsTheWholeQueryAndIsReportedOneTime() async throws {
+    let recorder = DiagnosticRecorder()
+    let embedder = LimitedEmbedder(limit: nil)
+    let searcher = MetadataSearcher(
+      items: [StoredItem(id: "a", block: "alpha")], mode: .retrieval, embedder: embedder,
+      onDiagnostic: { recorder.record($0) })
+    await searcher.waitForEmbeddings()
+
+    _ = try await searcher.matches(intent: Self.longText, limit: 5)
+    _ = try await searcher.matches(intent: Self.longText, limit: 5)
+
+    #expect(embedder.counter.batches == [["alpha"], [Self.longText], [Self.longText]])
+    #expect(recorder.diagnostics.filter { $0 == .embeddingTokenLimitUnknown }.count == 1)
   }
 
   @Test("the part sizes follow the limit", arguments: [(3, 3), (6, 2), (9, 1), (nil, 1)])

@@ -93,20 +93,23 @@ struct PartEmbeddings: Sendable {
     if !stored.isEmpty { count += 1 }
   }
 
-  /// The best part of an entry for a query. Of two equal parts, the first
-  /// one in the text is the best.
+  /// The best part of an entry for a query: the part of the best pair of a query
+  /// part and an entry part. Of two equal parts, the first one in the text is the
+  /// best.
   ///
   /// - Parameters:
   ///   - slot: the slot of the entry.
-  ///   - query: the vector of the query.
+  ///   - query: the vectors of the query.
   /// - Returns: the best part, or `nil` when the entry is not embedded.
-  func bestPart(slot: Int, query: PreparedQueryVector) -> BestPart? {
+  func bestPart(slot: Int, query: PreparedQueryVectors) -> BestPart? {
     guard slot < partsBySlot.count else { return nil }
     var best: BestPart?
     for part in partsBySlot[slot] {
-      guard let score = matrix.cosineScore(slot: part.row, query: query) else { continue }
-      if best.map({ score > $0.score }) ?? true {
-        best = BestPart(score: score, range: part.range)
+      for queryPart in query.parts {
+        guard let score = matrix.cosineScore(slot: part.row, query: queryPart) else { continue }
+        if best.map({ score > $0.score }) ?? true {
+          best = BestPart(score: score, range: part.range)
+        }
       }
     }
     return best
