@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m98b0daaj399pq4ctjrb1nxf
+  text: 'Also measure on the quiet computer: (1) the short text rule (`ShortTextMatch`, de0f02a), which reads the short texts of each item with a shared trigram; (2) a search with `canSeeTarget:` (ad82d0a) where each item has a hidden reference; (3) a key of the parent against a key of the item. Runs on 2026-12-06 and 2026-12-07 had a load of 60 to 140, so no limit result of them counts.'
+  timestamp: 2026-12-07T13:27:34.986791+00:00
 position_column: todo
 position_ordinal: '8880'
 title: Measure the scale benchmark again on a quiet computer
