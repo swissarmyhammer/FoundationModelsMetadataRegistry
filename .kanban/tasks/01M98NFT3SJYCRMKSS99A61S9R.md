@@ -1,8 +1,19 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8880'
+comments:
+- actor: claude-code
+  id: 01m98pxbhenphhhgsfmwbk1ztm
+  text: |-
+    ### Result — done
+    - Profile (one start, 205 records, 504688b): ~66 % of the load thread copied the `entries` array of the index (copy on write in `MetadataIndex.store`) and destroyed the old index after each record. Token work of the records: 779 of 3,349 samples.
+    - Correction: `CatalogStore.apply(_:to:)` takes the index `inout`; each check that can fail comes before the first change. Test `aRecordWithAnItemThatDoesNotDecodeChangesNothing`. 425 tests pass. No format change.
+    - Measured (`Benchmarks/Results/2026-12-07-journal-replay`, load 15.6 -> 13.7 on 30 cores): start 0.73 / 1.18 / 2.24 / 7.41 s at 0 / 1,000 / 4,096 / 16,000 entries; ~8 ms for each record of 20 entries.
+    - Decision of the coordinator (swissarmyhammer-92): limit 4,096 entries (largest measured journal below 5 s; margin 55 %; four times fewer cuts of 662 MiB than 1,000). The code, the test, README.md and the result README say that the value holds for the measured replay cost and must be measured again when the record size or the replay changes.
+    - Review: clean (0 findings) on the replay change and on the limit change.
+  timestamp: 2026-12-07T16:55:37.774844+00:00
+position_column: done
+position_ordinal: cf80
 title: A journal replay costs in proportion to the record, not to the catalog
 ---
 ## Why

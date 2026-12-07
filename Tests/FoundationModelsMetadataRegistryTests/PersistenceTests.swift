@@ -174,11 +174,13 @@ struct PersistenceTests {
 
   @Test
   func theJournalLimitOfEntriesIsTheMeasuredOne() {
-    // Benchmarks/Results/2026-12-07-journal: the largest measured journal
-    // with a start below 5 s at 100,000 items.
-    #expect(CatalogPersistence.defaultMaximumJournalEntries == 1_000)
+    // Benchmarks/Results/2026-12-07-journal-replay: the largest measured
+    // journal with a start below 5 s at 100,000 items, for a replay of
+    // approximately 8 ms for each record of 20 entries. A change of this
+    // value needs a new measurement.
+    #expect(CatalogPersistence.defaultMaximumJournalEntries == 4_096)
     let persistence = CatalogPersistence(folder: Self.makeFolder(), embeddingModelID: Self.modelID)
-    #expect(persistence.maximumJournalEntries == 1_000)
+    #expect(persistence.maximumJournalEntries == 4_096)
   }
 
   @Test
@@ -376,6 +378,47 @@ struct PersistenceTests {
     await second.waitForSaves()
     let third = await Self.searcher(in: folder)
     #expect(await third.index.ids == Self.catalog.map(\.id) + ["late", "after"])
+  }
+
+  @Test
+  func aRecordWithAnItemThatDoesNotDecodeChangesNothing() async throws {
+    let folder = Self.makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let first = await Self.searcher(in: folder)
+    await first.update(items: Self.catalog)
+    await first.waitForEmbeddings()
+    await first.update(upserting: [StoredItem(id: "late", block: "save my work")])
+    await first.waitForEmbeddings()
+    await first.waitForSaves()
+    let journal = folder.appendingPathComponent(CatalogFileFormat.journalFileName)
+    let goodSize = try Data(contentsOf: journal).count
+    // A record with a good digest that removes "deploy" and adds an entry whose
+    // item does not decode. The removal comes first in the record, so a replay
+    // that changes the index before each check would lose "deploy".
+    var payload = CatalogByteWriter()
+    payload.uint32(1)
+    payload.string("deploy")
+    payload.uint32(1)
+    payload.entry(
+      id: "bad", itemJSON: Data("{".utf8), block: "bad", metadata: SearchMetadata([:]),
+      digests: RenderedTextDigests(
+        blockDigest: Data(), indexedTextDigest: Data(), embeddedTextDigest: Data(),
+        metadataDigest: Data()),
+      features: nil, parts: [])
+    payload.uint32(0)
+    var record = CatalogByteWriter()
+    record.uint32(UInt32(payload.bytes.count))
+    payload.bytes.withUnsafeBytes { record.raw(CatalogFileFormat.digest($0)) }
+    record.raw(payload.bytes)
+    let handle = try FileHandle(forWritingTo: journal)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: record.bytes)
+    try handle.close()
+
+    let second = await Self.searcher(in: folder)
+
+    #expect(await second.index.ids == Self.catalog.map(\.id) + ["late"])
+    #expect(try Data(contentsOf: journal).count == goodSize)
   }
 
   @Test

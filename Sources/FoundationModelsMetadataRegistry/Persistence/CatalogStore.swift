@@ -271,10 +271,9 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       goodEnd = reader.offset
       while !reader.isAtEnd {
         guard let record = try? Self.readRecord(&reader),
-          let applied = try? Self.apply(record, to: index)
+          let applied = try? Self.apply(record, to: &index)
         else { break }
-        index = applied.index
-        entries += applied.entries
+        entries += applied
         goodEnd = reader.offset
       }
       return true
@@ -329,28 +328,35 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     return JournalRecord(removed: removed, entries: entries, embeddings: embeddings)
   }
 
-  /// Applies one record to a copy of `index`.
+  /// Applies one record to `index`, in place.
+  ///
+  /// The index is changed in place, so a record costs in proportion to the
+  /// record and not to the catalog: a copy of the index for each record made a
+  /// start with 205 records at 100,000 items take 10 s
+  /// (`Benchmarks/Results/2026-12-07-journal`). Each check that can fail comes
+  /// before the first change, so a damaged record leaves `index` as it was.
   ///
   /// The features of each entry are made again from its item and its
   /// block, in parallel. A replaced entry keeps its place; a new entry goes
   /// to the end.
   ///
-  /// - Returns: the new index and the count of entries of the record.
-  /// - Throws: `CatalogReadError.damaged` when an item does not decode.
-  private static func apply(_ record: JournalRecord, to index: MetadataIndex<Item>) throws
-    -> (index: MetadataIndex<Item>, entries: Int)
+  /// - Returns: the count of entries of the record.
+  /// - Throws: `CatalogReadError.damaged` when an item does not decode; then
+  ///   `index` is not changed.
+  private static func apply(_ record: JournalRecord, to index: inout MetadataIndex<Item>) throws
+    -> Int
   {
-    var index = index
     let items = try decodeItems(record.entries)
     for (entry, item) in zip(record.entries, items) where item.id != entry.id {
       throw CatalogReadError.damaged
     }
-    index.remove(Set(record.removed))
     let prepared = MetadataIndex<Item>.parallelMap(Array(zip(record.entries, items))) {
       PreparedFeatures(
         shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
         longText: $0.1.textForWords(from: $0.0.block))
     }
+    // No check after this line: each change below cannot fail.
+    index.remove(Set(record.removed))
     for ((entry, item), features) in zip(zip(record.entries, items), prepared) {
       index.store(
         Self.indexEntry(
@@ -365,7 +371,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       index.setParts(
         embedding.parts, forID: embedding.id, embeddedTextDigest: embedding.digest)
     }
-    return (index, record.entries.count)
+    return record.entries.count
   }
 
   // MARK: - Save

@@ -196,6 +196,14 @@ A stored catalog of another embedding model id, of an old format, or that is
 damaged, is dropped with a `.storedCatalogDropped` diagnostic, and the next
 update builds it again. A crash keeps the last state that was written.
 
+A save appends the changes to a journal. When the journal holds more than 4,096 added
+or changed entries, or is larger than the snapshot, a save writes a new snapshot of the
+whole catalog. At a start the searcher replays the journal: at 100,000 items a journal
+of 4,096 entries starts in 2.24 s, against a start limit of 5 s. The limit holds for the
+measured replay cost (approximately 8 ms for each record of 20 entries) and must be
+measured again when the size of a record or the replay changes. See
+[`Benchmarks/Results/2026-12-07-journal-replay/`](Benchmarks/Results/2026-12-07-journal-replay/).
+
 ## Install
 
 Add the package to `Package.swift`:

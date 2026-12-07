@@ -47,11 +47,16 @@ public struct CatalogPersistence: Sendable, Equatable {
   /// The count of added or changed entries in the journal above which a
   /// save writes a new snapshot. The start replays each record of the
   /// journal, so this count bounds the time of a start. Source: the scale
-  /// benchmark at 100,000 items (`Benchmarks/Results/2026-12-07-journal`): a
-  /// journal of 1,000 entries started in 4.55 s and one of 4,096 entries in
-  /// 10.0 s, and the start limit is 5 s. 1,000 is the largest measured
-  /// journal with a start below that limit.
-  static let defaultMaximumJournalEntries = 1_000
+  /// benchmark at 100,000 items (`Benchmarks/Results/2026-12-07-journal-replay`):
+  /// a journal of 4,096 entries started in 2.24 s and one of 16,000 entries
+  /// in 7.41 s, and the start limit is 5 s. 4,096 is the largest measured
+  /// journal with a start below that limit (a margin of 55 %). A larger value
+  /// makes fewer cuts, and each cut writes a snapshot of the whole catalog.
+  ///
+  /// The value holds for the measured replay cost: approximately 8 ms for
+  /// each record of 20 entries at 100,000 items. Measure it again when the
+  /// size of a record or the replay changes.
+  static let defaultMaximumJournalEntries = 4_096
 
   /// The journal limit of entries of this folder. Only a measurement
   /// changes it.
