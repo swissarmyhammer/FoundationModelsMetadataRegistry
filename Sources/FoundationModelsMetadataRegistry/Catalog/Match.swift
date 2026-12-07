@@ -13,7 +13,9 @@ public struct Match<Item: SearchableMetadata>: Sendable {
   public let block: String
 
   /// A score in `[0, 1]`, whose meaning follows the tier that made the
-  /// match. A retrieval match carries the fused, normalized score. A
+  /// match. A retrieval match carries the fused, normalized score. The order of
+  /// the matches is not the order of this score: the items with each word of the
+  /// query are first. So do not sort the matches by it. A
   /// selection match carries the model's order as a reciprocal rank: the
   /// first pick scores `1.0`, the n-th pick `1 / n`.
   @available(

@@ -22,7 +22,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 ### Changed
 
 - The ranking. Trigram reads the short metadata, and BM25 and the embedding read the long
-  text. The better rank of the two kinds gives the place.
+  text. The items that have each word of the query are first. Then the better rank of the
+  two kinds gives the place. A sort by the deprecated `Match.score` is not this order.
 - The stored format has version 3. A stored catalog of an older version is dropped, and the
   next update embeds it one time.
 - A text that is longer than the limit of the embedder has one vector for each part.

@@ -102,7 +102,8 @@ struct RetrievalScorerReferenceTests {
     return values
   }
 
-  /// The rule "best kind" in its direct form.
+  /// The items with each word of the query, and then the rule "best kind", in
+  /// their direct form.
   static func reference(
     _ index: MetadataIndex<ParityItem>, query: String, queryVector: [Float]?,
     signals: Set<SearchSignal>,
@@ -138,8 +139,13 @@ struct RetrievalScorerReferenceTests {
     let values = items.indices.map { position in
       max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
     }
+    let readsWords = signals.isSuperset(of: [.bm25, .trigram]) && !queryTokens.isEmpty
+    let hasEachWord = items.indices.map { position in
+      let short = ([items[position].id] + items[position].tags).flatMap(Tokenizer.tokenize(text:))
+      return readsWords && Set(queryTokens).isSubset(of: tokens[position] + short) ? 1 : 0
+    }
     return values.indices.filter { values[$0] > 0 }
-      .sorted { (values[$0], $1) > (values[$1], $0) }
+      .sorted { (hasEachWord[$0], values[$0], $1) > (hasEachWord[$1], values[$1], $0) }
       .prefix(limit)
       .map { position in
         Expected(

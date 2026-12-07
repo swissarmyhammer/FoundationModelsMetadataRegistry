@@ -210,7 +210,8 @@ each noun. A domain gives it; the package does not get it from the block.
 
 > *(Superseded in part, 2026-12-06 — decision #18. The fields of the signals, the sum of
 > the reciprocal ranks and the weights below are not current. Trigram reads each short
-> text. BM25 and the embedding read the long text. The rule "best kind" fuses them.)*
+> text. BM25 and the embedding read the long text. The items with each word of the
+> query are first, and then the rule "best kind" fuses the signals.)*
 
 Three independent signals per query, each producing a **ranking**, fused by rank —
 never by raw score (the scales are incomparable: BM25 unbounded, Dice aggregate can
@@ -984,6 +985,14 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     one half of the items has a long text, with the embedding, a mean reciprocal rank of
     0.52 for the sum and 0.90 for "best kind". Where each item has a long text, it is 0.89
     and 0.91. A paraphrase is weak with each rule.
+
+    **The items with each word of the query are before the others.** "Best kind" alone
+    reads only ranks, so a first place in the trigram list is equal to a first place in the
+    BM25 list. FoundationModelsRules found the fault: for `main branch`, the id
+    `keychain-access` (the letters `ain`) was before the text "Never push to the main
+    branch." No cell of the measurement is worse with this rule. A count of words at a tie,
+    and the rank of the other kind at a tie, were measured too. Each has worse cells, so the
+    catalog order decides at a tie. The rule applies when BM25 and trigram are both in use.
 
     `k = 60` is from the pilot test of Cormack, Clarke and Buettcher (SIGIR 2009). Their
     ranks start at 1, and the ranks here start at 0. The ranking does not change for this

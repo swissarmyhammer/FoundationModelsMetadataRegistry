@@ -17,6 +17,13 @@ import Foundation
 /// an item with no long text, or with no metadata that matches, is not behind
 /// an item that is in more lists. There is no weight and no threshold.
 ///
+/// **The items that have each word of the query are first.** A word is a whole
+/// token, in a short text or in the long text. Without this, the first place of
+/// the trigram list is equal to the first place of the BM25 list, also when the
+/// short text shares only letters with the query: `main` and `keychain`. This
+/// applies when BM25 and trigram are both in use. At the same value, the catalog
+/// order decides.
+///
 /// The source of the rule is a measurement: `MixedCatalogBenchmark` of the
 /// `Benchmarks` package, with its result in
 /// `Benchmarks/Results/2026-12-06-mixed-catalog`. The catalog is the labeled
@@ -82,6 +89,7 @@ enum RetrievalScorer {
     let terms = queryTerms(query, in: index)
     let averageLength =
       Double(index.lexicon.totalLength) / Double(max(1, index.lexicon.documentCount))
+    let wordIDs = signals.isSuperset(of: [.bm25, .trigram]) ? wordIDs(query, in: index) : nil
     let trigramSet = Trigram.canonicalTrigramSet(text: query)
     let trigramIDs = trigramSet.compactMap { index.lexicon.trigramID($0) }.sorted()
     let queryTrigramCount = trigramSet.count
@@ -90,7 +98,9 @@ enum RetrievalScorer {
     let trigram = UnsafeMutableBufferPointer<Double>.allocate(capacity: count)
     let cosine = UnsafeMutableBufferPointer<Double>.allocate(capacity: count)
     let hasCosine = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
+    let hasEachWord = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
     defer {
+      hasEachWord.deallocate()
       bm25.deallocate()
       trigram.deallocate()
       cosine.deallocate()
@@ -98,7 +108,8 @@ enum RetrievalScorer {
     }
     let outputs = (
       bm25: SendableBuffer(bm25), trigram: SendableBuffer(trigram),
-      cosine: SendableBuffer(cosine), hasCosine: SendableBuffer(hasCosine)
+      cosine: SendableBuffer(cosine), hasCosine: SendableBuffer(hasCosine),
+      hasEachWord: SendableBuffer(hasEachWord)
     )
 
     ParallelWork.forEachChunk(count: count) { range in
@@ -113,6 +124,8 @@ enum RetrievalScorer {
           outputs.trigram[position] = trigramScore(
             words, queryIDs: trigramIDs, queryCount: queryTrigramCount)
         }
+        outputs.hasEachWord[position] =
+          wordIDs?.allSatisfy(entry.features.contains(termID:)) ?? false
         if let queryVector,
           let score = index.vectors.bestPart(slot: slot, query: queryVector)?.score
         {
@@ -134,7 +147,7 @@ enum RetrievalScorer {
     let meaning =
       queryVector != nil && signals.contains(.cosine)
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
-    let fused = fuse(kinds: [short, words + meaning], count: count)
+    let fused = fuse(kinds: [short, words + meaning], count: count) { hasEachWord[$0] }
     return fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
@@ -143,6 +156,14 @@ enum RetrievalScorer {
           bm25: bm25[position], trigram: trigram[position], cosine: cosine[position]),
       )
     }
+  }
+
+  /// The ids of the words of `query`, or `nil` when no entry can have each word:
+  /// the query has no word, or the lexicon does not have one of them.
+  private static func wordIDs<Item>(_ query: String, in index: MetadataIndex<Item>) -> [UInt32]? {
+    let words = Set(Tokenizer.tokenize(text: query))
+    let ids = words.compactMap { index.lexicon.termID($0) }
+    return ids.isEmpty || ids.count < words.count ? nil : ids
   }
 
   /// The distinct terms of `query` that some long text has, in the order of
@@ -269,9 +290,13 @@ enum RetrievalScorer {
   /// - Parameters:
   ///   - kinds: the rankings in use of each kind of text.
   ///   - count: the count of positions.
+  ///   - isFirst: whether a position is before each position for which this is
+  ///     `false`.
   /// - Returns: the value of each position, from 0 to 1, and the ranked
-  ///   positions by descending value, then ascending position.
-  private static func fuse(kinds: [[[Int]]], count: Int) -> (scores: [Double], order: [Int]) {
+  ///   positions: by `isFirst`, then descending value, then ascending position.
+  private static func fuse(kinds: [[[Int]]], count: Int, isFirst: (Int) -> Bool)
+    -> (scores: [Double], order: [Int])
+  {
     var best = [Double](repeating: 0.0, count: count)
     for rankings in kinds {
       var sum = [Double](repeating: 0.0, count: count)
@@ -286,7 +311,10 @@ enum RetrievalScorer {
       }
     }
     var order = (0..<count).filter { best[$0] > 0.0 }
-    order.sort { best[$0] != best[$1] ? best[$0] > best[$1] : $0 < $1 }
+    order.sort {
+      if isFirst($0) != isFirst($1) { return isFirst($0) }
+      return best[$0] != best[$1] ? best[$0] > best[$1] : $0 < $1
+    }
     return (best, order)
   }
 }

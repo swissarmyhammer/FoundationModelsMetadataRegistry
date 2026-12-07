@@ -38,7 +38,9 @@ An item has two kinds of text, and each ranking signal reads the kind that it is
 
 The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. An item with no long text is not embedded: it is found by its short metadata only.
 
-The order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. The source of the rule is the measurement in `Benchmarks/Results/2026-12-06-mixed-catalog`.
+The items that have each word of the query come first. A word is a whole word of a short text or of the long text, so `main` is before `keychain`, which shares only letters with it. This applies when the BM25 signal and the trigram signal are both in use. With one of them alone, the caller asks for the order of that signal.
+
+Then the order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. When two items have the same value, the one that is earlier in the catalog comes first. The source of the two rules is the measurement in `Benchmarks/Results/2026-12-06-mixed-catalog`.
 
 A paraphrase shares no word with the item that it means. The retrieval tier is weak for it with each rule that was measured. The selection tier and the decision tier are for such a query.
 

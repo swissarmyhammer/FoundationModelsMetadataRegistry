@@ -112,6 +112,20 @@ import Testing
     #expect(firstIDs.contains("short"))
   }
 
+  /// FoundationModelsRules found this problem: `main` and `keychain` share the
+  /// letters `ain`, and the id was before the text that has each word.
+  @Test(arguments: ["main branch", "main"])
+  func anItemWithEachWordIsBeforeAnItemThatSharesOnlyLetters(query: String) async throws {
+    let searcher = Self.searcher([
+      TextItem(id: "builtin:keychain-access", body: "Never read a password of the user."),
+      TextItem(id: "user:no-push", body: "Never push to the main branch."),
+    ])
+
+    let page = try await searcher.search(query: .gmt(query), limit: 2, snippetLength: nil)
+
+    #expect(page.hits.map(\.id) == ["user:no-push", "builtin:keychain-access"])
+  }
+
   /// Only "zero" and "above zero" are different. The deprecated weights go
   /// through this function.
   @Test(arguments: [

@@ -8,7 +8,10 @@ extension MetadataSearcher {
   /// apply before a tier ranks and before the limit, so a page is full when
   /// enough items pass. Do not filter the result.
   ///
-  /// The order comes from the tier that `SearchMode` selects. A query with no
+  /// The order comes from the tier that `SearchMode` selects. The retrieval tier
+  /// gives the items that have each word of the query first, when `.bm25` and
+  /// `.trigram` are both in use. Then the better rank of the short metadata and
+  /// the long text counts, and then the catalog order. A query with no
   /// ranking text asks no tier: the newest `updated` comes first, and the
   /// items with no date come last. A query with no plain word outside each
   /// "or" and each "not" gives each item that passes: the items that the tier
