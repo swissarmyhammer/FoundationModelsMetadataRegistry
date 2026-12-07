@@ -16,15 +16,24 @@ extension SearchQuery {
     expression.conjuncts.filter { !$0.isWord }
   }
 
-  /// The parts of a default query that apply beside this query: each part
-  /// that has no key that this query names.
+  /// The default of each catalog: an item in the Trash is hidden (decision
+  /// of the user, 2026-12-07). No package writes this term.
+  static let trashDefault = Expression.term(
+    Term(text: "not:\(SearchMetadata.Key.trashed)", test: .isNotTrue(key: SearchMetadata.Key.trashed)))
+
+  /// The parts of the defaults that apply beside this query: each part of the
+  /// default query of the catalog, and `trashDefault`, that has no key that
+  /// this query names. So `is:trashed` lists the Trash.
   ///
-  /// - Parameter defaultQuery: the default query of the catalog.
+  /// - Parameters:
+  ///   - defaultQuery: the default query of the catalog.
+  ///   - hidesTrash: whether `trashDefault` applies. Only `matches(_:)` (a
+  ///     change feed and a history) gives `false`.
   /// - Returns: the parts.
-  func applicableParts(of defaultQuery: SearchQuery?) -> [Expression] {
+  func applicableParts(of defaultQuery: SearchQuery?, hidesTrash: Bool = true) -> [Expression] {
     let named = Self.keys(of: expression)
-    return defaultQuery?.expression.conjuncts.filter { named.isDisjoint(with: Self.keys(of: $0)) }
-      ?? []
+    let parts = (defaultQuery?.expression.conjuncts ?? []) + (hidesTrash ? [Self.trashDefault] : [])
+    return parts.filter { named.isDisjoint(with: Self.keys(of: $0)) }
   }
 
   /// The keys that the terms of an expression name.

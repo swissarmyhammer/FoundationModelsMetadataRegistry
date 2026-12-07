@@ -22,6 +22,7 @@ A term of a query reads the metadata of an item. The metadata is general:
 | `tags` | A list of tags. Two tags are compared by the tag rule (see "The rules"). |
 | `aliases` | The other names of the item. |
 | `created`, `updated` | The dates of the item. |
+| `trashed` | True when the item is in the Trash. Each catalog hides such an item by default (see "The default query of a catalog"). |
 | Each other key | The YAML metadata of the item as it is, and each fact that the noun has as data, for example `layer` or `folder`. A value is a text, a number, true or false, a date, or a list of these. |
 | Cross references | The other items that this item refers to. Each one has the noun, the id and the moniker of the other item, and can have a role. |
 
@@ -143,6 +144,8 @@ Two things are not a part of the syntax. They are the same for each noun.
 ## The default query of a catalog
 
 A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
+
+Each catalog also has the default `not:trashed`: an item in the Trash is not in a search or a list, and `is:trashed` lists the Trash. The registry adds this term, so no noun writes it. A query that names `trashed` turns it off: `is:trashed || not:trashed` gives each item. A change feed (`SearchQuery.matches(_:)`) does not have this default, because it must see the move of an item into the Trash; a list does not show the item after the move.
 
 The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` uses the code of the search. No caller applies a default query on its own.
 

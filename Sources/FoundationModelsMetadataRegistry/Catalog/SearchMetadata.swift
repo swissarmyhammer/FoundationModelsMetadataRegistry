@@ -171,6 +171,10 @@ public struct SearchMetadata: Sendable, Hashable {
     /// The other names of the item, for example the aliases of a command. The
     /// trigram signal reads each one, as it reads the name.
     public static let aliases = "aliases"
+
+    /// Whether the item is in the Trash, a bool. Each catalog hides an item in
+    /// the Trash by default; `is:trashed` lists the Trash.
+    public static let trashed = "trashed"
   }
 
   /// The character between the keys of nested maps.

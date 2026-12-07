@@ -6,6 +6,11 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### New
 
+- Each catalog hides an item in the Trash by default: the registry adds `not:trashed` to
+  the default of each catalog, in `search`, `searchGroups` and
+  `matches(_:defaultQuery:parent:canSeeTarget:)`. A query that names `trashed` turns it
+  off: `is:trashed` lists the Trash. `SearchQuery.matches(_:)` (a change feed) has no such
+  default. The key is `SearchMetadata.Key.trashed`, a bool. The stored format is the same.
 - `SearchableMetadata.searchMetadata`: the metadata and the cross references of an item.
 - `SearchQuery(parsing:timeZone:)`: the one parser. `SearchQuery.syntaxSummary` and
   `SearchQuery.syntaxGuide` are the texts of the syntax for a tool.

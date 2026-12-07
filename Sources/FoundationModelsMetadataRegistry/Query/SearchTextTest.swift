@@ -43,21 +43,23 @@ extension SearchQuery {
   /// Each term is a test: the text of the item must have each plain word that
   /// is not excluded. A term whose key the item does not have is a miss.
   ///
-  /// No default query applies. For a catalog that has one, use
+  /// No default applies, also not the default that hides the Trash: a change
+  /// feed must see that an item went into the Trash. For a list, use
   /// `matches(_:defaultQuery:parent:canSeeTarget:)`.
   ///
   /// - Parameter item: the item.
   /// - Returns: `true` when the item passes.
   public func matches(_ item: some SearchableMetadata) -> Bool {
-    matches(item, defaultQuery: nil)
+    matches(item, defaultQuery: nil, hidesTrash: false)
   }
 
   /// Whether one item passes this query and the default query of its catalog,
   /// with no index and no ranking.
   ///
   /// The default query applies as in a `MetadataSearcher` that has it: each of
-  /// its terms applies on its own, when this query does not name its key. The
-  /// rest is the same as in `matches(_:)`.
+  /// its terms applies on its own, when this query does not name its key. An
+  /// item in the Trash is hidden, as in each catalog, when this query does not
+  /// name `trashed`. The rest is the same as in `matches(_:)`.
   ///
   /// - Parameters:
   ///   - item: the item.
@@ -73,7 +75,17 @@ extension SearchQuery {
     _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
     canSeeTarget: TargetVisibility? = nil,
   ) -> Bool {
-    let filter = Evaluator(.and(applicableParts(of: defaultQuery) + [expression]))
+    matches(
+      item, defaultQuery: defaultQuery, parent: parent, canSeeTarget: canSeeTarget, hidesTrash: true)
+  }
+
+  /// The work of `matches(_:)` and `matches(_:defaultQuery:parent:canSeeTarget:)`.
+  private func matches<Item: SearchableMetadata>(
+    _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
+    canSeeTarget: TargetVisibility? = nil, hidesTrash: Bool,
+  ) -> Bool {
+    let filter = Evaluator(
+      .and(applicableParts(of: defaultQuery, hidesTrash: hidesTrash) + [expression]))
     let all = item.searchMetadata
     let metadata = all.visible(to: canSeeTarget)
     let parentIsHidden = all.parent != nil && metadata.parent == nil
