@@ -1,8 +1,20 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m98qbk2zy06hsgkevv8ewk30
+  text: |-
+    ### Result — done
+    - QUERY.md is the one definition; `SearchQuerySyntaxTests` reads its tables and its rules and fails on a row that the parser does not have (the document is read in the test) — ed3ab17.
+    - One public text: `SearchQuery.syntaxSummary` (for a parameter guide) and `SearchQuery.syntaxGuide` — dab9a82.
+    - README, ARCHITECTURE.md and plan.md point to QUERY.md. The README examples are tests: `ReadmeExampleTests`, `ReadmeQueryExampleTests`.
+    - CHANGELOG ("Not released"): the new API, and "The stored format has version 3".
+    - The tag line is removed: decision of the user (2026-12-07), relayed by the coordinator swissarmyhammer-92: no tag now; tags come as one step for all packages at the end.
+    - No code change for this card; nothing to review.
+  timestamp: 2026-12-07T17:03:24.255420+00:00
 depends_on:
 - 01M96MAXJK9D3TR04SPS9ERRV8
-position_column: todo
-position_ordinal: '8380'
+position_column: done
+position_ordinal: d080
 title: 'Search 4: documents and the version of the package'
 ---
 ## Context
@@ -23,7 +35,7 @@ General rules: no caller breaks; `search(intent:limit:)` and an item with no met
 
 - README and plan.md: the metadata of an item, the query syntax with one table, the default query of a catalog, the grouping, and the sentence that no noun has a parser or a filter of its own.
 - A changes entry: the new API, and that the persistence format has a new version.
-- A new version tag, with the approval of the user of the session.
+- ~~A new version tag~~: removed (2026-12-07). Decision of the user, relayed by the coordinator: no tag now; the tags come as one step for all packages at the end.
 
 ## Tests
 

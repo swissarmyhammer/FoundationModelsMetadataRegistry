@@ -1,6 +1,15 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m98qbpkmyhvve8r0gq6w27vy
+  text: |-
+    ### Blocked (2026-12-07) — waits for FoundationModelsACPAgent
+    - The removal breaks FoundationModelsACPAgent (origin/main 1fb6df02): `TranscriptSearchIndex.swift:402-404` (`matches(for:)` returns `[Match<TranscriptSearchItem>]` from `searcher.search(intent:limit:)`) and `TranscriptSearchCandidate.swift:26-29` (`Match.score`, `Match.signals`).
+    - Kanban, Skills and Multitool have no caller of the old API now (the `score` of Multitool `SessionsGraphSearch.swift` is of its own `SessionSearchMatch`).
+    - The move of ACPAgent is part of its step 3. The coordinator (swissarmyhammer-92) says when it is on its `main`; then this card starts. Search again for new callers before the removal.
+  timestamp: 2026-12-07T17:03:27.860238+00:00
 depends_on:
 - 01M96MAXJK9D3TR04SPS9ERRV8
 position_column: todo
