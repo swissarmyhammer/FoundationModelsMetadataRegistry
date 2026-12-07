@@ -314,7 +314,8 @@ and `HybridRanker` builds a `BM25Corpus` over each document at each search. The
 Measured at 100,000 items of 500 to 2,000 characters with vectors of 768 dimensions
 (`Benchmarks/Results/2026-11-19-scale/`): a `.retrieval` search with a limit of the
 catalog size takes at most 85 ms, an update of 20 items 11 ms, a start
-from the stored catalog 1.1 s, and the searcher uses about 1,650 MiB. There
+from the stored catalog 1.1 s, and the searcher uses about 1,650 MiB.
+*(2026-12-06: `Benchmarks/Results/2026-12-06-scale/`, also with the load of the machine.)* There
 is still no vector store and no ANN: the scan is exact. Embedding is the *slow*
 path — it happens at `update()` time, incrementally (§8), never at query time (only
 the query itself is embedded per search).
