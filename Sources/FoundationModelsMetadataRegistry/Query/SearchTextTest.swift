@@ -44,7 +44,7 @@ extension SearchQuery {
   /// is not excluded. A term whose key the item does not have is a miss.
   ///
   /// No default query applies. For a catalog that has one, use
-  /// `matches(_:defaultQuery:)`.
+  /// `matches(_:defaultQuery:parent:)`.
   ///
   /// - Parameter item: the item.
   /// - Returns: `true` when the item passes.
@@ -62,19 +62,27 @@ extension SearchQuery {
   /// - Parameters:
   ///   - item: the item.
   ///   - defaultQuery: the default query of the catalog, or `nil`.
+  ///   - parent: the metadata of the parent of the item, or `nil`. The item takes
+  ///     the keys of `SearchableMetadata.keysFromParent` from it. Defaults to
+  ///     `nil`.
   /// - Returns: `true` when the item passes.
-  public func matches(_ item: some SearchableMetadata, defaultQuery: SearchQuery?) -> Bool {
+  public func matches<Item: SearchableMetadata>(
+    _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
+  ) -> Bool {
     let expression = Expression.and(applicableParts(of: defaultQuery) + [expression])
     let metadata = item.searchMetadata
+    let facts = SearchFacts(
+      id: item.id, metadata: metadata,
+      keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }), parent: { parent })
     let tester = SearchMetadataTester(timeZone: timeZone)
     let byMetadata = expression.value {
-      tester.value(of: $0.test, id: item.id, metadata: metadata)
+      tester.value(of: $0.test, for: facts)
     }
     if let byMetadata { return byMetadata }
     let shortTexts = metadata.shortTexts(id: item.id)
     let longText = item.textForWords(from: item.renderBlock())
     return expression.value {
-      tester.value(of: $0.test, id: item.id, metadata: metadata)
+      tester.value(of: $0.test, for: facts)
         ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)
     } ?? false
   }

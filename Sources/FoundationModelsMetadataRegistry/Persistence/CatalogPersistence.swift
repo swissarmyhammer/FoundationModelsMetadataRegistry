@@ -3,7 +3,7 @@ import Foundation
 /// Where a persistent `MetadataSearcher` keeps its catalog and its vectors,
 /// and which embedding model made the vectors (plan.md decision #10).
 ///
-/// Give it to `MetadataSearcher.init(persistence:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)`
+/// Give it to `MetadataSearcher.init(persistence:mode:signals:embedder:selection:decision:defaultQuery:parents:onDiagnostic:)`
 /// or to `SharedCatalogEmbedding.init(persistence:embedder:onDiagnostic:)`.
 /// The items must be `Codable`.
 ///

@@ -198,14 +198,19 @@ struct SearchMetadataTests {
   }
 
   @Test
-  func aFullUpdateAlsoSeesAChangeOfOnlyTheMetadata() async {
+  func aFullUpdateWithAChangeOfOnlyTheMetadataMakesNoNewEmbed() async {
+    let embedder = FakeEmbedder(vectorsByText: ["deploy": [1, 0]])
     let searcher = MetadataSearcher(
-      items: [LayeredItem(id: "a", block: "deploy", layer: "user")], onDiagnostic: { _ in })
+      items: [LayeredItem(id: "a", block: "deploy", layer: "user")], embedder: embedder,
+      onDiagnostic: { _ in })
+    await searcher.waitForEmbeddings()
 
     await searcher.update(items: [LayeredItem(id: "a", block: "deploy", layer: "project")])
     await searcher.waitForEmbeddings()
 
     #expect(await searcher.index.metadata(forID: "a") == SearchMetadata(["layer": "project"]))
+    #expect(await searcher.index.embedding(forID: "a") == [1, 0])
+    #expect(embedder.embeddedBatches == [["deploy"]])
   }
 
   // MARK: - The stored form

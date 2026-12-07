@@ -27,6 +27,16 @@ A term of a query reads the metadata of an item. The metadata is general:
 
 An item with no metadata is searched through its text only.
 
+### The metadata of the parent
+
+Many items can be a part of one other item, for example the messages of a session. The session is their parent: the cross reference with the role `parent`. The facts of the session are kept one time, and not on each message.
+
+- The noun names the keys that its items take from their parent, for example `archived`, `tags` and `folder` (`SearchableMetadata.keysFromParent`). A key that it does not name never comes from the parent. So a message with no `updated` has none, and `after:` does not match it.
+- The item wins. When the item has the key, the value of the parent is not read. The two are never joined.
+- This applies to each term with a key, to `is:`, `not:` and the dates, and to the default query. It does not apply to `@x`, which reads the references of the item itself.
+- The ranking does not read the parent. The parent of a parent is not read.
+- When the searcher does not have the parent, the item has only its own metadata.
+
 ## Short metadata and long text
 
 An item has two kinds of text, and each ranking signal reads the kind that it is good on.
@@ -107,7 +117,7 @@ A name that no item refers to is not an error. `@x` then matches no item, and `-
 - A term with a sigil (`#x`, `^x`, `@x`) is never a plain word, and its meaning does not depend on the items of the catalog. When no item has the tag, the id or the cross reference, the term matches no item, and its exclusion excludes no item. To search for the word, write it in quotes: `"@Test"`, `"#include"`.
 - A term is `key:value` when a key, a `:` and a value follow each other with no space, and the value does not start with `//` or `:`. This depends only on the text of the query, and not on the items of the catalog. So `http://example.com` and `std::vector` are plain words, and `error: text` is the two words `error:` and `text`. A value in quotes can start with any character: `link:"//host/a"`.
 - `error:x` is always a test of the key `error`. When no item has the key, the term matches no item. The page of the search then names the key in `unknownKeys`, so the caller can tell the person why, and can show the form in quotes: `"error:x"`.
-- `unknownKeys` has the metadata keys that the query names and no visible item has. This includes the keys of `is:`, `not:` and the dates, and `tags` for `#x`. It does not have a value: `#x` is not in it when an item has another tag, and `@x` is never in it.
+- `unknownKeys` has the metadata keys that the query names and no visible item has. A key that an item takes from its parent is a key of the item. This includes the keys of `is:`, `not:` and the dates, and `tags` for `#x`. It does not have a value: `#x` is not in it when an item has another tag, and `@x` is never in it.
 - The date form is `YYYY-MM-DD`. A day starts at midnight of the time zone of the caller.
 - A query with field terms and no plain word is valid. It gives the items that pass, the newest `updated` first.
 - A query with no plain word outside each "or" and each "not" gives each item that passes. The items that the ranking does not find come last, the newest `updated` first. So `login || #bug` also gives a bug with no word `login`.
@@ -132,7 +142,7 @@ Two things are not a part of the syntax. They are the same for each noun.
 
 A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
-The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:)` uses the code of the search. No caller applies a default query on its own.
+The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:)` uses the code of the search. No caller applies a default query on its own.
 
 ## No old forms
 

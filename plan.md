@@ -970,6 +970,13 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     - The cursor of a model tier has the ids that remain, because a second answer of the
       model can be different. The cursor of a list or of the retrieval tier has a position.
 
+    **An item takes named keys from its parent.** Some thousand messages can be a part of
+    one session, and a fact of the session on each message makes each change of the session
+    an update of each message. So the searcher has the metadata of the parents one time.
+    `keysFromParent` is a list of the type, and not of the reference: a reference is in the
+    stored catalog. The parents are not stored, so the format does not change. A searcher
+    with such items and no parent reports `.parentMetadataMissing`.
+
     **An item has two kinds of text.** The short metadata is the id and each text value of
     `searchMetadata`, but not the description. The long text is the description and
     `renderBody(from:)`. Trigram reads only the short texts, one by one, and BM25 and the

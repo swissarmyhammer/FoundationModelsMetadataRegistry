@@ -27,6 +27,20 @@ public protocol SearchableMetadata: Sendable {
   /// render method here defaults to. The package never parses this text.
   func renderBlock() -> String
 
+  /// The metadata keys that an item of this type takes from its parent when it
+  /// does not have them itself. Example for a message of a session:
+  /// `["archived", "tags", "folder"]`.
+  ///
+  /// The parent is the reference with the role `parent` in `searchMetadata`, and
+  /// the searcher has its metadata from `MetadataSearcher.update(parents:removing:)`.
+  /// A key that is not in this list never comes from the parent. So a message
+  /// with no `updated` does not take the date of its session. Only the tests of a
+  /// query read these keys, and the ranking does not. The parent of a parent is
+  /// not read.
+  ///
+  /// Defaults to no key.
+  static var keysFromParent: Set<String> { get }
+
   /// Renders the body of this item: prose, for example the text of a message or
   /// the instructions of a skill, with no id, no tags and no key names.
   ///
@@ -84,6 +98,9 @@ public protocol SearchableMetadata: Sendable {
 }
 
 extension SearchableMetadata {
+  /// The default `keysFromParent`: no key.
+  public static var keysFromParent: Set<String> { [] }
+
   /// The default `searchMetadata`: no metadata and no cross reference.
   public var searchMetadata: SearchMetadata {
     SearchMetadata()

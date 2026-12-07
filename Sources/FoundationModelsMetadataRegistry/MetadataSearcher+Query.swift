@@ -227,7 +227,8 @@ extension MetadataSearcher {
   ) async throws -> Ranked {
     let fingerprint = try SearchCursor.fingerprint(of: query, isGrouped: isGrouped)
     guard cursor == nil || cursor?.fingerprint == fingerprint else { throw SearchCursorMismatch() }
-    let plan = SearchPlan(query, defaultQuery: defaultQuery)
+    reportMissingParents()
+    let plan = SearchPlan(query, defaultQuery: defaultQuery, parents: parents)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
     let candidates: CandidateFilter = { plan.positions(in: $0, visible: visible) }
     var offset = 0

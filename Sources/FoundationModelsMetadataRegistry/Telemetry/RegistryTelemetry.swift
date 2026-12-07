@@ -314,6 +314,9 @@ enum RegistryTelemetry {
     /// `MetadataDiagnostic.embeddingTokenLimitUnknown`.
     case embeddingTokenLimitUnknown
 
+    /// `MetadataDiagnostic.parentMetadataMissing`.
+    case parentMetadataMissing
+
     /// `MetadataDiagnostic.storedCatalogDropped(reason:)`.
     case storedCatalogDropped
 

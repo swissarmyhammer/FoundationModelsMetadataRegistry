@@ -4,7 +4,7 @@ import FoundationModelsExtras
 /// (plan.md §5, §8).
 ///
 /// A consumer that must build its searchers with no `await` uses
-/// `MetadataSearcher.init(index:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)`
+/// `MetadataSearcher.init(index:mode:signals:embedder:selection:decision:defaultQuery:parents:onDiagnostic:)`
 /// over a not-yet-embedded index. Each searcher built that way embeds the
 /// whole catalog at its own first search, so two searchers over one catalog
 /// embed it two times. Build one `SharedCatalogEmbedding` from the index and
@@ -145,7 +145,7 @@ extension MetadataSearcher {
   /// Use this initializer when two or more searchers must search one
   /// catalog with different `mode`s or `signals`, and must be built with no
   /// `await`. Each searcher built with `init(index:mode:signals:embedder:
-  /// selection:decision:defaultQuery:onDiagnostic:)` embeds the catalog at its own first search.
+  /// selection:decision:defaultQuery:parents:onDiagnostic:)` embeds the catalog at its own first search.
   /// Searchers built with this initializer over one `shared` value cause
   /// one catalog embed in total.
   ///

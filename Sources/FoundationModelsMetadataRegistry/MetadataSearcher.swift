@@ -20,8 +20,8 @@ import FoundationModelsExtras
 /// score, so a `0.0` alone does not show that the item has no embedding. Each initializer that takes an embedder is
 /// synchronous and embeds nothing. A searcher with an embedder over
 /// not-yet-embedded items (`init(items:mode:signals:embedder:selection:
-/// decision:defaultQuery:onDiagnostic:)`, or `init(index:mode:signals:embedder:selection:
-/// decision:defaultQuery:onDiagnostic:)` over an index with no embeddings) starts the
+/// decision:defaultQuery:parents:onDiagnostic:)`, or `init(index:mode:signals:embedder:selection:
+/// decision:defaultQuery:parents:onDiagnostic:)` over an index with no embeddings) starts the
 /// embed at its first search. No search waits for the embed: until the first
 /// vectors are there, the keyword signals rank. A caller that needs the vectors
 /// awaits `waitForEmbeddings()` before its search.
@@ -93,6 +93,13 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// when the query does not name its key, or `nil`.
   let defaultQuery: SearchQuery?
 
+  /// The metadata of the parents of the items (see `update(parents:removing:)`).
+  var parents: MetadataParents
+
+  /// Whether this searcher reported `.parentMetadataMissing`. It reports this one
+  /// time.
+  var didReportMissingParents = false
+
   /// A selection tier paired with the index snapshot it answers over.
   ///
   /// `selectionSearch(_:intent:limit:)` re-attaches each returned id's
@@ -158,7 +165,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///
   /// Cosine never ranks anything and every search degrades to
   /// keyword-only, reported via `.embeddingUnavailable` (plan.md §5). Use
-  /// `init(items:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)` to wire up
+  /// `init(items:mode:signals:embedder:selection:decision:defaultQuery:parents:onDiagnostic:)` to wire up
   /// cosine.
   ///
   /// - Parameters:
@@ -175,6 +182,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - parents: the metadata of the parents of the items (see
+  ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while building
   ///     the index (currently only `.duplicateId`), and by later tiers as
   ///     they land. Defaults to logging via `MetadataDiagnostic.log(_:)`.
@@ -185,6 +194,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -195,6 +205,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      parents: parents,
       onDiagnostic: onDiagnostic,
     )
   }
@@ -226,13 +237,15 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     each signal.
   ///   - embedder: the embedder to embed every item's block with at the
   ///     first search, and the query with at each search. `nil` behaves
-  ///     like `init(items:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`.
+  ///     like `init(items:mode:signals:selection:decision:defaultQuery:parents:onDiagnostic:)`.
   ///   - selection: this searcher's selection tier configuration (plan.md
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - parents: the metadata of the parents of the items (see
+  ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while building
   ///     the index and while searching. Defaults to logging via
   ///     `MetadataDiagnostic.log(_:)`.
@@ -244,6 +257,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -254,6 +268,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      parents: parents,
       onDiagnostic: onDiagnostic,
     )
   }
@@ -286,6 +301,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - parents: the metadata of the parents of the items (see
+  ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while searching.
   ///     Defaults to logging via `MetadataDiagnostic.log(_:)`.
   public init(
@@ -296,6 +313,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -308,13 +326,14 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      parents: parents,
       onDiagnostic: onDiagnostic,
     )
   }
 
   /// The designated initializer that every other initializer calls. Each
   /// parameter is the same as in `init(index:mode:signals:embedder:
-  /// selection:decision:defaultQuery:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
+  /// selection:decision:defaultQuery:parents:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
   /// embed whose vectors this searcher takes, or `nil`, and `store` is the
   /// stored catalog to save to, or `nil`. With `embedsAtFirstSearch`
   /// `false`, the first search starts no embed: the caller starts the reload
@@ -331,6 +350,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig?,
     decision: DecisionConfig?,
     defaultQuery: SearchQuery?,
+    parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
   ) {
     self.index = index
@@ -344,6 +364,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selectionConfig = selection
     decisionConfig = decision
     self.defaultQuery = defaultQuery
+    self.parents = MetadataParents(keys: Item.keysFromParent, parents: parents)
     firstEmbedIsPending = embedsAtFirstSearch
     reloadEmbedLoop = .idle
     selectionTier = Self.buildSelectionTierIfConfigured(

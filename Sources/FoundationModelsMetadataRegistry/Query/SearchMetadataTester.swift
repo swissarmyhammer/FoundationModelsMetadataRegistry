@@ -16,38 +16,38 @@ struct SearchMetadataTester {
   ///
   /// - Parameters:
   ///   - test: the test.
-  ///   - id: the id of the item.
-  ///   - metadata: the metadata of the item.
+  ///   - facts: the id and the metadata of the item.
   /// - Returns: the value, or `nil` for a word and a phrase, which read the
   ///   text of the item.
-  func value(of test: SearchQuery.Test, id: String, metadata: SearchMetadata) -> Bool? {
+  func value(of test: SearchQuery.Test, for facts: SearchFacts) -> Bool? {
     switch test {
     case .word, .phrase:
       nil
     case .field(let key, let value):
-      has(value, under: key, id: id, metadata: metadata)
+      has(value, under: key, facts)
     case .reference(let name):
-      metadata.references.contains { $0.isNamed(name) }
+      facts.metadata.references.contains { $0.isNamed(name) }
     case .dates(let key, let range):
-      metadata[key].contains { date(of: $0).map(range.contains) ?? false }
+      facts.source(of: key)[key].contains { date(of: $0).map(range.contains) ?? false }
     case .isTrue(let key):
-      has(String(true), under: key, id: id, metadata: metadata)
+      has(String(true), under: key, facts)
     case .isNotTrue(let key):
-      !has(String(true), under: key, id: id, metadata: metadata)
+      !has(String(true), under: key, facts)
     }
   }
 
   /// The newest `updated` date of an item, or `nil` when it has none.
-  func updated(_ metadata: SearchMetadata) -> Date? {
-    metadata[SearchMetadata.Key.updated].compactMap(date(of:)).max()
+  func updated(_ facts: SearchFacts) -> Date? {
+    let key = SearchMetadata.Key.updated
+    return facts.source(of: key)[key].compactMap(date(of:)).max()
   }
 
   /// Whether an item has a value under a key. The id of the item is a value
   /// of `id`, and a cross reference is a value of its noun and of its role.
-  private func has(_ value: String, under key: String, id: String, metadata: SearchMetadata) -> Bool
-  {
-    metadata[key].contains { equals($0, value) }
-      || key == SearchMetadata.Key.id && id.isSameText(as: value)
+  private func has(_ value: String, under key: String, _ facts: SearchFacts) -> Bool {
+    let metadata = facts.source(of: key)
+    return metadata[key].contains { equals($0, value) }
+      || key == SearchMetadata.Key.id && facts.id.isSameText(as: value)
       || metadata.references.contains { $0.hasKey(key) && $0.isNamed(value) }
   }
 

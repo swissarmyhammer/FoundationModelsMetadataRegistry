@@ -20,12 +20,17 @@ struct SearchPlan: Sendable {
   /// The time zone of the query.
   private let timeZone: TimeZone
 
+  /// The parents of the items, as they are at the start of the search.
+  private let parents: MetadataParents
+
   /// Makes the plan of a query.
   ///
   /// - Parameters:
   ///   - query: the query.
   ///   - defaultQuery: the default query of the catalog, or `nil`.
-  init(_ query: SearchQuery, defaultQuery: SearchQuery?) {
+  ///   - parents: the parents of the items.
+  init(_ query: SearchQuery, defaultQuery: SearchQuery?, parents: MetadataParents) {
+    self.parents = parents
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
     filter = .and(query.applicableParts(of: defaultQuery) + query.tests)
@@ -33,7 +38,15 @@ struct SearchPlan: Sendable {
     timeZone = query.timeZone
   }
 
-  /// The keys of the query that no item has, in the order of the query.
+  /// What the metadata tests read of an entry.
+  private func facts<Item>(of entry: MetadataIndex<Item>.Entry) -> SearchFacts {
+    SearchFacts(
+      id: entry.item.id, metadata: entry.metadata, keysFromParent: parents.keys,
+      parent: { parents.parent(of: entry.metadata) })
+  }
+
+  /// The keys of the query that no item has, in the order of the query. An item
+  /// has a key that it takes from its parent.
   ///
   /// Only the items that the viewer can see count, so the keys say nothing
   /// about the other items.
@@ -46,7 +59,7 @@ struct SearchPlan: Sendable {
   func unknownKeys<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [String] {
     keys.filter { key in
       !index.entries.contains { entry in
-        guard let entry, entry.metadata.hasKey(key) else { return false }
+        guard let entry, facts(of: entry).source(of: key).hasKey(key) else { return false }
         return visible?(entry.item.id) ?? true
       }
     }
@@ -74,12 +87,11 @@ struct SearchPlan: Sendable {
       guard visible?(id) ?? true, let entry = index.entries[index.slotOrder[position]] else {
         return false
       }
-      let byMetadata = filter.value {
-        tester.value(of: $0.test, id: id, metadata: entry.metadata)
-      }
+      let facts = facts(of: entry)
+      let byMetadata = filter.value { tester.value(of: $0.test, for: facts) }
       return byMetadata
         ?? filter.value {
-          tester.value(of: $0.test, id: id, metadata: entry.metadata)
+          tester.value(of: $0.test, for: facts)
             ?? textTests[$0.text]?.passes(entry)
         } ?? false
     }
@@ -96,7 +108,7 @@ struct SearchPlan: Sendable {
     let tester = SearchMetadataTester(timeZone: timeZone)
     let dated: [(slot: Int, id: String, date: Date)] = slots.compactMap { slot in
       guard let entry = index.entries[slot] else { return nil }
-      return (slot, entry.item.id, tester.updated(entry.metadata) ?? .distantPast)
+      return (slot, entry.item.id, tester.updated(facts(of: entry)) ?? .distantPast)
     }
     let sorted = dated.sorted { left, right in
       left.date == right.date ? left.id < right.id : left.date > right.date

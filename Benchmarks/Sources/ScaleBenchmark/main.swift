@@ -169,6 +169,55 @@ await searcher!.waitForSaves()
 let expectedCount = itemCount + 10 * 19 - 20
 searcher = nil
 
+// MARK: - A key of the parent
+
+/// An item with a reference to its parent. It has `archived` itself, or takes it
+/// from its parent.
+struct PartItem: SearchableMetadata {
+  static let keysFromParent: Set<String> = ["archived"]
+  static let itemsPerParent = 1_000
+
+  let number: Int
+  let hasOwnKey: Bool
+
+  var id: String { "part-\(number)" }
+  var parentID: String { "parent-\(number / Self.itemsPerParent)" }
+
+  func renderBlock() -> String { "text \(number)" }
+
+  var searchMetadata: SearchMetadata {
+    SearchMetadata(
+      hasOwnKey ? ["archived": false] : [:],
+      references: [
+        MetadataReference(noun: "parent", id: parentID, role: MetadataReference.Role.parent)
+      ])
+  }
+}
+
+/// The median time of a search with the term `not:archived`.
+func archivedSearchMilliseconds(hasOwnKey: Bool) async throws -> Double {
+  let parts = (0..<itemCount).map { PartItem(number: $0, hasOwnKey: hasOwnKey) }
+  let parents = Set(parts.map(\.parentID)).map {
+    MetadataParent(noun: "parent", id: $0, metadata: SearchMetadata(["archived": false]))
+  }
+  let searcher = MetadataSearcher(items: parts, mode: .retrieval, parents: parents)
+  let query = try SearchQuery(parsing: "text not:archived", timeZone: .gmt)
+  var times: [Double] = []
+  for _ in 0..<10 {
+    times.append(
+      try await milliseconds {
+        _ = try await searcher.search(query: query, limit: 10, snippetLength: nil)
+      })
+  }
+  return median(times)
+}
+let ownKeyMilliseconds = try await archivedSearchMilliseconds(hasOwnKey: true)
+let parentKeyMilliseconds = try await archivedSearchMilliseconds(hasOwnKey: false)
+log(
+  String(
+    format: "search with a key of the item: %.1f ms, of its parent: %.1f ms", ownKeyMilliseconds,
+    parentKeyMilliseconds))
+
 // MARK: - Start
 
 // The start runs in a fresh process, as an app launch does, so that its
@@ -236,6 +285,8 @@ markdown += String(
     | search, median | %.1f ms | | |
     | update of 20 items, median | %.1f ms | | |
     | removal of 20 items | %.1f ms | | |
+    | search with `not:archived`, a key of the item, median | %.1f ms | | |
+    | search with `not:archived`, a key of the parent, median | %.1f ms | | |
     | save after an update of 20 items, median (background) | %.1f ms | | |
     | build, embed and merge of the whole catalog (stub embedder) | %.0f ms | | |
     | first snapshot after the build (background) | %.0f ms | | |
@@ -245,6 +296,7 @@ markdown += String(
     | stored catalog | %d MiB | | |
 
     """, median(searchTimes.map(\.milliseconds)), median(updateTimes), removeTime,
+  ownKeyMilliseconds, parentKeyMilliseconds,
   median(saveTimes), buildMilliseconds, firstSaveMilliseconds, restoredSearch,
   restoredResident >> 20, (memoryAfterBuild - memoryBefore) >> 20, folderBytes(storeFolder) >> 20)
 markdown += "\n## Searches\n\n| Query | Time | Matches |\n|---|---:|---:|\n"

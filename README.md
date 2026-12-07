@@ -130,6 +130,9 @@ let old = try await messages.search(query: archived, limit: 10, snippetLength: n
 - [`QUERY.md`](QUERY.md) is the one definition of the query syntax.
 - A catalog can have a default query. Each of its terms applies until a query names its key.
 - `searchGroups` groups the matches by their parent: the reference with the role `parent`.
+- An item can take named keys from its parent (`keysFromParent`). Give the metadata of the
+  parents with `parents:` and `update(parents:removing:)`. It is not stored, so give it at
+  each start.
 - `SearchQuery.syntaxSummary` is the text for the query parameter of a tool, and
   `SearchQuery.syntaxGuide` is the full guide. Do not write your own description.
 - A result is an order with no score. Do not make a threshold of your own.

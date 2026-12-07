@@ -12,12 +12,15 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `search(query:limit:snippetLength:cursor:visible:)` and
   `searchGroups(query:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
-- `SearchQuery.matches(_:defaultQuery:)`: the test of one item with no index.
+- `SearchQuery.matches(_:defaultQuery:parent:)`: the test of one item with no index.
 - `defaultQuery:` of a searcher.
+- `keysFromParent`, `MetadataParent`, `parents:` and `update(parents:removing:)`: the items
+  of one parent take the named keys from it. A change of the parent updates no item.
 - `renderBody(from:)`: the prose of an item, for BM25 and the embedding.
 - `signals:`: the set of the ranking signals.
 - `waitForEmbeddings()`: starts the embed of the catalog and waits for it.
-- `MetadataDiagnostic.embeddingTokenLimitUnknown`. A `switch` with no `default` needs it.
+- `MetadataDiagnostic.embeddingTokenLimitUnknown` and `.parentMetadataMissing`. A `switch`
+  with no `default` needs them.
 
 ### Changed
 

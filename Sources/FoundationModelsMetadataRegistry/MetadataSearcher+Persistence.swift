@@ -42,6 +42,8 @@ extension MetadataSearcher where Item: Codable {
   ///   - decision: this searcher's decision tier configuration, or `nil`.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - parents: the metadata of the parents of the items (see
+  ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic, also those of the
   ///     stored catalog. Defaults to logging via `MetadataDiagnostic.log(_:)`.
   public init(
@@ -52,6 +54,7 @@ extension MetadataSearcher where Item: Codable {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) async {
     let store = CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic)
@@ -67,6 +70,7 @@ extension MetadataSearcher where Item: Codable {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      parents: parents,
       onDiagnostic: onDiagnostic,
     )
     if let embedder, index.pendingEmbeddingCount > 0 {
@@ -101,7 +105,7 @@ extension SharedCatalogEmbedding where Item: Codable {
   /// search of any sharing searcher embeds the stored entries that have no
   /// vector, one time, as for a shared embed with no persistence. The stored
   /// catalog is dropped on the same terms as for
-  /// `MetadataSearcher.init(persistence:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)`.
+  /// `MetadataSearcher.init(persistence:mode:signals:embedder:selection:decision:defaultQuery:parents:onDiagnostic:)`.
   ///
   /// Each sharing searcher saves after each change and each embed. A save
   /// writes only what differs from the stored catalog, so when the sharing

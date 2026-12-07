@@ -68,6 +68,13 @@ public enum MetadataDiagnostic: Sendable, Equatable {
   /// two functions: their defaults give "not known", with no error.
   case embeddingTokenLimitUnknown
 
+  /// The items take keys from their parents
+  /// (`SearchableMetadata.keysFromParent`), and the searcher has no parent. A term
+  /// such as `not:archived` then passes for each of these items. Give the parents
+  /// to the initializer, or call `MetadataSearcher.update(parents:removing:)`
+  /// before the first search. A searcher reports this one time, at a search.
+  case parentMetadataMissing
+
   /// The stored catalog of a persistent searcher was not loaded, and its
   /// files were removed: its format is old, its embedding model is not the
   /// model of the searcher, or it is damaged. The searcher starts with an
@@ -168,6 +175,12 @@ public enum MetadataDiagnostic: Sendable, Equatable {
           the embedder does not give its token limit or cannot count tokens; \
           the end of a long text can be missing from its vector.
           """,
+        values: [:],
+      )
+    case .parentMetadataMissing:
+      return LogRecord(
+        diagnosticCase: .parentMetadataMissing,
+        message: "the items take metadata from their parents, and the searcher has no parent.",
         values: [:],
       )
     case .storedCatalogDropped(let reason):
