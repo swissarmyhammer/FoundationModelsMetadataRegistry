@@ -4,6 +4,19 @@
 /// one of its tokens is a token of the query, so the snippet marks the words
 /// with the rule of the BM25 signal. All offsets count characters.
 public struct SearchSnippet: Sendable, Hashable {
+  /// What a search gives as the snippet of a match.
+  public enum Form: Sendable, Hashable {
+    /// The sentence of the long text with the most different words of the query,
+    /// then the most words, then the first one. With no word of the query, the
+    /// sentence at the part that the embedding found best. The sentence ends are
+    /// those of the cut of a long text for the embedder. There is no count.
+    case sentence
+
+    /// A part of at most this count of characters around the most words of the
+    /// query, cut at word ends.
+    case characters(Int)
+  }
+
   /// One word of a text.
   private struct Word {
     /// The characters of the word, with its punctuation.
@@ -62,6 +75,49 @@ public struct SearchSnippet: Sendable, Hashable {
     ranges = words.compactMap(\.match)
       .filter { $0.lowerBound >= start && $0.upperBound <= end }
       .map { ($0.lowerBound - start)..<($0.upperBound - start) }
+  }
+
+  /// Makes the snippet of a text: one sentence (see `Form.sentence`).
+  ///
+  /// - Parameters:
+  ///   - queryTokens: the tokens of the query.
+  ///   - source: the text.
+  ///   - bestPartStart: the offset of the part that the embedding found best.
+  init(sentenceOf queryTokens: Set<String>, in source: String, bestPartStart: Int = 0) {
+    let characters = Array(source)
+    var sentences: [Range<Int>] = []
+    var place = (index: source.startIndex, offset: 0)
+    func offset(of index: String.Index) -> Int {
+      place = (index, place.offset + source.distance(from: place.index, to: index))
+      return place.offset
+    }
+    source.enumerateSubstrings(
+      in: source.startIndex..., options: [.bySentences, .substringNotRequired]
+    ) { _, range, _, _ in
+      let start = offset(of: range.lowerBound)
+      var end = offset(of: range.upperBound)
+      // The white space after a sentence is not a part of it.
+      while end > start, characters[end - 1].isWhitespace { end -= 1 }
+      sentences.append(start..<end)
+    }
+    if sentences.isEmpty { sentences = [0..<characters.count] }
+    let matched = Self.words(of: characters, queryTokens: queryTokens).compactMap(\.match)
+    func score(_ sentence: Range<Int>) -> (distinct: Int, count: Int) {
+      let inside = matched.filter { sentence.contains($0.lowerBound) }
+      return (Set(inside.map { String(characters[$0]).lowercased() }).count, inside.count)
+    }
+    var best = sentences.first { $0.upperBound > bestPartStart } ?? sentences[0]
+    var bestScore = (distinct: 0, count: 0)
+    for sentence in sentences {
+      let value = score(sentence)
+      if (value.distinct, value.count) > (bestScore.distinct, bestScore.count) {
+        (best, bestScore) = (sentence, value)
+      }
+    }
+    text = String(characters[best])
+    start = best.lowerBound
+    ranges = matched.filter { best.contains($0.lowerBound) && $0.upperBound <= best.upperBound }
+      .map { ($0.lowerBound - best.lowerBound)..<($0.upperBound - best.lowerBound) }
   }
 
   /// The words of a text, in order.

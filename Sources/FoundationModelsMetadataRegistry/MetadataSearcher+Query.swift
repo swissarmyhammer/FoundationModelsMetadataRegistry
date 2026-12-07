@@ -19,7 +19,7 @@ extension MetadataSearcher {
   ///
   /// **This is a ranking, not a filter.** With an embedder, it ranks each item that has
   /// a vector and excludes none of them for a plain word. A list with a filter uses
-  /// `SearchQuery.matches(_:defaultQuery:parent:)` and `SearchQuery.unknownKeys(in:parents:)`.
+  /// `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` and `SearchQuery.unknownKeys(in:parents:canSeeTarget:)`.
   ///
   /// With `.auto`, a model tier that fails gives the order of the retrieval
   /// tier, and `SearchPage.tier` says so. A retrieval page is an order only.
@@ -29,17 +29,19 @@ extension MetadataSearcher {
   /// - Parameters:
   ///   - query: the query.
   ///   - filter: a query that is only a test, as in
-  ///     `SearchQuery.matches(_:defaultQuery:parent:)`: an item that does not pass
+  ///     `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`: an item that does not pass
   ///     it is not in the result, and its plain words do not rank. Defaults to
   ///     none.
   ///   - limit: the maximum number of matches of the page. `limit <= 0` gives
   ///     an empty page.
-  ///   - snippetLength: the maximum number of characters of a snippet, or
-  ///     `nil` for no snippets.
+  ///   - snippet: the form of the snippets, or `nil` for no snippets.
+  ///     `.sentence` has no count.
   ///   - cursor: `SearchPage.next` of the page before, or `nil` for the first
   ///     page.
   ///   - visible: whether the viewer can see the item with an id, or `nil`
   ///     when the viewer can see each item.
+  ///   - canSeeTarget: whether the viewer can see the target of a reference
+  ///     (`TargetVisibility`), or `nil`, the default, when it can see each one.
   /// - Returns: the page.
   /// - Throws: `SearchCursorMismatch` for a cursor of another search;
   ///   `SelectionTierUnavailable` or `DecisionTierUnavailable` when the mode
@@ -49,15 +51,18 @@ extension MetadataSearcher {
     query: SearchQuery,
     filter: SearchQuery? = nil,
     limit: Int,
-    snippetLength: Int?,
+    snippet: SearchSnippet.Form?,
     cursor: SearchCursor? = nil,
     visible: (@Sendable (String) -> Bool)? = nil,
+    canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchPage<Item> {
     try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
-        query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, visible: visible)
-      let (slots, next) = ranked.page(of: ranked.slots.map { [$0] }, limit: limit)
-      let hits = slots.joined().compactMap { ranked.hit($0, snippetLength: snippetLength) }
+        query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, visible: visible,
+        canSeeTarget: canSeeTarget)
+      let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
+      let (page, next) = ranked.page(of: units, limit: limit)
+      let hits = page.flatMap(\.slots).compactMap { ranked.hit($0, snippet: snippet) }
       return SearchAnswer(
         value: SearchPage(
           hits: hits, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys),
@@ -66,27 +71,27 @@ extension MetadataSearcher {
     }
   }
 
-  /// Searches the catalog with a query, and groups the matches by their
-  /// parent (`SearchMetadata.parent`). An item with no parent is a group of
-  /// its own.
-  ///
-  /// The search is that of `search(query:filter:limit:snippetLength:cursor:visible:)`.
-  /// The group with the best match comes first.
-  ///
-  /// - Parameters:
-  ///   - query: the query.
-  ///   - limit: the maximum number of groups of the page. `limit <= 0` gives
-  ///     an empty page.
-  ///   - hitsPerGroup: the maximum number of matches to give for a group.
-  ///   - snippetLength: the maximum number of characters of a snippet, or
-  ///     `nil` for no snippets.
-  ///   - cursor: `SearchGroupPage.next` of the page before, or `nil` for the
-  ///     first page.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
-  /// - Returns: the page.
-  /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
-  ///   throws.
+  /// Searches the catalog with a query, with a snippet of at most
+  /// `snippetLength` characters. The same as
+  /// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)` with
+  /// `.characters(snippetLength)`.
+  public func search(
+    query: SearchQuery,
+    filter: SearchQuery? = nil,
+    limit: Int,
+    snippetLength: Int?,
+    cursor: SearchCursor? = nil,
+    visible: (@Sendable (String) -> Bool)? = nil,
+  ) async throws -> SearchPage<Item> {
+    try await search(
+      query: query, filter: filter, limit: limit, snippet: snippetLength.map { .characters($0) },
+      cursor: cursor, visible: visible)
+  }
+
+  /// Searches the catalog with a query, with a snippet of at most
+  /// `snippetLength` characters, and groups the matches. The same as
+  /// `searchGroups(query:filter:limit:hitsPerGroup:snippet:cursor:visible:canSeeTarget:)`
+  /// with `.characters(snippetLength)`.
   public func searchGroups(
     query: SearchQuery,
     filter: SearchQuery? = nil,
@@ -96,16 +101,55 @@ extension MetadataSearcher {
     cursor: SearchCursor? = nil,
     visible: (@Sendable (String) -> Bool)? = nil,
   ) async throws -> SearchGroupPage<Item> {
+    try await searchGroups(
+      query: query, filter: filter, limit: limit, hitsPerGroup: hitsPerGroup,
+      snippet: snippetLength.map { .characters($0) }, cursor: cursor, visible: visible)
+  }
+
+  /// Searches the catalog with a query, and groups the matches by their
+  /// parent (`SearchMetadata.parent`). An item with no parent is a group of
+  /// its own, but an item whose id is the id of the parent of other matches is
+  /// in their group.
+  ///
+  /// The search is that of `search(query:filter:limit:snippetLength:cursor:visible:)`.
+  /// The group with the best match comes first.
+  ///
+  /// - Parameters:
+  ///   - query: the query.
+  ///   - limit: the maximum number of groups of the page. `limit <= 0` gives
+  ///     an empty page.
+  ///   - hitsPerGroup: the maximum number of matches to give for a group.
+  ///   - snippet: the form of the snippets, or `nil` for no snippets.
+  ///   - cursor: `SearchGroupPage.next` of the page before, or `nil` for the
+  ///     first page.
+  ///   - visible: whether the viewer can see the item with an id, or `nil`
+  ///     when the viewer can see each item.
+  ///   - canSeeTarget: whether the viewer can see the target of a reference, or
+  ///     `nil`. An item with a hidden parent is a group of its own.
+  /// - Returns: the page.
+  /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
+  ///   throws.
+  public func searchGroups(
+    query: SearchQuery,
+    filter: SearchQuery? = nil,
+    limit: Int,
+    hitsPerGroup: Int,
+    snippet: SearchSnippet.Form?,
+    cursor: SearchCursor? = nil,
+    visible: (@Sendable (String) -> Bool)? = nil,
+    canSeeTarget: TargetVisibility? = nil,
+  ) async throws -> SearchGroupPage<Item> {
     try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
-        query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, visible: visible)
+        query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, visible: visible,
+        canSeeTarget: canSeeTarget)
       let (groups, next) = ranked.page(of: ranked.groups, limit: limit)
-      let results = groups.map { slots in
+      let results = groups.map { group in
         SearchGroup(
-          parent: ranked.index.entries[slots[0]]?.metadata.parent,
-          hitCount: slots.count,
-          hits: slots.prefix(max(0, hitsPerGroup)).compactMap {
-            ranked.hit($0, snippetLength: snippetLength)
+          parent: group.parent,
+          hitCount: group.slots.count,
+          hits: group.slots.prefix(max(0, hitsPerGroup)).compactMap {
+            ranked.hit($0, snippet: snippet)
           })
       }
       return SearchAnswer(
@@ -117,6 +161,15 @@ extension MetadataSearcher {
   }
 
   // MARK: - The order
+
+  /// One match, or one group of matches with their parent.
+  private struct Unit {
+    /// The parent of the group, or `nil`.
+    let parent: MetadataReference?
+
+    /// The slots of the matches, the best one first.
+    var slots: [Int]
+  }
 
   /// The order of one search, before it is cut into a page.
   private struct Ranked {
@@ -139,6 +192,9 @@ extension MetadataSearcher {
     /// Whether the units are groups.
     let isGrouped: Bool
 
+    /// Whether the viewer can see the target of a reference, or `nil`.
+    let canSeeTarget: TargetVisibility?
+
     /// The digest for the next cursor.
     let fingerprint: Data
 
@@ -152,21 +208,30 @@ extension MetadataSearcher {
     /// The keys of the query that no item has.
     let unknownKeys: [String]
 
-    /// The slots of each parent, the group with the best match first.
-    var groups: [[Int]] {
+    /// The groups: the matches of each visible parent, the group with the best
+    /// match first. An item whose id is the id of such a parent is in its group.
+    var groups: [Unit] {
+      let parents = slots.map { slot in
+        index.entries[slot].flatMap { $0.metadata.visible(to: canSeeTarget).parent }
+      }
+      var parentByID: [String: MetadataReference] = [:]
+      for parent in parents.compactMap(\.self) where parentByID[parent.id] == nil {
+        parentByID[parent.id] = parent
+      }
       var places: [String: Int] = [:]
-      var groups: [[Int]] = []
-      for slot in slots {
-        guard let parent = index.entries[slot]?.metadata.parent else {
-          groups.append([slot])
+      var groups: [Unit] = []
+      for (slot, own) in zip(slots, parents) {
+        let id = index.entries[slot]?.item.id
+        guard let parent = own ?? id.flatMap({ parentByID[$0] }) else {
+          groups.append(Unit(parent: nil, slots: [slot]))
           continue
         }
         let key = Self.groupKey(of: parent)
         if let place = places[key] {
-          groups[place].append(slot)
+          groups[place].slots.append(slot)
         } else {
           places[key] = groups.count
-          groups.append([slot])
+          groups.append(Unit(parent: parent, slots: [slot]))
         }
       }
       return groups
@@ -177,15 +242,16 @@ extension MetadataSearcher {
       "p\(parent.noun.count) \(parent.noun)\(parent.id)"
     }
 
-    /// The key of a match, or of the group of a match, in a cursor.
-    ///
-    /// - Parameters:
-    ///   - entry: the entry of the match.
-    ///   - isGrouped: whether the units are groups.
-    /// - Returns: the key: the group key of its parent, or `i` and its id.
-    static func unitKey(of entry: MetadataIndex<Item>.Entry, isGrouped: Bool) -> String {
-      if isGrouped, let parent = entry.metadata.parent { return groupKey(of: parent) }
-      return "i" + entry.item.id
+    /// The key of a match in a cursor.
+    static func itemKey(_ id: String) -> String {
+      "i" + id
+    }
+
+    /// The keys of a unit in a cursor: each match, and the parent of a group,
+    /// as a group and as an item.
+    func keys(of unit: Unit) -> [String] {
+      unit.slots.compactMap { index.entries[$0].map { Self.itemKey($0.item.id) } }
+        + (unit.parent.map { [Self.groupKey(of: $0), Self.itemKey($0.id)] } ?? [])
     }
 
     /// Cuts one page. The units that the pages before gave are not in `units`.
@@ -194,7 +260,7 @@ extension MetadataSearcher {
     ///   - units: the matches or the groups, in order.
     ///   - limit: the maximum count of units.
     /// - Returns: the units of the page, and the cursor of the next page.
-    func page(of units: [[Int]], limit: Int) -> (units: ArraySlice<[Int]>, next: SearchCursor?) {
+    func page(of units: [Unit], limit: Int) -> (units: ArraySlice<Unit>, next: SearchCursor?) {
       guard limit > 0 else { return ([], nil) }
       let page = units.prefix(limit)
       let remaining = units.dropFirst(limit)
@@ -202,29 +268,31 @@ extension MetadataSearcher {
       let place: SearchCursor.Place =
         switch tier {
         case .listing, .retrieval:
-          .given(
-            given
-              + page.compactMap { unit in
-                index.entries[unit[0]].map { Self.unitKey(of: $0, isGrouped: isGrouped) }
-              })
+          .given(given + page.flatMap(keys(of:)))
         case .selection, .decision:
-          .remaining(remaining.joined().compactMap { index.entries[$0]?.item.id })
+          .remaining(remaining.flatMap(\.slots).compactMap { index.entries[$0]?.item.id })
         }
       return (page, SearchCursor(tier: tier, place: place, fingerprint: fingerprint))
     }
 
     /// The hit of a slot.
-    func hit(_ slot: Int, snippetLength: Int?) -> SearchHit<Item>? {
+    func hit(_ slot: Int, snippet: SearchSnippet.Form?) -> SearchHit<Item>? {
       index.entries[slot].map { entry in
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
-          snippet: snippetLength.map { length in
+          metadata: entry.metadata.visible(to: canSeeTarget),
+          snippet: snippet.map { form in
             let longText = entry.item.textForWords(from: entry.block)
             // An item with only short metadata shows its block.
-            return SearchSnippet(
-              of: queryTokens, in: longText.isEmpty ? entry.block : longText,
-              maximumLength: length,
-              bestPartStart: bestPartStart(slot, entry: entry, in: longText))
+            let source = longText.isEmpty ? entry.block : longText
+            let start = bestPartStart(slot, entry: entry, in: longText)
+            return switch form {
+            case .sentence:
+              SearchSnippet(sentenceOf: queryTokens, in: source, bestPartStart: start)
+            case .characters(let length):
+              SearchSnippet(
+                of: queryTokens, in: source, maximumLength: length, bestPartStart: start)
+            }
           })
       }
     }
@@ -258,12 +326,15 @@ extension MetadataSearcher {
   private func ranked(
     _ query: SearchQuery, filter: SearchQuery?, limit: Int, isGrouped: Bool,
     cursor: SearchCursor?, visible: (@Sendable (String) -> Bool)?,
+    canSeeTarget: TargetVisibility?,
   ) async throws -> Ranked {
     let fingerprint = try SearchCursor.fingerprint(
       of: query, filter: filter, isGrouped: isGrouped)
     guard cursor == nil || cursor?.fingerprint == fingerprint else { throw SearchCursorMismatch() }
     reportMissingParents()
-    let plan = SearchPlan(query, filter: filter, defaultQuery: defaultQuery, parents: parents)
+    let plan = SearchPlan(
+      query, filter: filter, defaultQuery: defaultQuery, parents: parents,
+      canSeeTarget: canSeeTarget)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
     var given: [String] = []
     if case .given(let keys) = cursor?.place { given = keys }
@@ -274,7 +345,11 @@ extension MetadataSearcher {
       guard !givenKeys.isEmpty else { return positions }
       return positions.filter { position in
         guard let entry = index.entries[index.slotOrder[position]] else { return false }
-        return !givenKeys.contains(Ranked.unitKey(of: entry, isGrouped: isGrouped))
+        if givenKeys.contains(Ranked.itemKey(entry.item.id)) { return false }
+        guard isGrouped, let parent = entry.metadata.visible(to: canSeeTarget).parent else {
+          return true
+        }
+        return !givenKeys.contains(Ranked.groupKey(of: parent))
       }
     }
 
@@ -284,7 +359,7 @@ extension MetadataSearcher {
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, given: given,
-        isGrouped: isGrouped,
+        isGrouped: isGrouped, canSeeTarget: canSeeTarget,
         fingerprint: fingerprint, queryTokens: queryTokens, queryVectors: queryVectors,
         unknownKeys: plan.unknownKeys(in: index, visible: visible))
     }

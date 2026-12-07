@@ -27,6 +27,12 @@ public struct SearchHit<Item: SearchableMetadata>: Sendable {
   /// The rendered block of the item, verbatim from the catalog.
   public let block: String
 
+  /// The metadata of the item with no reference to a target that the caller
+  /// cannot see (`TargetVisibility`). The registry cannot change a value of the
+  /// type of the caller, so `item` still has each reference, and the block can
+  /// name a hidden target: show the references from here.
+  public let metadata: SearchMetadata
+
   /// The part of the indexed text with the words of the query, or `nil` when
   /// the search did not ask for snippets.
   public let snippet: SearchSnippet?
@@ -54,7 +60,9 @@ public struct SearchPage<Item: SearchableMetadata>: Sendable {
 /// The matches of a search that have one parent.
 public struct SearchGroup<Item: SearchableMetadata>: Sendable {
   /// The parent, or `nil` for an item with no parent, which is a group of its
-  /// own.
+  /// own. An item is in the group of the parent whose id is its own id, when
+  /// other items of the result refer to it as `parent`. A hidden parent is never
+  /// here: its items are groups of their own.
   public let parent: MetadataReference?
 
   /// The count of the matches of the group.

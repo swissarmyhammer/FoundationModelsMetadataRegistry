@@ -12,13 +12,19 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `search(query:filter:limit:snippetLength:cursor:visible:)` and
   `searchGroups(query:filter:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
-- `SearchQuery.matches(_:defaultQuery:parent:)`: the test of one item with no index.
+- `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`: the test of one item with no index.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
 - `defaultQuery:` of a searcher.
 - `filter:` of `search` and `searchGroups`: a query that is only a test.
-- `SearchQuery.unknownKeys(in:parents:)`: the unknown keys of a query in a list of items.
+- `SearchQuery.unknownKeys(in:parents:canSeeTarget:)`: the unknown keys of a query in a list
+  of items.
+- `canSeeTarget:` (`TargetVisibility`) of `search`, `searchGroups`, `matches` and
+  `unknownKeys`: a reference to a hidden target is the same as no reference.
+  `SearchHit.metadata` has the references that the caller can show.
+- `snippet: .sentence` of `search` and `searchGroups`: one sentence, with no count.
+  `snippetLength:` stays.
 - `keysFromParent`, `MetadataParent`, `parents:` and `update(parents:removing:)`: the items
   of one parent take the named keys from it. A change of the parent updates no item.
 - `renderBody(from:)`: the prose of an item, for BM25 and the embedding.
@@ -29,6 +35,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Changed
 
+- A session item and its messages are one group of `searchGroups`.
 - A cursor holds the matches or the groups that the pages before gave, in place of a count.
   A change of the catalog between two pages gives no match two times. A cursor text of an
   older version is a mismatch.

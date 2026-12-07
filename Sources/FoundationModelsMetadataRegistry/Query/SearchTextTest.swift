@@ -44,7 +44,7 @@ extension SearchQuery {
   /// is not excluded. A term whose key the item does not have is a miss.
   ///
   /// No default query applies. For a catalog that has one, use
-  /// `matches(_:defaultQuery:parent:)`.
+  /// `matches(_:defaultQuery:parent:canSeeTarget:)`.
   ///
   /// - Parameter item: the item.
   /// - Returns: `true` when the item passes.
@@ -65,15 +65,22 @@ extension SearchQuery {
   ///   - parent: the metadata of the parent of the item, or `nil`. The item takes
   ///     the keys of `SearchableMetadata.keysFromParent` from it. Defaults to
   ///     `nil`.
+  ///   - canSeeTarget: whether the caller can see the target of a reference
+  ///     (`TargetVisibility`), or `nil`, the default, when it can see each one.
+  ///     With a hidden parent, `parent` is not read.
   /// - Returns: `true` when the item passes.
   public func matches<Item: SearchableMetadata>(
     _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
+    canSeeTarget: TargetVisibility? = nil,
   ) -> Bool {
     let filter = Evaluator(.and(applicableParts(of: defaultQuery) + [expression]))
-    let metadata = item.searchMetadata
+    let all = item.searchMetadata
+    let metadata = all.visible(to: canSeeTarget)
+    let parentIsHidden = all.parent != nil && metadata.parent == nil
     let facts = SearchFacts(
       id: item.id, metadata: metadata,
-      keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }), parent: { parent })
+      keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }),
+      parent: { parentIsHidden ? nil : parent })
     let tester = SearchMetadataTester(timeZone: timeZone)
     let byMetadata = filter.value {
       tester.value(of: $0.test, for: facts)
@@ -90,21 +97,25 @@ extension SearchQuery {
   /// The metadata keys that this query names and no item of a list has, in the
   /// order of the query, with no index and no embedder.
   ///
-  /// A list with a filter (`matches(_:defaultQuery:parent:)`) that is empty gives
+  /// A list with a filter (`matches(_:defaultQuery:parent:canSeeTarget:)`) that is empty gives
   /// these keys, so the person can see why. They are the `unknownKeys` of a search
   /// over the same items. An item has a key that it takes from its parent.
   ///
   /// - Parameters:
   ///   - items: the items that the viewer can see, before the filter.
   ///   - parents: the metadata of the parents of the items. Defaults to none.
+  ///   - canSeeTarget: whether the caller can see the target of a reference, or
+  ///     `nil`, the default. A key that only a hidden reference gives is unknown.
   /// - Returns: the keys. With no item, each key that the query names.
   public func unknownKeys<Item: SearchableMetadata>(
-    in items: [Item], parents: [MetadataParent] = [],
+    in items: [Item], parents: [MetadataParent] = [], canSeeTarget: TargetVisibility? = nil,
   ) -> [String] {
     let keys = metadataKeys
     guard !keys.isEmpty else { return [] }
     let parents = MetadataParents(keys: Item.keysFromParent, parents: parents)
-    let facts = items.map { parents.facts(id: $0.id, metadata: $0.searchMetadata) }
+    let facts = items.map {
+      parents.facts(id: $0.id, metadata: $0.searchMetadata, canSeeTarget: canSeeTarget)
+    }
     return keys.filter { key in !facts.contains { $0.hasKey(key) } }
   }
 }

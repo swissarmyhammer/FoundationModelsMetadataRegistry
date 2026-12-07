@@ -143,13 +143,19 @@ Two things are not a part of the syntax. They are the same for each noun.
 
 A catalog can have a default query, as data. It applies when the query does not name its key. When it has more than one term, each term applies or not on its own. Example: the catalog of the sessions has `not:archived`, so an archived session shows only for `is:archived`. This is data of the catalog. It is not code of a noun.
 
-The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:)` uses the code of the search. No caller applies a default query on its own.
+The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` uses the code of the search. No caller applies a default query on its own.
 
-A search can also take a `filter:`: a second query that is only a test, as in `SearchQuery.matches(_:defaultQuery:parent:)`. An item that does not pass it is not in the result, and its plain words do not rank. The cursor is tied to the query and to the filter, and `unknownKeys` has the keys of the two.
+A search can also take a `filter:`: a second query that is only a test, as in `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`. An item that does not pass it is not in the result, and its plain words do not rank. The cursor is tied to the query and to the filter, and `unknownKeys` has the keys of the two.
 
 A cursor holds the matches or the groups that the pages before gave. The next page ranks the catalog again with no such match or group, so a change of the catalog between two pages gives no match two times, and loses only a removed match. The cost: the cursor grows by one page of ids for each page.
 
-**A search is a ranking, and a list filter is a test.** With an embedder, a search ranks each item that has a vector, and a plain word excludes none of them. So a list with a `filter` uses `SearchQuery.matches(_:defaultQuery:parent:)` for each item. When the list is empty, `SearchQuery.unknownKeys(in:parents:)` gives the unknown keys, by the rule of the search, with no index.
+A caller that cannot see each item that a reference names gives `canSeeTarget:`. A reference to a target that the caller cannot see is removed from the item before any test, so the result is the same as if it did not exist: for each role, the id and the moniker, `@x`, `key:value`, below a "not", the keys of the parent, `unknownKeys`, the groups and the cursor. `SearchHit.metadata` has the references that the caller can show; `SearchHit.item` is the value of the caller, with each reference.
+
+In a search with groups, an item is in the group of the parent whose id is its own id, when other items of the result refer to it as `parent`. So a session and its messages are one group.
+
+A snippet is `.sentence`: the sentence of the long text with the most words of the query, with no count. `.characters(n)` is a part of at most `n` characters, for a caller that needs a size.
+
+**A search is a ranking, and a list filter is a test.** With an embedder, a search ranks each item that has a vector, and a plain word excludes none of them. So a list with a `filter` uses `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` for each item. When the list is empty, `SearchQuery.unknownKeys(in:parents:canSeeTarget:)` gives the unknown keys, by the rule of the search, with no index.
 
 ## No old forms
 

@@ -26,6 +26,9 @@ struct SearchPlan: Sendable {
   /// The parents of the items, as they are at the start of the search.
   private let parents: MetadataParents
 
+  /// Whether the caller can see the target of a reference, or `nil`.
+  private let canSeeTarget: TargetVisibility?
+
   /// Makes the plan of a query.
   ///
   /// - Parameters:
@@ -34,11 +37,14 @@ struct SearchPlan: Sendable {
   ///   - defaultQuery: the default query of the catalog, or `nil`. A key that the
   ///     query or the filter names stops its part.
   ///   - parents: the parents of the items.
+  ///   - canSeeTarget: whether the caller can see the target of a reference, or
+  ///     `nil` when it can see each target.
   init(
     _ query: SearchQuery, filter: SearchQuery? = nil, defaultQuery: SearchQuery?,
-    parents: MetadataParents,
+    parents: MetadataParents, canSeeTarget: TargetVisibility? = nil,
   ) {
     self.parents = parents
+    self.canSeeTarget = canSeeTarget
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
     let both = SearchQuery(
@@ -55,7 +61,7 @@ struct SearchPlan: Sendable {
 
   /// What the metadata tests read of an entry.
   private func facts<Item>(of entry: MetadataIndex<Item>.Entry) -> SearchFacts {
-    parents.facts(id: entry.item.id, metadata: entry.metadata)
+    parents.facts(id: entry.item.id, metadata: entry.metadata, canSeeTarget: canSeeTarget)
   }
 
   /// The keys of the query that no item has, in the order of the query. An item

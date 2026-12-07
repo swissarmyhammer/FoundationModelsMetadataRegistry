@@ -79,6 +79,17 @@ extension MetadataValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral
 
 /// A cross reference: another item that an item refers to. The other item can
 /// be of any noun.
+/// Whether the caller can see the target of a reference: the other item, by its
+/// `noun` and its `id`.
+///
+/// A search, `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` and
+/// `SearchQuery.unknownKeys(in:parents:canSeeTarget:)` remove each reference to a
+/// target that the caller cannot see before any test, so the result is the same
+/// as if the reference did not exist: for each role, the id and the moniker,
+/// `@x`, `key:value`, below a "not", the keys of the parent, `unknownKeys` and the
+/// groups.
+public typealias TargetVisibility = @Sendable (MetadataReference) -> Bool
+
 public struct MetadataReference: Sendable, Hashable {
   /// The roles that have one meaning for each noun. A domain can use each
   /// other role, for example `assignee`.
@@ -200,6 +211,18 @@ public struct SearchMetadata: Sendable, Hashable {
   init(plainValues: [String: [MetadataScalar]], references: [MetadataReference]) {
     values = plainValues
     self.references = references
+  }
+
+  /// This metadata with no reference to a target that the caller cannot see.
+  ///
+  /// - Parameter canSeeTarget: whether the caller can see the target of a
+  ///   reference, or `nil` when it can see each target.
+  /// - Returns: the metadata, as if a hidden reference did not exist.
+  public func visible(to canSeeTarget: TargetVisibility?) -> SearchMetadata {
+    guard let canSeeTarget, !references.isEmpty else { return self }
+    let kept = references.filter(canSeeTarget)
+    guard kept.count < references.count else { return self }
+    return SearchMetadata(plainValues: values, references: kept)
   }
 
   /// Whether the item has no metadata and no cross reference.
