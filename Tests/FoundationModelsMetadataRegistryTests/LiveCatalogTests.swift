@@ -81,13 +81,19 @@ import Testing
       await second.index.block(forID: items[0].id) == other.first { $0.id == items[0].id }?.block)
   }
 
-  @Test func theSharedContentLivesOnlyWithItsSearchers() async {
-    let items = Self.items()
-    var first: MetadataSearcher<OwnedItem>? = Self.searcher(items)
-    weak let content = await first?.live
+  /// The item type is for this test only. `LiveCatalogs` holds each content of one
+  /// item type for a moment while it compares them, so a test that runs at the same
+  /// time with the same type can keep this content alive.
+  @Test func theSharedContentLivesOnlyWithItsSearchers() throws {
+    struct OnlyHere: SearchableMetadata {
+      let id: String
+      func renderBlock() -> String { id }
+    }
+    var held = LiveCatalogs.join(MetadataIndex(items: [OnlyHere(id: "a")]))
+    weak let content = held
     #expect(content != nil)
 
-    first = nil
+    held = nil
 
     #expect(content == nil)
   }
