@@ -156,6 +156,10 @@ public struct SearchMetadata: Sendable, Hashable {
 
     /// The date of the last change of the item.
     public static let updated = "updated"
+
+    /// The other names of the item, for example the aliases of a command. The
+    /// trigram signal reads each one, as it reads the name.
+    public static let aliases = "aliases"
   }
 
   /// The character between the keys of nested maps.
@@ -241,5 +245,30 @@ public struct SearchMetadata: Sendable, Hashable {
     case .null:
       break
     }
+  }
+}
+
+extension SearchMetadata {
+  /// The text values of a key.
+  ///
+  /// - Parameter key: the key.
+  /// - Returns: the texts, in the order of the item.
+  func texts(forKey key: String) -> [String] {
+    self[key].compactMap { if case .text(let text) = $0 { text } else { nil } }
+  }
+
+  /// The keys whose values are not short texts: the description is long text,
+  /// and a date is for the date terms.
+  private static let keysWithNoShortText = [Key.description, Key.created, Key.updated]
+
+  /// The short texts of an item, which the trigram signal compares one by one:
+  /// the id, and each text value of the metadata.
+  ///
+  /// - Parameter id: the id of the item.
+  /// - Returns: the texts, in the same order each time.
+  func shortTexts(id: String) -> [String] {
+    [id]
+      + values.keys.sorted().filter { !Self.keysWithNoShortText.contains($0) }
+      .flatMap { texts(forKey: $0) }
   }
 }

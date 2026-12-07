@@ -43,8 +43,7 @@ enum RegistryTelemetry {
   ///
   /// Each name starts with ``RegistryTelemetry/namePrefix``.
   enum SpanName {
-    /// The span of one `MetadataSearcher.search(intent:limit:)` call. It
-    /// also covers the embed catch-up of the first search.
+    /// The span of one `MetadataSearcher.search(intent:limit:)` call.
     static let search = namePrefix + "search"
 
     /// The child span of a search around one call to a ranker: the
@@ -145,7 +144,7 @@ enum RegistryTelemetry {
 
   /// The ranker of a rank span: the value of ``AttributeKey/rankRanker``.
   enum Ranker: String {
-    /// `HybridRanker` of FoundationModelsRanker, for the retrieval tier.
+    /// `RetrievalScorer`, for the retrieval tier.
     case hybrid
 
     /// `SelectionTier` of FoundationModelsRanker.
@@ -162,7 +161,7 @@ enum RegistryTelemetry {
     /// A pass of the reload embed loop of `update(items:)`.
     case reload
 
-    /// The first-search catch-up of a searcher built synchronously.
+    /// The embed that the first search of a new searcher starts.
     case firstSearch = "first_search"
 
     /// The one catalog embed of a `SharedCatalogEmbedding`.
@@ -197,8 +196,8 @@ enum RegistryTelemetry {
   /// reach that backend.
   enum MetricName {
     /// A `Timer` (nanoseconds): the duration of one
-    /// `MetadataSearcher.search(intent:limit:)` call, the first-search
-    /// catch-up included. Each call records one value, also a call that
+    /// `MetadataSearcher.search(intent:limit:)` call.
+    /// Each call records one value, also a call that
     /// throws.
     ///
     /// Dimensions: ``DimensionKey/tier``, as a ``Tier`` raw value, or
@@ -311,6 +310,9 @@ enum RegistryTelemetry {
 
     /// `MetadataDiagnostic.embedCatchUp(pending:total:)`.
     case embedCatchUp
+
+    /// `MetadataDiagnostic.embeddingTokenLimitUnknown`.
+    case embeddingTokenLimitUnknown
 
     /// `MetadataDiagnostic.storedCatalogDropped(reason:)`.
     case storedCatalogDropped

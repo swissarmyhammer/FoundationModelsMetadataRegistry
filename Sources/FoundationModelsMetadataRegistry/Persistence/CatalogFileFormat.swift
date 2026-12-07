@@ -9,7 +9,7 @@ import Foundation
 ///   the format version, the generation, the embedding model id, the term
 ///   and trigram vocabularies, then each entry in catalog order: its id, its
 ///   item as JSON, its block, its metadata, the digests, its features (the interned
-///   ids, `DocumentFeatures.words`) and its vector. The last 32 bytes are the
+///   ids, `DocumentFeatures.words`) and its embedded parts. The last 32 bytes are the
 ///   SHA-256 of all the bytes before them. The file is written to
 ///   `catalog.snapshot.tmp` and then renamed, so a crash leaves the old
 ///   snapshot or the new one, never a part.
@@ -18,7 +18,7 @@ import Foundation
 ///   record is the length of its payload, the SHA-256 of the payload, and
 ///   the payload: the removed ids, the added or changed entries (with no
 ///   features: the load makes them again from the item and the block), and
-///   the new vectors with the digest of their embedded text. A record that
+///   the new parts with the digest of their embedded text. A record that
 ///   is short or whose digest is wrong ends the journal: the load keeps the
 ///   records before it, which is the last good state.
 ///
@@ -29,8 +29,9 @@ enum CatalogFileFormat {
   /// The version of this format. A stored catalog of another version is
   /// dropped.
   ///
-  /// Version 2 (2026-12-06) adds the metadata of each entry.
-  static let version: UInt32 = 2
+  /// Version 2 (2026-12-06) adds the metadata of each entry. Version 3
+  /// (2026-12-06) has the embedded parts of each entry in place of one vector.
+  static let version: UInt32 = 3
 
   /// The first bytes of a snapshot.
   static let snapshotMagic = Array("MDRSNAP1".utf8)
@@ -49,9 +50,6 @@ enum CatalogFileFormat {
 
   /// The count of bytes of a SHA-256 digest.
   static let digestByteCount = 32
-
-  /// The value of a vector count that means "no vector".
-  static let noVector = UInt32.max
 
   /// The SHA-256 of `bytes`.
   static func digest(_ bytes: UnsafeRawBufferPointer) -> [UInt8] {
@@ -123,13 +121,16 @@ struct CatalogByteWriter {
     }
   }
 
-  /// Appends a vector: its count and its floats, or `noVector`.
-  mutating func vector(_ value: [Float]?) {
-    guard let value else {
-      uint32(CatalogFileFormat.noVector)
-      return
+  /// Appends the embedded parts of an entry: their count, then the digest, the
+  /// range and the vector of each part. An entry with no vector has no parts.
+  mutating func parts(_ value: [EmbeddedPart]) {
+    uint32(UInt32(value.count))
+    for part in value {
+      data(part.digest)
+      uint64(UInt64(part.range.lowerBound))
+      uint64(UInt64(part.range.upperBound))
+      words(part.vector.map(\.bitPattern))
     }
-    words(value.map(\.bitPattern))
   }
 }
 
@@ -210,12 +211,16 @@ struct CatalogByteReader {
     }
   }
 
-  /// Reads a vector, or `nil` for `noVector`.
-  mutating func vector() throws -> [Float]? {
-    let start = offset
-    guard try uint32() != CatalogFileFormat.noVector else { return nil }
-    offset = start
-    return try words().map(Float.init(bitPattern:))
+  /// Reads the embedded parts of an entry.
+  mutating func parts() throws -> [EmbeddedPart] {
+    try (0..<Int(uint32())).map { _ in
+      let digest = try data()
+      guard let start = Int(exactly: try uint64()), let end = Int(exactly: try uint64()),
+        start <= end
+      else { throw CatalogReadError.damaged }
+      return EmbeddedPart(
+        digest: digest, range: start..<end, vector: try words().map(Float.init(bitPattern:)))
+    }
   }
 }
 
@@ -239,8 +244,8 @@ struct StoredEntry: Sendable {
   /// The features, or `nil` in a journal record.
   let features: DocumentFeatures?
 
-  /// The vector, or `nil`.
-  let vector: [Float]?
+  /// The embedded parts, or no parts.
+  let parts: [EmbeddedPart]
 }
 
 extension CatalogByteWriter {
@@ -253,10 +258,10 @@ extension CatalogByteWriter {
   ///   - metadata: the metadata.
   ///   - digests: the digests of the texts and of the metadata.
   ///   - features: the features, or `nil` for a journal record.
-  ///   - vector: the vector, or `nil`.
+  ///   - parts: the embedded parts, or no parts.
   mutating func entry(
     id: String, itemJSON: Data, block: String, metadata: SearchMetadata,
-    digests: RenderedTextDigests, features: DocumentFeatures?, vector: [Float]?,
+    digests: RenderedTextDigests, features: DocumentFeatures?, parts: [EmbeddedPart],
   ) {
     string(id)
     data(itemJSON)
@@ -267,7 +272,7 @@ extension CatalogByteWriter {
     data(digests.embeddedText)
     data(digests.metadata)
     if let features { words(features.words) }
-    self.vector(vector)
+    self.parts(parts)
   }
 }
 
@@ -294,6 +299,6 @@ extension CatalogByteReader {
     }
     return StoredEntry(
       id: id, itemJSON: itemJSON, block: block, metadata: metadata, digests: digests,
-      features: features, vector: try vector())
+      features: features, parts: try parts())
   }
 }

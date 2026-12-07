@@ -17,7 +17,7 @@ struct Lexicon: Sendable {
   /// The text of each term, by id.
   private(set) var terms: [String] = []
 
-  /// The count of live entries that contain each term, by term id.
+  /// The count of live entries whose long text has each term, by term id.
   ///
   /// This is the document frequency of `BM25Corpus`, kept as a counter so
   /// that a search does not count it again.
@@ -29,11 +29,12 @@ struct Lexicon: Sendable {
   /// The text of each character trigram, by id.
   private(set) var trigrams: [String] = []
 
-  /// The sum of the document lengths of the live entries, in tokens.
-  ///
-  /// With the count of live entries, this gives the average document length
-  /// of `BM25Corpus`.
+  /// The sum of the long text lengths of the live entries, in tokens.
   private(set) var totalLength = 0
+
+  /// The count of live entries with a long text: the documents of BM25. An
+  /// entry with only short metadata changes no statistic of BM25.
+  private(set) var documentCount = 0
 
   /// Makes an empty lexicon.
   init() {}
@@ -101,15 +102,17 @@ struct Lexicon: Sendable {
   ///
   /// - Parameter features: the features of the entry.
   mutating func count(_ features: DocumentFeatures) {
-    features.forEachTermID { documentFrequency[Int($0)] += 1 }
+    features.forEachLongTermID { documentFrequency[Int($0)] += 1 }
     totalLength += features.length
+    if features.length > 0 { documentCount += 1 }
   }
 
   /// Removes the terms and the length of one entry from the counters.
   ///
   /// - Parameter features: the features of the entry, as they were counted.
   mutating func uncount(_ features: DocumentFeatures) {
-    features.forEachTermID { documentFrequency[Int($0)] -= 1 }
+    features.forEachLongTermID { documentFrequency[Int($0)] -= 1 }
     totalLength -= features.length
+    if features.length > 0 { documentCount -= 1 }
   }
 }

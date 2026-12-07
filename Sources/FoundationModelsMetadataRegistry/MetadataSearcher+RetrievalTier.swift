@@ -2,7 +2,7 @@ import FoundationModelsExtras
 import Tracing
 
 /// The `.retrieval` search tier of `MetadataSearcher` (plan.md §5), through
-/// `RetrievalScorer`, which ranks as FoundationModelsRanker's `HybridRanker`.
+/// `RetrievalScorer`.
 extension MetadataSearcher {
   /// Runs the `.retrieval` tier over the live `index`.
   ///
@@ -26,7 +26,7 @@ extension MetadataSearcher {
     -> TierAnswer
   {
     guard limit > 0, !index.ids.isEmpty else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
+      return TierAnswer(tier: .retrieval, signals: [], order: .positions([]), snapshot: index)
     }
     let queryVector = await queryVector(for: intent)
     return rankRetrieval(
@@ -34,12 +34,9 @@ extension MetadataSearcher {
       candidates: candidates?(index))
   }
 
-  /// Ranks `index` for `intent` with `RetrievalScorer`, which gives the same
-  /// signals, fusion and order as FoundationModelsRanker's
-  /// `HybridRanker.topMatches(ids:documents:query:cosineScores:weights:limit:)`.
+  /// Ranks `index` for `intent` with `RetrievalScorer`.
   ///
-  /// The scorer fuses the BM25 + trigram + cosine rankings and normalizes to
-  /// `[0, 1]`; the ranked positions map back through the catalog to verbatim
+  /// The ranked positions map back through the catalog to verbatim
   /// `Match`es (plan.md §5). Only ever returns documents at least one signal
   /// actually ranked.
   ///
@@ -71,9 +68,9 @@ extension MetadataSearcher {
   ) -> TierAnswer {
     let candidateCount = candidates?.count ?? index.count
     guard limit > 0, candidateCount > 0 else {
-      return TierAnswer(tier: .retrieval, signals: [], matches: [], snapshot: index)
+      return TierAnswer(tier: .retrieval, signals: [], order: .positions([]), snapshot: index)
     }
-    let weights = weights
+    let signals = signals
     let scored = RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.rank) {
       span in
       span.attributes[RegistryTelemetry.AttributeKey.rankRanker] =
@@ -81,34 +78,35 @@ extension MetadataSearcher {
       span.attributes[RegistryTelemetry.AttributeKey.rankCandidateCount] = candidateCount
       return RegistryTelemetry.rankTimer(for: .hybrid).measure {
         RetrievalScorer.topMatches(
-          in: index, query: intent, queryVector: queryVector, weights: weights, limit: limit,
+          in: index, query: intent, queryVector: queryVector, signals: signals, limit: limit,
           candidates: candidates)
       }
     }
     return TierAnswer(
       tier: .retrieval,
-      signals: Self.retrievalSignals(weights: weights, rankedCosine: queryVector != nil),
-      matches: Self.matches(fromScored: scored, in: index),
+      signals: Self.retrievalSignals(signals, rankedCosine: queryVector != nil),
+      order: .positions(scored),
       snapshot: index,
+      queryVector: queryVector,
     )
   }
 
   /// The signals that ranked one retrieval search, in the fixed order
   /// `bm25`, `trigram`, `cosine`.
   ///
-  /// A keyword signal ranks when its weight is greater than zero. The
+  /// A keyword signal ranks when it is in use. The
   /// cosine signal ranks only when the search computed cosine scores.
   ///
   /// - Parameters:
-  ///   - weights: the fusion weights of the search.
+  ///   - inUse: the signals of the searcher.
   ///   - rankedCosine: whether `queryVector(for:)` gave a vector.
   /// - Returns: the signals that ranked.
-  private static func retrievalSignals(weights: Weights, rankedCosine: Bool) -> [RegistryTelemetry
-    .Signal]
+  private static func retrievalSignals(_ inUse: Set<SearchSignal>, rankedCosine: Bool)
+    -> [RegistryTelemetry.Signal]
   {
     let signals: [(signal: RegistryTelemetry.Signal, ranked: Bool)] = [
-      (.bm25, weights.bm25 > 0),
-      (.trigram, weights.trigram > 0),
+      (.bm25, inUse.contains(.bm25)),
+      (.trigram, inUse.contains(.trigram)),
       (.cosine, rankedCosine),
     ]
     return signals.filter(\.ranked).map(\.signal)
@@ -131,7 +129,7 @@ extension MetadataSearcher {
   /// (including a misbehaving embedder returning no vector at all for a
   /// one-element input — a degradation worth reporting, not a silent
   /// skip; plan.md §1 "every degradation is reported, never silent").
-  /// A zero `weights.cosine` also returns `nil`, but *without* the
+  /// A searcher with no `.cosine` signal also returns `nil`, but *without* the
   /// diagnostic: the caller doesn't want the signal, so there's no reason
   /// to embed the query or warn about a missing embedder for it. An item
   /// with no stored embedding gets no cosine score — the absent-signal rule
@@ -142,10 +140,10 @@ extension MetadataSearcher {
   /// - Parameter intent: the search query.
   /// - Returns: the prepared query vector, or `nil` to skip the cosine signal.
   func queryVector(for intent: String) async -> PreparedQueryVector? {
-    // Cosine only runs when configured to actually count: a zero weight
-    // means the caller doesn't want the signal, so there's no reason to
-    // embed the query or warn about a missing embedder for it.
-    guard weights.cosine > 0.0 else { return nil }
+    guard signals.contains(.cosine) else { return nil }
+    // A catalog with only short metadata has nothing to embed. This is not a
+    // degradation, so it is not reported.
+    guard index.countOfTextsToEmbed > 0 else { return nil }
     guard let embedder, index.hasEmbeddings,
       let queryEmbedding = try? await embedder.embed(texts: [intent]).first
     else {
@@ -167,7 +165,7 @@ extension MetadataSearcher {
   ///   - scored: the ranked positions, in the order the result preserves.
   ///   - index: the catalog index the positions were ranked over.
   /// - Returns: one `Match` per resolvable position, in order.
-  private static func matches(
+  static func matches(
     fromScored scored: [RetrievalScorer.ScoredPosition], in index: MetadataIndex<Item>,
   ) -> [Match<Item>] {
     scored.compactMap { hit in

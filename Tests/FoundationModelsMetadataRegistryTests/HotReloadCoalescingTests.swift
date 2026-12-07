@@ -37,23 +37,16 @@ extension HotReloadTests {
     /// The gate that holds the embed of the first catalog.
     let gate: EmbedGate
 
-    /// The updates that are still in flight: the first one and each one of the burst.
-    let updates: [Task<Void, Never>]
-
-    /// Releases the gate and waits for every update to return.
+    /// Releases the gate and waits for the embed of the newest catalog.
     func finish() async {
       await gate.release()
-      for update in updates {
-        await update.value
-      }
+      await searcher.waitForEmbeddings()
     }
   }
 
   /// Starts one update, blocks its embed, and then sends `burstUpdateCount` more updates.
   ///
-  /// Each burst update runs in its own task. This helper waits until the
-  /// keyword index of each update is live before it sends the next, so the
-  /// updates arrive in order and every one of them arrives while the first
+  /// Each update returns before its embed, so each one arrives while the first
   /// embed is blocked.
   ///
   /// - Parameter recorder: the recorder that receives every diagnostic of the searcher.
@@ -72,34 +65,12 @@ extension HotReloadTests {
       onDiagnostic: { recorder.record($0) },
     )
 
-    var updates = [Task { await searcher.update(items: [firstBurstItem]) }]
+    await searcher.update(items: [firstBurstItem])
     await gate.waitForStart()
     for number in 1...burstUpdateCount {
-      let catalog = burstCatalog(number)
-      updates.append(Task { await searcher.update(items: catalog) })
-      let ids = catalog.map(\.id)
-      await waitUntilIndex(of: searcher) { $0.ids == ids }
+      await searcher.update(items: burstCatalog(number))
     }
-    return BlockedBurst(searcher: searcher, embedder: embedder, gate: gate, updates: updates)
-  }
-
-  /// Waits until the live index of `searcher` satisfies `condition`.
-  ///
-  /// An `update(items:)` call assigns its keyword index before it awaits
-  /// the embed loop, so this is how a test knows that an update running in
-  /// its own task has arrived. Returns early when the task is cancelled, so
-  /// a test time limit ends the wait.
-  ///
-  /// - Parameters:
-  ///   - searcher: the searcher to read the index of.
-  ///   - condition: the test that the index must pass.
-  static func waitUntilIndex(
-    of searcher: MetadataSearcher<FixtureItem>,
-    satisfies condition: (MetadataIndex<FixtureItem>) -> Bool,
-  ) async {
-    while !Task.isCancelled, await !condition(searcher.index) {
-      await Task.yield()
-    }
+    return BlockedBurst(searcher: searcher, embedder: embedder, gate: gate)
   }
 
   // MARK: - Tests

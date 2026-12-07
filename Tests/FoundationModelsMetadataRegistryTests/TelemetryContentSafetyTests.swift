@@ -173,6 +173,7 @@ struct TelemetryContentSafetyTests {
     let matches = try await TelemetryCapture.run(forbidding: Marker.all) { _ in
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
+      await searcher.waitForEmbeddings()
       return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
@@ -220,6 +221,7 @@ struct TelemetryContentSafetyTests {
         embedder: Self.makeEmbedder(),
         decision: Self.makeDecisionConfig(),
       )
+      await searcher.waitForEmbeddings()
       return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
@@ -238,6 +240,7 @@ struct TelemetryContentSafetyTests {
         embedder: Self.makeEmbedder(),
         decision: Self.makeDecisionConfig(fails: true),
       )
+      await searcher.waitForEmbeddings()
       await #expect(throws: ScriptedDecisionModelError.scriptedFailure) {
         try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
       }
@@ -252,6 +255,7 @@ struct TelemetryContentSafetyTests {
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
       return try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
     }
 
@@ -265,11 +269,13 @@ struct TelemetryContentSafetyTests {
     ) { _ in
       let shared = SharedCatalogEmbedding(
         index: MetadataIndex(items: Self.catalog),
-        embedder: Self.makeEmbedder(),
+        embedder: Self.makeEmbedder(), store: nil,
       )
       let retrieval = MetadataSearcher(sharing: shared, mode: .retrieval)
       let selection = MetadataSearcher(
         sharing: shared, mode: .selection, selection: Self.makeSelectionConfig())
+      await retrieval.waitForEmbeddings()
+      await selection.waitForEmbeddings()
       let retrievalMatches = try await retrieval.matches(
         intent: Self.query, limit: Self.searchLimit)
       let selectionMatches = try await selection.matches(

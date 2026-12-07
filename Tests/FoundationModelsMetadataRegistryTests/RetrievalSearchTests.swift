@@ -4,7 +4,7 @@ import Testing
 
 /// Tests for `MetadataSearcher`'s keyword-only `.retrieval` mode (plan.md
 /// §3, §5, §7): golden rankings over a fixture catalog, limit handling,
-/// empty-query/no-hits behavior, weights configuration, and diagnostic
+/// empty-query/no-hits behavior, the choice of the signals, and diagnostic
 /// forwarding. No session, no tokens, no embedder are wired up yet — cosine
 /// is always absent (plan.md §5 "absent-signal rule").
 struct RetrievalSearchTests {
@@ -21,8 +21,7 @@ struct RetrievalSearchTests {
 
   /// A ~20-item ops-command catalog. None of the blocks below repeat their
   /// own id verbatim, so an id-only match (e.g. "deploy") can only be
-  /// found through `MetadataIndex`'s ×5 id-field weighting, never by
-  /// coincidence with the block text.
+  /// found through the trigram signal over the short metadata.
   static let catalog: [FixtureItem] = [
     FixtureItem(id: "deploy", block: "ships containers to a kubernetes cluster"),
     FixtureItem(id: "rollback", block: "reverts the last release"),
@@ -46,10 +45,10 @@ struct RetrievalSearchTests {
     FixtureItem(id: "dns", block: "manages domain name records"),
   ]
 
-  // MARK: - Golden ranking: id-field weighting
+  // MARK: - The id
 
   @Test
-  func deployQueryRanksTheDeployItemFirstViaIdFieldWeightingAlone() async throws {
+  func deployQueryRanksTheDeployItemFirstThroughItsIdAlone() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
     let matches = try await searcher.matches(intent: "deploy", limit: 5)
 
@@ -60,14 +59,14 @@ struct RetrievalSearchTests {
   }
 
   @Test
-  func matchScoreIsNormalizedAndSignalsCarryRawBm25AndTrigramWithCosineAbsent() async throws {
+  func aMatchThroughTheIdHasOnlyATrigramSignal() async throws {
     let searcher = MetadataSearcher(items: Self.catalog)
     let matches = try await searcher.matches(intent: "deploy", limit: 5)
 
     let first = try #require(matches.first)
     #expect(first.rankScore >= 0.0 && first.rankScore <= 1.0)
     let signals = try #require(first.rankSignals)
-    #expect(signals.bm25 > 0.0)
+    #expect(signals.bm25 == 0.0)
     #expect(signals.trigram > 0.0)
     #expect(signals.cosine == 0.0)
   }
@@ -123,39 +122,28 @@ struct RetrievalSearchTests {
     #expect(matches.isEmpty)
   }
 
-  // MARK: - Weights configuration
+  // MARK: - The choice of the signals
 
   @Test
-  func zeroWeightedTrigramSignalIsExcludedFromFusion() async throws {
-    // "kubernetess" (typo, extra "s") has no exact BM25 token match
-    // anywhere in the catalog, but fuzzily trigram-matches `deploy`'s
-    // block text ("... kubernetes cluster"). With default weights it
-    // should surface `deploy`; with trigram damped to zero, `deploy`
-    // must not appear at all -- the absent-signal rule pushed to the
-    // weight-zero case.
+  func aSignalNotInUseRanksNothing() async throws {
+    // "deployy" has no exact token anywhere in the catalog, and is near to
+    // the id `deploy`. Only the trigram signal finds it.
     let withTrigram = MetadataSearcher(items: Self.catalog)
-    let matchesWithTrigram = try await withTrigram.matches(intent: "kubernetess", limit: 5)
+    let matchesWithTrigram = try await withTrigram.matches(intent: "deployy", limit: 5)
     #expect(matchesWithTrigram.contains { $0.id == "deploy" })
 
-    let withoutTrigram = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
-    let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "kubernetess", limit: 5)
+    let withoutTrigram = MetadataSearcher(items: Self.catalog, signals: [.bm25, .cosine])
+    let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "deployy", limit: 5)
     #expect(matchesWithoutTrigram.isEmpty)
   }
 
   @Test
-  func normalizationCeilingIgnoresAZeroWeightSignal() async throws {
-    // With trigram damped to zero, `deploy` ranking rank-0 on BM25 alone
-    // must normalize to exactly 1.0 -- not divided by a ceiling that
-    // still counts trigram's unreachable share.
-    let searcher = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
-    let matches = try await searcher.matches(intent: "deploy", limit: 1)
+  func theFirstPlaceOfOneKindHasTheValueOne() async throws {
+    let searcher = MetadataSearcher(items: Self.catalog, signals: [.bm25, .cosine])
+    let matches = try await searcher.matches(intent: "kubernetes", limit: 1)
 
     let first = try #require(matches.first)
-    #expect(abs(first.rankScore - 1.0) < 1e-9)
-    // The raw trigram signal is still reported for explainability even
-    // though a zero weight excludes it from fusion -- it's the fusion
-    // and normalization ceiling that ignore it, not `Signals` itself.
-    #expect(first.rankSignals?.trigram ?? 0.0 > 0.0)
+    #expect(first.rankScore == 1.0)
   }
 
   // MARK: - Diagnostic forwarding
@@ -201,16 +189,9 @@ struct RetrievalSearchTests {
 
   // MARK: - Tie-break: first-seen catalog order
 
-  /// Two items engineered so BM25 and trigram rank them in *opposite*
-  /// order (one is BM25-rank-0/trigram-rank-1, the other the reverse).
-  /// Under equal default weights, `RRF.fuse` sums `1/60 + 1/61` for both
-  /// -- an exact tie (mirrors `RRFTests.fusionMatchesHandComputedAtDefaultK`)
-  /// -- so the only thing that can order them is `retrievalSearch`'s
-  /// tie-break. Repeating "twinword" in `crossoverOne`'s block boosts its
-  /// weighted BM25 term frequency (a `Set`-backed trigram set is
-  /// unaffected by repetition) past `crossoverTwo`'s id-field match,
-  /// while `crossoverTwo`'s id *is* "twinword" verbatim, giving it the
-  /// stronger trigram match.
+  /// One item is the first in the BM25 list, and the other one is the first in
+  /// the trigram list. The two values are equal, so only the catalog order can
+  /// decide.
   private static let crossoverOne = FixtureItem(
     id: "twin-one",
     block: Array(repeating: "twinword", count: 20).joined(separator: " ") + " filler",
@@ -252,30 +233,4 @@ struct RetrievalSearchTests {
     #expect(defaultedMatches.map(\.id) == autoMatches.map(\.id))
   }
 
-  // MARK: - Hit -> Match mapping parity (via FoundationModelsRanker)
-
-  @Test
-  func matchSignalsEqualTheHitSignalsRankerComputesForTheSameQuery() async throws {
-    // The searcher's `.retrieval` results must be exactly Ranker's own
-    // `HybridRanker.topMatches` hits with the typed `item` re-attached:
-    // same ids, same fused scores, and -- the point of this test -- the
-    // same raw per-signal `Signals`, guarding the Hit -> Match mapping.
-    let searcher = MetadataSearcher(items: Self.catalog)
-    let matches = try await searcher.matches(intent: "deploy", limit: 5)
-
-    let index = MetadataIndex(items: Self.catalog)
-    let hits = HybridRanker.topMatches(
-      ids: index.ids,
-      documents: index.ids.compactMap { index.rankedDocument(forID: $0) },
-      query: "deploy",
-      cosineScores: nil,
-      weights: Weights(),
-      limit: 5,
-    )
-
-    #expect(!hits.isEmpty)
-    #expect(matches.map(\.id) == hits.map(\.id))
-    #expect(matches.map(\.rankScore) == hits.map(\.score))
-    #expect(matches.map(\.rankSignals) == hits.map { Optional($0.signals) })
-  }
 }

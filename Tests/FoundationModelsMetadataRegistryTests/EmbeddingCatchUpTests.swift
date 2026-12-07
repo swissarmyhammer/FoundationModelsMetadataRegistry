@@ -2,27 +2,22 @@ import Testing
 
 @testable import FoundationModelsMetadataRegistry
 
-/// First-search embed catch-up for a synchronously built searcher
-/// (plan.md §5, §8): a `MetadataSearcher` built with `init(index:mode:
-/// weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` over not-yet-embedded items
-/// embeds every pending block at its first search, one time, whichever tier
-/// answers. Split out of `EmbeddingTests` to keep each file within the
-/// project's line-length conventions; shares its `FixtureItem` fixture via
-/// `EmbeddingTests`.
+/// The embed of a new searcher, and the searches and the updates that do not
+/// wait for it (plan.md §5, §8).
 extension EmbeddingTests {
-  // MARK: - First-search embed catch-up for a synchronously built searcher
+  // MARK: - The first embed
 
-  /// The catalog every first-search catch-up test below searches: two items
+  /// The catalog every first embed test below searches: two items
   /// with no stored embedding, indexed synchronously.
   static let unembeddedItems = [
     FixtureItem(id: "a", block: "alpha block"),
     FixtureItem(id: "b", block: "bravo block"),
   ]
 
-  /// The query the first-search catch-up tests search for.
+  /// The query the first embed tests search for.
   static let catchUpQuery = "alpha"
 
-  /// The `limit` the first-search catch-up tests search with.
+  /// The `limit` the first embed tests search with.
   ///
   /// Larger than any catalog those tests index, so the limit never
   /// truncates a result and every test reads the whole ranking.
@@ -42,20 +37,19 @@ extension EmbeddingTests {
   }
 
   @Test
-  func searcherBuiltSynchronouslyWithAnEmbedderEmbedsEveryBlockAtItsFirstSearchAndOnlyThen()
+  func aNewSearcherEmbedsItsCatalogOneTimeAndNotAtItsInit()
     async throws
   {
     let embedder = Self.catchUpEmbedder()
     let searcher = MetadataSearcher(
       index: MetadataIndex(items: Self.unembeddedItems), embedder: embedder)
-    // Construction embeds nothing: the synchronous initializer cannot
-    // await an embedder, and no search has asked for cosine yet.
+    // Construction embeds nothing.
     #expect(embedder.embeddedBatches.isEmpty)
 
+    await searcher.waitForEmbeddings()
     _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
-    // The first search embeds every catalog block in one batch, then the
-    // query itself.
+    // One batch with each catalog block, then the query.
     let catalogBlocks = Self.unembeddedItems.map(\.block)
     #expect(embedder.embeddedBatches == [catalogBlocks, [Self.catchUpQuery]])
 
@@ -67,11 +61,12 @@ extension EmbeddingTests {
   }
 
   @Test
-  func firstSearchRanksByCosineOnceTheCatalogIsCaughtUp() async throws {
+  func aSearchAfterTheEmbedRanksByCosine() async throws {
     let searcher = MetadataSearcher(
       index: MetadataIndex(items: Self.unembeddedItems), embedder: Self.catchUpEmbedder(),
     )
 
+    await searcher.waitForEmbeddings()
     let matches = try await searcher.matches(
       intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
@@ -81,7 +76,7 @@ extension EmbeddingTests {
   }
 
   @Test
-  func firstSearchReportsEmbedCatchUpOneTimeAndNeverEmbeddingUnavailable() async throws {
+  func theEmbedIsReportedOneTimeAndNoSearchAfterItReportsEmbeddingUnavailable() async throws {
     let recorder = DiagnosticRecorder()
     let searcher = MetadataSearcher(
       index: MetadataIndex(items: Self.unembeddedItems),
@@ -89,57 +84,77 @@ extension EmbeddingTests {
       onDiagnostic: { recorder.record($0) },
     )
 
+    await searcher.waitForEmbeddings()
     _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
     _ = try await searcher.matches(intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
 
     // Exactly one catch-up report across both searches, and no
-    // `.embeddingUnavailable` at all: the catalog is embedded before the
-    // first search ranks.
+    // `.embeddingUnavailable`.
     let catalogCount = Self.unembeddedItems.count
     #expect(recorder.diagnostics == [.embedCatchUp(pending: catalogCount, total: catalogCount)])
   }
 
-  /// Bounded because the gate below has no timeout of its own: a searcher
-  /// that never starts the catch-up never signals the gate, and this test
-  /// must then fail rather than wait forever.
+  /// The searches end while the gate holds the catalog embed. A search that
+  /// waits for the embed never ends, and the time limit fails the test.
   @Test(.timeLimit(.minutes(1)))
-  func twoConcurrentFirstSearchesEmbedTheCatalogOneTime() async throws {
+  func noFirstSearchWaitsForTheEmbed() async throws {
     let item = FixtureItem(id: "commit", block: "records a snapshot of staged changes")
-    let query = "snapshot"
+    let query = try SearchQuery.gmt("snapshot")
     let gate = EmbedGate()
-    // Only the catalog block is gated, so each search's own query embed
-    // resolves immediately once the catch-up lets it through.
     let embedder = GatedEmbedder(
-      vectorsByText: [item.block: [1, 0], query: [1, 0]],
-      gate: gate,
-      gatedTexts: [item.block],
-    )
+      vectorsByText: [item.block: [1, 0], "snapshot": [1, 0]], gate: gate,
+      gatedTexts: [item.block])
     let recorder = DiagnosticRecorder()
     let searcher = MetadataSearcher(
-      index: MetadataIndex(items: [item]),
-      embedder: embedder,
-      onDiagnostic: { recorder.record($0) },
-    )
+      items: [item], embedder: embedder, onDiagnostic: { recorder.record($0) })
 
-    async let firstMatches = searcher.matches(intent: query, limit: Self.catchUpSearchLimit)
-    // The first search's catch-up is now suspended inside the embedder,
-    // so the second search starts while the catalog is still pending.
+    let first = try await searcher.search(query: query, limit: 1, snippetLength: nil)
     await gate.waitForStart()
-    async let secondMatches = searcher.matches(intent: query, limit: Self.catchUpSearchLimit)
-    await gate.release()
-    let (first, second) = try await (firstMatches, secondMatches)
+    let second = try await searcher.search(query: query, limit: 1, snippetLength: nil)
+    for page in [first, second] {
+      #expect(page.hits.map(\.id) == ["commit"])
+      #expect(page.tier == .retrieval)
+    }
+    // Each of the two results has no cosine signal, and says so.
+    #expect(recorder.diagnostics.count(where: { $0 == .embeddingUnavailable }) == 2)
 
-    // One catch-up batch for the catalog, then one query embed per
-    // search -- the second search waited for the first search's catch-up
-    // instead of starting its own.
+    await gate.release()
+    await searcher.waitForEmbeddings()
     #expect(embedder.embeddedBatches.count(where: { $0 == [item.block] }) == 1)
-    #expect(recorder.diagnostics == [.embedCatchUp(pending: 1, total: 1)])
-    #expect(try #require(first.first?.rankSignals?.cosine) > 0.0)
-    #expect(try #require(second.first?.rankSignals?.cosine) > 0.0)
+    let match = try #require(try await searcher.matches(intent: "snapshot", limit: 1).first)
+    #expect(try #require(match.rankSignals?.cosine) > 0.0)
+  }
+
+  /// The promise of the two updates: a search after the update has the new
+  /// state, also while the embed of the new items is held.
+  @Test(.timeLimit(.minutes(1)))
+  func aSearchAfterAnUpdateHasTheNewStateAndDoesNotWaitForTheEmbed() async throws {
+    let old = FixtureItem(id: "old", block: "records a snapshot")
+    let new = FixtureItem(id: "new", block: "lists a snapshot")
+    let newest = FixtureItem(id: "newest", block: "removes a snapshot")
+    let gate = EmbedGate()
+    let embedder = GatedEmbedder(
+      vectorsByText: [old.block: [1, 0]], gate: gate, gatedTexts: [new.block, newest.block])
+    let searcher = MetadataSearcher(items: [old], embedder: embedder, onDiagnostic: { _ in })
+    await searcher.waitForEmbeddings()
+    func ids() async throws -> Set<String> {
+      let page = try await searcher.search(
+        query: .gmt("snapshot"), limit: 5, snippetLength: nil)
+      return Set(page.hits.map(\.id))
+    }
+
+    await searcher.update(items: [new])
+    #expect(try await ids() == ["new"])
+    await gate.waitForStart()
+    await searcher.update(upserting: [newest], removing: ["new"])
+    #expect(try await ids() == ["newest"])
+
+    await gate.release()
+    await searcher.waitForEmbeddings()
   }
 
   @Test
-  func firstSelectionSearchCatchesUpTheCatalogBeforeTheTierRanks() async throws {
+  func theFirstSelectionSearchStartsTheEmbed() async throws {
     let recorder = DiagnosticRecorder()
     let model = ScriptedLanguageModel([#"{"ids":["a"]}"#])
     let searcher = MetadataSearcher(
@@ -152,8 +167,9 @@ extension EmbeddingTests {
 
     let matches = try await searcher.matches(
       intent: Self.catchUpQuery, limit: Self.catchUpSearchLimit)
+    await searcher.waitForEmbeddings()
 
-    // The first search of this tier also embeds the catalog, and it reports
+    // The first search of this tier also starts the embed, and it reports
     // no `.embeddingUnavailable`. A match of this tier has no signals, so the
     // index shows the vectors.
     let catalogCount = Self.unembeddedItems.count

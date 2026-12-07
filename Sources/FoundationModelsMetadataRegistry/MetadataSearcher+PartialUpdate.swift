@@ -26,9 +26,9 @@ extension MetadataSearcher {
   /// The rest is the same as `update(items:)`: the hash guard (a call that
   /// changes nothing and leaves nothing to embed is a no-op), the reuse of
   /// vectors by the digest of the embedded text, the single-flight reload
-  /// embed loop (the call returns when the embed that includes its own items
-  /// is done), the new build of the selection tier when the content
-  /// changed, and the end of the first-search catch-up. Each call runs in
+  /// embed loop (the call returns before the embed; see
+  /// `waitForEmbeddings()`), the new build of the selection tier when the content
+  /// changed, and the promise for the searches after this call. Each call runs in
   /// one `RegistryTelemetry.SpanName.catalogUpdate` span, whose item count
   /// is the count of `upserting` plus the count of `removing`.
   ///
@@ -36,14 +36,15 @@ extension MetadataSearcher {
   ///   - upserting: the items to add or replace.
   ///   - removing: the ids of the items to remove. Defaults to none.
   public func update(upserting: [Item], removing: [String] = []) async {
-    await RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.catalogUpdate)
-    { span in
+    RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.catalogUpdate) {
+      span in
       span.attributes[RegistryTelemetry.AttributeKey.catalogItemCount] =
         upserting.count + removing.count
-      firstSearchCatchUp = .done
+      firstEmbedIsPending = false
       let change = index.apply(
-        upserting: upserting, removing: removing, onDiagnostic: onDiagnostic)
-      await finish(change, recordingIn: span)
+        upserting: upserting, removing: removing, willChange: { live = nil },
+        onDiagnostic: onDiagnostic)
+      finish(change, recordingIn: span)
     }
   }
 }

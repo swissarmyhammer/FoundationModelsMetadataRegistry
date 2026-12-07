@@ -33,8 +33,8 @@ extension MetadataSearcher where Item: Codable {
   ///   - persistence: the folder and the id of the embedding model of
   ///     `embedder`.
   ///   - mode: which tier `search(intent:limit:)` uses. Defaults to `.auto`.
-  ///   - weights: the per-signal fusion weights for the retrieval tier.
-  ///     Defaults to `1.0` for every signal.
+  ///   - signals: the signals that the retrieval tier uses. Defaults to
+  ///     each signal.
   ///   - embedder: the embedder for the queries, and for the items that
   ///     have no stored vector. `nil` keeps the stored vectors and ranks with
   ///     the keyword signals only.
@@ -47,7 +47,7 @@ extension MetadataSearcher where Item: Codable {
   public init(
     persistence: CatalogPersistence,
     mode: SearchMode = .auto,
-    weights: Weights = Weights(),
+    signals: Set<SearchSignal> = SearchSignal.all,
     embedder: (any PooledEmbedding)?,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
@@ -59,53 +59,49 @@ extension MetadataSearcher where Item: Codable {
     self.init(
       index: index,
       mode: mode,
-      weights: weights,
+      signals: signals,
       embedder: embedder,
       sharedEmbedding: nil,
       store: store,
-      catchUpAtFirstSearch: false,
+      embedsAtFirstSearch: false,
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
       onDiagnostic: onDiagnostic,
     )
-    if embedder != nil, index.pendingEmbeddingCount > 0 {
-      Task { await self.embedStoredPendingEntries() }
+    if let embedder, index.pendingEmbeddingCount > 0 {
+      startEmbedOfNewestCatalog(with: embedder)
     }
   }
 }
 
 extension MetadataSearcher {
-  /// Returns when each save that this searcher asked for so far is written
-  /// to its folder, or failed.
+  /// Returns when the catalog and its vectors are written to the folder, or
+  /// the write failed.
   ///
-  /// A searcher with no persistence returns at once. Call it before the
-  /// process ends, or in a test before a new searcher reads the folder.
+  /// This is the one call for a process that ends. It waits for the embed that
+  /// an update started (`waitForEmbeddings()`), and then for each save. An
+  /// embed that fails leaves its items in the folder with no vectors.
+  ///
+  /// A searcher with no persistence has nothing to save, and returns at once.
   public func waitForSaves() async {
-    await store?.waitForSaves()
-  }
-
-  /// Embeds the stored entries that have no vector, in the reload embed
-  /// loop, unless an update already started the loop.
-  func embedStoredPendingEntries() async {
-    guard let embedder, case .idle = reloadEmbedLoop, index.pendingEmbeddingCount > 0 else {
-      return
-    }
-    await embedNewestCatalog(with: embedder)
+    guard let store else { return }
+    await waitForEmbeddings()
+    await store.waitForSaves()
   }
 }
 
 extension SharedCatalogEmbedding where Item: Codable {
   /// Makes a shared catalog embed over the catalog stored in
   /// `persistence.folder`. Each searcher built over it with
-  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`
+  /// `MetadataSearcher.init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`
   /// saves its changes there.
   ///
   /// The stored items and vectors are read here, with no embed. The first
   /// search of any sharing searcher embeds the stored entries that have no
   /// vector, one time, as for a shared embed with no persistence. The stored
   /// catalog is dropped on the same terms as for
-  /// `MetadataSearcher.init(persistence:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`.
+  /// `MetadataSearcher.init(persistence:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)`.
   ///
   /// Each sharing searcher saves after each change and each embed. A save
   /// writes only what differs from the stored catalog, so when the sharing
@@ -121,12 +117,25 @@ extension SharedCatalogEmbedding where Item: Codable {
   ///   - onDiagnostic: called with `.embedCatchUp` when the catalog embed
   ///     starts, and with the diagnostics of the stored catalog. Defaults to
   ///     logging via `MetadataDiagnostic.log(_:)`.
+  @available(
+    *, deprecated,
+    message: "Make each searcher with the same items and the same embedder. They share one embed."
+  )
   public init(
     persistence: CatalogPersistence,
     embedder: any PooledEmbedding,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) async {
-    let store = CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic)
+    await self.init(
+      store: CatalogStore<Item>(persistence: persistence, onDiagnostic: onDiagnostic),
+      embedder: embedder, onDiagnostic: onDiagnostic)
+  }
+
+  /// Makes a shared catalog embed over a stored catalog.
+  init(
+    store: CatalogStore<Item>, embedder: any PooledEmbedding,
+    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
+  ) async {
     let index = await store.load()
     self.init(index: index, embedder: embedder, store: store, onDiagnostic: onDiagnostic)
   }

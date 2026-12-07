@@ -128,6 +128,10 @@ extension MetadataSearcher {
     /// The tokens of the ranking text, for the snippets.
     let queryTokens: Set<String>
 
+    /// The vector of the ranking text, for the part that a snippet shows, or
+    /// `nil` when the cosine signal did not rank.
+    let queryVector: PreparedQueryVector?
+
     /// The keys of the query that no item has.
     let unknownKeys: [String]
 
@@ -178,12 +182,28 @@ extension MetadataSearcher {
       index.entries[slot].map { entry in
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
-          snippet: snippetLength.map {
-            SearchSnippet(
-              of: queryTokens, in: entry.item.renderIndexedText(from: entry.block),
-              maximumLength: $0)
+          snippet: snippetLength.map { length in
+            let longText = entry.item.textForWords(from: entry.block)
+            // An item with only short metadata shows its block.
+            return SearchSnippet(
+              of: queryTokens, in: longText.isEmpty ? entry.block : longText,
+              maximumLength: length,
+              bestPartStart: bestPartStart(slot, entry: entry, in: longText))
           })
       }
+    }
+
+    /// The offset, in characters, of the part of a long text that the embedding
+    /// found best. It is 0 when no cosine ranked, and when the embedded text is
+    /// not the long text.
+    private func bestPartStart(
+      _ slot: Int, entry: MetadataIndex<Item>.Entry, in longText: String,
+    ) -> Int {
+      guard let queryVector, entry.digests.embeddedText == entry.digests.indexedText,
+        let part = index.vectors.bestPart(slot: slot, query: queryVector), part.range.lowerBound > 0
+      else { return 0 }
+      let start = longText.utf8.index(longText.startIndex, offsetBy: part.range.lowerBound)
+      return longText.distance(from: longText.startIndex, to: start)
     }
   }
 
@@ -212,11 +232,11 @@ extension MetadataSearcher {
 
     func result(
       _ tier: SearchTier, _ signals: [RegistryTelemetry.Signal], _ index: MetadataIndex<Item>,
-      _ slots: [Int],
+      _ slots: [Int], queryVector: PreparedQueryVector? = nil,
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, offset: offset,
-        fingerprint: fingerprint, queryTokens: queryTokens,
+        fingerprint: fingerprint, queryTokens: queryTokens, queryVector: queryVector,
         unknownKeys: plan.unknownKeys(in: index, visible: visible))
     }
 
@@ -231,7 +251,7 @@ extension MetadataSearcher {
       return result(.listing, [], index, plan.listed(slots, in: index))
     }
 
-    await catchUpEmbeddingsBeforeFirstSearch()
+    startFirstEmbed()
     // One more match than the page has says whether a next page exists.
     let (end, overflows) = offset.addingReportingOverflow(limit)
     let needed = isGrouped || overflows || end == .max ? Int.max : end + 1
@@ -240,14 +260,15 @@ extension MetadataSearcher {
       cursor?.tier == .retrieval ? .retrieval : tierRoute, intent: plan.rankingText,
       retrievalLimit: needed, candidates: candidates)
     try Task.checkCancellation()
-    var slots = answer.matches.compactMap { answer.snapshot.slotByID[$0.id] }
+    var slots = answer.slots
     if plan.keepsEachItem, slots.count < needed {
       let found = Set(slots)
       let others = candidates(answer.snapshot).map { answer.snapshot.slotOrder[$0] }
         .filter { !found.contains($0) }
       slots += plan.listed(others, in: answer.snapshot)
     }
-    return result(answer.tier, answer.signals, answer.snapshot, slots)
+    return result(
+      answer.tier, answer.signals, answer.snapshot, slots, queryVector: answer.queryVector)
   }
 
   /// Ranks the candidates with a tier. With `.auto`, the retrieval tier

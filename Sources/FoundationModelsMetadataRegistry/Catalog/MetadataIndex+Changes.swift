@@ -32,7 +32,7 @@ extension MetadataIndex {
     /// `item.renderBlock()`.
     let block: String
 
-    /// `item.renderIndexedText(from: block)`.
+    /// `item.textForWords(from: block)`.
     let indexedText: String
 
     /// `item.searchMetadata`.
@@ -47,8 +47,8 @@ extension MetadataIndex {
     init(_ item: Item) {
       self.item = item
       block = item.renderBlock()
-      indexedText = item.renderIndexedText(from: block)
-      let embeddedText = item.renderEmbeddedText(from: block)
+      indexedText = item.textForWords(from: block)
+      let embeddedText = item.textToEmbed(from: block)
       metadata = item.searchMetadata
       digests = RenderedTextDigests(
         block: block, indexedText: indexedText, embeddedText: embeddedText, metadata: metadata)
@@ -67,27 +67,41 @@ extension MetadataIndex {
   /// vector. An entry whose embedded text did not change keeps its vector. An
   /// id that is not in `items` is removed.
   ///
+  /// An empty index uses the tokens of a live searcher with the same content
+  /// (`LiveCatalogs`), and keeps its own items.
+  ///
   /// - Parameters:
   ///   - items: the new catalog, in first-seen-wins duplicate-id order.
+  ///   - willChange: called one time before a change of the content, and not
+  ///     when the content stays. A caller releases its shared content here, so
+  ///     that the change does not copy the index.
   ///   - onDiagnostic: called with `.duplicateId` for each dropped duplicate.
   /// - Returns: what the change did.
   @discardableResult
   mutating func replaceAll(
     with items: [Item],
+    willChange: () -> Void = {},
     onDiagnostic: @Sendable (MetadataDiagnostic) -> Void,
   ) -> Change {
     let unique = Self.firstOfEachID(items, onDiagnostic: onDiagnostic)
     let rendered = Self.render(unique)
-    let newIDs = Set(rendered.map(\.item.id))
+    let order = rendered.map(\.item.id)
+    let newIDs = Set(order)
     let previousIDs = ids
+    let changed = rendered.filter { entry(forID: $0.item.id)?.digests != $0.digests }
 
     var change = Change()
+    guard !changed.isEmpty || order != ids else { return change }
+    willChange()
+    if ids.isEmpty, let live = LiveCatalogs.index(with: rendered) {
+      self = live.replacingItems(with: unique)
+      change.upserted = order
+      return change
+    }
     change.removed = remove(Set(ids).subtracting(newIDs))
-    let changed = rendered.filter { entry(forID: $0.item.id)?.digests != $0.digests }
     change.upserted = changed.map(\.item.id)
     store(changed)
 
-    let order = rendered.map(\.item.id)
     let removed = Set(change.removed)
     let previous = Set(previousIDs)
     let appendedOrder =
@@ -109,6 +123,8 @@ extension MetadataIndex {
   ///   - upserting: the items to add or replace, in first-seen-wins
   ///     duplicate-id order.
   ///   - removing: the ids to remove. An id that isn't indexed is ignored.
+  ///   - willChange: called one time before a change of the content, as in
+  ///     `replaceAll(with:willChange:onDiagnostic:)`.
   ///   - onDiagnostic: called with `.duplicateId` for each dropped duplicate
   ///     of `upserting`.
   /// - Returns: what the change did.
@@ -116,15 +132,21 @@ extension MetadataIndex {
   mutating func apply(
     upserting: [Item],
     removing: some Sequence<String>,
+    willChange: () -> Void = {},
     onDiagnostic: @Sendable (MetadataDiagnostic) -> Void,
   ) -> Change {
     let unique = Self.firstOfEachID(upserting, onDiagnostic: onDiagnostic)
     let rendered = Self.render(unique)
     let upsertedIDs = Set(rendered.map(\.item.id))
+    let removed = Set(removing).subtracting(upsertedIDs)
+    let changed = rendered.filter { entry(forID: $0.item.id)?.digests != $0.digests }
 
     var change = Change()
-    change.removed = remove(Set(removing).subtracting(upsertedIDs))
-    let changed = rendered.filter { entry(forID: $0.item.id)?.digests != $0.digests }
+    guard !changed.isEmpty || removed.contains(where: { slotByID[$0] != nil }) else {
+      return change
+    }
+    willChange()
+    change.removed = remove(removed)
     change.upserted = changed.map(\.item.id)
     store(changed)
     return change
@@ -144,7 +166,8 @@ extension MetadataIndex {
     for start in stride(from: 0, to: rendered.count, by: Self.preparationBatchSize) {
       let batch = Array(rendered[start..<min(start + Self.preparationBatchSize, rendered.count)])
       let prepared = Self.parallelMap(batch) {
-        PreparedFeatures(id: $0.item.id, indexedText: $0.indexedText)
+        PreparedFeatures(
+          shortTexts: $0.metadata.shortTexts(id: $0.item.id), longText: $0.indexedText)
       }
       for (item, features) in zip(batch, prepared) {
         store(

@@ -3,19 +3,25 @@ import Testing
 
 @testable import FoundationModelsMetadataRegistry
 
-/// `RetrievalScorer` ranks as FoundationModelsRanker's `HybridRanker`: the
-/// same ids in the same order, the same fused scores and the same signals,
-/// over random catalogs, random queries and random vectors (plan.md §5
-/// "Scale": the ranking does not change).
+/// `RetrievalScorer` ranks as a direct form of its rule, written with the
+/// primitives of FoundationModelsRanker as in `MixedCatalogBenchmark`: the same
+/// ids in the same order, the same values and the same signals, over random
+/// catalogs, random queries and random vectors.
 @Suite
-struct RetrievalScorerParityTests {
-  /// A catalog item with a free id and block.
+struct RetrievalScorerReferenceTests {
+  /// A catalog item with a free id, free tags and a free block. An empty block
+  /// is an item with no long text.
   struct ParityItem: SearchableMetadata {
     let id: String
     let block: String
+    var tags: [String] = []
 
     func renderBlock() -> String {
       block
+    }
+
+    var searchMetadata: SearchMetadata {
+      SearchMetadata([SearchMetadata.Key.tags: .list(tags.map { .text($0) })])
     }
   }
 
@@ -54,7 +60,11 @@ struct RetrievalScorerParityTests {
     (0..<count).map { index in
       ParityItem(
         id: "\(words.randomElement(using: &generator)!)-\(index)",
-        block: text(words: Int.random(in: 0...maxWords, using: &generator), using: &generator),
+        block: Bool.random(using: &generator)
+          ? "" : text(words: Int.random(in: 1...maxWords, using: &generator), using: &generator),
+        tags: (0..<Int.random(in: 0...3, using: &generator)).map { _ in
+          text(words: 2, using: &generator)
+        },
       )
     }
   }
@@ -66,42 +76,96 @@ struct RetrievalScorerParityTests {
   ) {
     for id in index.ids {
       let roll = Int.random(in: 0..<12, using: &generator)
-      guard roll < 8 else { continue }
+      guard roll < 8, index.entry(forID: id)!.hasTextToEmbed else { continue }
       let size = roll == 0 ? dimension + 1 : roll == 1 ? 0 : dimension
       let vector = (0..<size).map { _ in Float.random(in: -1...1, using: &generator) }
       let digest = index.entry(forID: id)!.digests.embeddedText
-      index.setVector(vector, forID: id, embeddedTextDigest: digest)
+      index.setParts(
+        [EmbeddedPart(digest: digest, range: 0..<0, vector: vector)], forID: id,
+        embeddedTextDigest: digest)
     }
   }
 
-  /// Asserts that the scorer and `HybridRanker.topMatches` agree on `index`.
+  /// One item of the reference ranking.
+  struct Expected {
+    let id: String
+    let value: Double
+    let signals: Signals
+  }
+
+  /// The reciprocal rank of each position with a score, times `RRF.k`.
+  static func places(_ scores: [Double?]) -> [Double] {
+    let order = scores.indices.filter { scores[$0] != nil }
+      .sorted { (scores[$0]!, $1) > (scores[$1]!, $0) }
+    var values = [Double](repeating: 0, count: scores.count)
+    for (rank, position) in order.enumerated() { values[position] = RRF.k / (RRF.k + Double(rank)) }
+    return values
+  }
+
+  /// The rule "best kind" in its direct form.
+  static func reference(
+    _ index: MetadataIndex<ParityItem>, query: String, queryVector: [Float]?,
+    signals: Set<SearchSignal>,
+    limit: Int,
+  ) -> [Expected] {
+    let items = index.ids.compactMap { index.item(forID: $0) }
+    let queryTokens = Tokenizer.tokenize(text: query)
+    let tokens = items.map { Tokenizer.tokenize(text: $0.block) }
+    let corpus = BM25Corpus(
+      queryTokens: queryTokens,
+      documents: tokens.filter { !$0.isEmpty }.map { ($0.count, Set($0)) })
+    let trigram = items.map { item in
+      ([item.id] + item.tags).map { Trigram.dice(query: query, target: $0) }.max() ?? 0
+    }
+    let bm25 = tokens.map { words in
+      words.isEmpty
+        ? 0
+        : corpus.score(
+          weightedTermFrequency: Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +),
+          documentLength: words.count, queryTokens: queryTokens)
+    }
+    let cosine: [Double?] = items.map { item in
+      queryVector.flatMap { vector in
+        index.embedding(forID: item.id).map { CosineScoring.cosineSimilarity(vector, $0) }
+      }
+    }
+    let short =
+      signals.contains(.trigram)
+      ? places(trigram.map { $0 > 0 ? $0 : nil }) : trigram.map { _ in 0 }
+    var long: [[Double]] = []
+    if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
+    if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }
+    let values = items.indices.map { position in
+      max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
+    }
+    return values.indices.filter { values[$0] > 0 }
+      .sorted { (values[$0], $1) > (values[$1], $0) }
+      .prefix(limit)
+      .map { position in
+        Expected(
+          id: items[position].id, value: values[position],
+          signals: Signals(
+            bm25: bm25[position], trigram: trigram[position], cosine: cosine[position] ?? 0))
+      }
+  }
+
+  /// Asserts that the scorer and the reference agree on `index`.
   static func expectParity(
     _ index: MetadataIndex<ParityItem>,
     query: String,
     queryVector: [Float]?,
-    weights: Weights,
+    signals: Set<SearchSignal>,
     limit: Int,
   ) {
-    let cosineScores = queryVector.map { vector in
-      index.ids.map { id in
-        index.embedding(forID: id).map { CosineScoring.cosineSimilarity(vector, $0) }
-      }
-    }
-    let hits = HybridRanker.topMatches(
-      ids: index.ids,
-      documents: index.ids.compactMap { index.rankedDocument(forID: $0) },
-      query: query,
-      cosineScores: cosineScores,
-      weights: weights,
-      limit: limit,
-    )
+    let expected = reference(
+      index, query: query, queryVector: queryVector, signals: signals, limit: limit)
     let scored = RetrievalScorer.topMatches(
       in: index, query: query, queryVector: queryVector.map(PreparedQueryVector.init),
-      weights: weights, limit: limit)
+      signals: signals, limit: limit)
 
-    #expect(scored.map { index.ids[$0.position] } == hits.map(\.id), "query: \(query)")
-    for (mine, theirs) in zip(scored, hits) {
-      #expect(abs(mine.score - theirs.score) <= 1e-12, "score of \(theirs.id)")
+    #expect(scored.map { index.ids[$0.position] } == expected.map(\.id), "query: \(query)")
+    for (mine, theirs) in zip(scored, expected) {
+      #expect(abs(mine.score - theirs.value) <= 1e-12, "value of \(theirs.id)")
       #expect(mine.signals.trigram == theirs.signals.trigram, "trigram of \(theirs.id)")
       #expect(mine.signals.cosine == theirs.signals.cosine, "cosine of \(theirs.id)")
       #expect(
@@ -111,7 +175,7 @@ struct RetrievalScorerParityTests {
   }
 
   @Test(arguments: [1, 2, 3, 4, 5])
-  func agreesWithHybridRankerOnASmallRandomCatalog(seed: UInt64) {
+  func agreesWithTheReferenceOnASmallRandomCatalog(seed: UInt64) {
     var generator = SeededGenerator(state: seed)
     var index = MetadataIndex(
       items: Self.catalog(count: 60, maxWords: 30, using: &generator), onDiagnostic: { _ in })
@@ -119,16 +183,17 @@ struct RetrievalScorerParityTests {
     for _ in 0..<10 {
       let query = Self.text(words: Int.random(in: 0...4, using: &generator), using: &generator)
       let vector = (0..<8).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 60)
-      Self.expectParity(index, query: query, queryVector: nil, weights: Weights(), limit: 7)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 60)
+      Self.expectParity(index, query: query, queryVector: nil, signals: SearchSignal.all, limit: 7)
       Self.expectParity(
         index, query: query, queryVector: vector,
-        weights: Weights(bm25: 0.5, trigram: 0, cosine: 2), limit: 60)
+        signals: [.bm25, .cosine], limit: 60)
     }
   }
 
   @Test
-  func agreesWithHybridRankerOnACatalogLargeEnoughToScoreInParallel() {
+  func agreesWithTheReferenceOnACatalogLargeEnoughToScoreInParallel() {
     var generator = SeededGenerator(state: 99)
     var index = MetadataIndex(
       items: Self.catalog(count: 3_000, maxWords: 80, using: &generator), onDiagnostic: { _ in })
@@ -136,12 +201,13 @@ struct RetrievalScorerParityTests {
     for _ in 0..<4 {
       let query = Self.text(words: Int.random(in: 1...5, using: &generator), using: &generator)
       let vector = (0..<16).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 3_000)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 3_000)
     }
   }
 
   @Test
-  func agreesWithHybridRankerAfterSomeItemsAreAddedChangedAndRemoved() {
+  func agreesWithTheReferenceAfterSomeItemsAreAddedChangedAndRemoved() {
     var generator = SeededGenerator(state: 7)
     let items = Self.catalog(count: 80, maxWords: 25, using: &generator)
     var index = MetadataIndex(items: items, onDiagnostic: { _ in })
@@ -163,13 +229,8 @@ struct RetrievalScorerParityTests {
     for _ in 0..<10 {
       let query = Self.text(words: Int.random(in: 1...4, using: &generator), using: &generator)
       let vector = (0..<4).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 200)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 200)
     }
-  }
-
-  @Test
-  func theFieldWeightsAreWholeNumbersSoTheStoredTermFrequenciesAreExact() {
-    #expect(BM25.primaryFieldWeight == BM25.primaryFieldWeight.rounded())
-    #expect(BM25.bodyFieldWeight == BM25.bodyFieldWeight.rounded())
   }
 }

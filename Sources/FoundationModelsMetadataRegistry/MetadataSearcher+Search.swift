@@ -4,8 +4,8 @@ import Tracing
 /// Hot reload, the search entry point and the `.selection` search tier for
 /// `MetadataSearcher` (plan.md §6, §8). The `.retrieval` tier lives in
 /// `MetadataSearcher+RetrievalTier.swift`, the `.decision` tier lives in
-/// `MetadataSearcher+DecisionTier.swift`, and the first-search embed
-/// catch-up lives in `MetadataSearcher+FirstSearchCatchUp.swift`.
+/// `MetadataSearcher+DecisionTier.swift`, and the embed of the catalog lives in
+/// `MetadataSearcher+ReloadEmbedLoop.swift`.
 extension MetadataSearcher {
   /// Hot-reloads this searcher's catalog from `items`.
   ///
@@ -15,7 +15,7 @@ extension MetadataSearcher {
   ///    changed item is tokenized and trigrammed again; each other entry
   ///    stays as it is, with its vector. The live `index` changes at once —
   ///    items are keyword-searchable (`.retrieval`/`.auto`'s BM25 +
-  ///    trigram signals) before this call even reaches the embedder.
+  ///    trigram signals) when this call returns.
   /// 2. Re-embeds incrementally: only items whose embedded text changed (or
   ///    that never had a vector) are embedded; each other item keeps its
   ///    stored embedding. The embed runs in the single-flight reload
@@ -25,19 +25,13 @@ extension MetadataSearcher {
   ///    loop embeds the pending ids of the current `index` when the embed in
   ///    flight ends. A burst of N calls thus causes at most two embed calls
   ///    for a catalog that fits in one embed chunk.
-  ///    This step awaits the loop — an actor reentrancy point, so a
-  ///    concurrent `search(intent:limit:)` interleaves and sees the
-  ///    already-rebuilt keyword indexes with cosine absent for the
-  ///    still-pending items (the absent-signal rule, plan.md §5), never
-  ///    blocked behind the whole re-embed. Each real embed call reports its
+  ///    This call starts the loop and does not wait for it. A search in the
+  ///    interim sees the new keyword indexes, with cosine absent for the
+  ///    still-pending items (the absent-signal rule, plan.md §5). Each real
+  ///    embed call reports its
   ///    pending/total gap one time via `MetadataDiagnostic.embedCatchUp(
   ///    pending:total:)`, so a call that joins a loop in flight reports
-  ///    nothing of its own. This call also takes over the first-search
-  ///    catch-up of a synchronously built searcher (see
-  ///    `FirstSearchCatchUp`): once a
-  ///    reload owns the embedding, a search that lands in this interim
-  ///    window serves keyword-only rather than embedding the same pending
-  ///    blocks a second time.
+  ///    nothing of its own.
   /// 3. Rebuilds the selection tier over the new index. The new tier
   ///    assembles its prefix from the new catalog, so the next
   ///    `.selection`/`.auto` search sends the new catalog and the new id
@@ -59,12 +53,13 @@ extension MetadataSearcher {
   /// relevant changed, only the still-missing embedding is worth
   /// finishing, and a rebuild would assemble the same prefix again.
   ///
-  /// When this call returns, the embed catch-up that includes its own
-  /// catalog is done (plan.md §8): a call that joins a loop in flight
-  /// waits for the same loop, which embeds the current `index` before it
-  /// stops. A caller that awaits `update(items:)` thus sees the embeddings
-  /// of the newest catalog at once, the same as a caller that sends no
-  /// burst. An embed that fails leaves its items pending for the next call.
+  /// **A promise of this call:** when it returns, the keyword index, the
+  /// metadata and the selection tier have the new catalog. Each search that
+  /// starts after that finds the new items, and does not give a removed item.
+  ///
+  /// This call returns before the embed (plan.md §8). `waitForEmbeddings()`
+  /// returns when the embed of the newest catalog is done. An embed that
+  /// fails leaves its items pending for the next call.
   ///
   /// To change some items with no new render of the others, use
   /// `update(upserting:removing:)`.
@@ -82,16 +77,13 @@ extension MetadataSearcher {
   ///   wins duplicate-id order (forwarded to `MetadataIndex`'s duplicate-id
   ///   policy).
   public func update(items: [Item]) async {
-    await RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.catalogUpdate)
-    { span in
+    RegistryTelemetry.tracer(explicit: nil).withSpan(RegistryTelemetry.SpanName.catalogUpdate) {
+      span in
       span.attributes[RegistryTelemetry.AttributeKey.catalogItemCount] = items.count
-      // A reload owns the catch-up from here on: whatever this call leaves
-      // pending is served keyword-only in the interim and embedded by this
-      // call (or the next reload), never by a first search embedding the
-      // same blocks a second time behind it.
-      firstSearchCatchUp = .done
-      let change = index.replaceAll(with: items, onDiagnostic: onDiagnostic)
-      await finish(change, recordingIn: span)
+      firstEmbedIsPending = false
+      let change = index.replaceAll(
+        with: items, willChange: { live = nil }, onDiagnostic: onDiagnostic)
+      finish(change, recordingIn: span)
     }
   }
 
@@ -101,18 +93,19 @@ extension MetadataSearcher {
   /// Records the facts of the change on `span`. Then, unless nothing
   /// changed and nothing waits for an embed (the hash guard): records the
   /// catalog size, rebuilds the selection tier when the content changed,
-  /// and runs the reload embed loop for the pending entries.
+  /// and starts the reload embed loop for the pending entries.
   ///
   /// - Parameters:
   ///   - change: what the change did to `index`.
   ///   - span: the `catalogUpdate` span, which gets the catalog size, the
   ///     content-changed flag and the pending embed count.
-  func finish(_ change: MetadataIndex<Item>.Change, recordingIn span: any Span) async {
+  func finish(_ change: MetadataIndex<Item>.Change, recordingIn span: any Span) {
     let pendingCount = index.pendingEmbeddingCount
     let contentChanged = !change.isEmpty
     span.attributes[RegistryTelemetry.AttributeKey.catalogSize] = index.count
     span.attributes[RegistryTelemetry.AttributeKey.catalogContentChanged] = contentChanged
     span.attributes[RegistryTelemetry.AttributeKey.catalogPendingEmbedCount] = pendingCount
+    if live == nil { live = LiveCatalogs.join(index) }
     guard contentChanged || pendingCount > 0 else { return }
 
     RegistryTelemetry.recordCatalogSize(index.count)
@@ -128,7 +121,7 @@ extension MetadataSearcher {
     }
 
     guard pendingCount > 0, let embedder else { return }
-    await embedNewestCatalog(with: embedder)
+    startEmbedOfNewestCatalog(with: embedder)
   }
 
   /// The maximum count of entries in one embedder call of a catch-up.
@@ -138,61 +131,40 @@ extension MetadataSearcher {
   /// during a long catch-up already ranks the embedded part with cosine.
   static var embedChunkSize: Int { 256 }
 
-  /// Embeds every entry of the live `index` that has no embedding, in chunks, and merges each chunk into the live `index`.
+  /// Embeds one chunk of a catch-up and merges it into the live `index`.
   ///
-  /// The one place a catch-up batch lands, shared by the reload embed loop
-  /// (`runReloadEmbedLoop(with:)`) and the first-search catch-up
-  /// (`runFirstSearchCatchUp()`). Internal, not private, because both
-  /// callers live in their own files. Each chunk goes through
-  /// `MetadataIndex.embedPendingEntries(with:source:limit:onDiagnostic:)`:
-  /// a no-op when nothing is pending, and otherwise one embedder call in
-  /// one `catalogEmbed` span. Each chunk reports `.embedCatchUp` one time,
-  /// with the count of all entries that still wait, so the diagnostics of a
-  /// long catch-up show its progress.
-  ///
-  /// Each chunk reads the pending entries of `index` as it stands after the
-  /// previous chunk, and merges into `index` as it stands *after* its own
-  /// suspension -- and only where `index`'s current entry still matches the
-  /// embedded-text digest of the chunk for that id
-  /// (`MetadataIndex.merge(_:)`'s check). A concurrent `update(items:)`
-  /// call may have moved the catalog on in the meantime (actor reentrancy
-  /// across the `await`); its result must win, never be silently clobbered
-  /// by this call's now-stale vector finishing late.
-  ///
-  /// The selection tier is left alone. A merge changes stored vectors and
-  /// never content, and the tier ranks nothing, so a caught-up embedding
-  /// changes no answer the tier can give.
-  ///
-  /// An embedder that throws, or returns a vector count other than the
-  /// chunk count, ends the catch-up: each entry keeps whatever embedding it
-  /// had -- graceful degradation, the same as `MetadataIndex.build(items:
-  /// embedder:previous:onDiagnostic:)`; a later search then reports the
-  /// still-absent embeddings via `.embeddingUnavailable`.
+  /// The chunk reads the pending entries of `index` as it is now, and merges into
+  /// `index` as it is after the embed. `MetadataIndex.merge(_:)` takes a vector
+  /// only when its entry still has the same embedded text, so a concurrent update
+  /// always wins. The selection tier is left alone: it uses no vector.
   ///
   /// - Parameters:
   ///   - embedder: the embedder to embed the pending entries with.
-  ///   - source: the path that started this catch-up, for the embed span:
-  ///     `.reload` or `.firstSearch`.
-  func catchUpEmbeddings(with embedder: any PooledEmbedding, source: RegistryTelemetry.EmbedSource)
-    async
+  ///   - source: the path that started the catch-up, for the embed span.
+  /// - Returns: whether a chunk was embedded. `false` when nothing was pending
+  ///   or the embed failed, which ends the catch-up.
+  func embedNextChunk(with embedder: any PooledEmbedding, source: RegistryTelemetry.EmbedSource)
+    async -> Bool
   {
-    while let batch = await index.embedPendingEntries(
-      with: embedder, source: source, limit: Self.embedChunkSize, onDiagnostic: onDiagnostic)
-    {
-      index.merge(batch)
-      store?.save(index)
+    guard
+      let batch = await index.embedPendingEntries(
+        with: embedder, source: source, limit: Self.embedChunkSize, onDiagnostic: onDiagnostic)
+    else { return false }
+    if !batch.knowsTokenLimit, !didReportUnknownTokenLimit {
+      didReportUnknownTokenLimit = true
+      onDiagnostic(.embeddingTokenLimitUnknown)
     }
+    index.merge(batch)
+    store?.save(index)
+    return true
   }
 
   /// Searches the catalog for `intent`, returning at most `limit` matches ordered by descending fused score.
   ///
-  /// The first call on a searcher built synchronously with an embedder
-  /// embeds every not-yet-embedded catalog entry before it ranks, one
-  /// time, whichever tier `mode` selects (see `FirstSearchCatchUp`); every
-  /// later call ranks straight away.
+  /// The first call on a new searcher with an embedder starts the embed of the
+  /// catalog, and does not wait for it (see `waitForEmbeddings()`).
   ///
-  /// Each call runs in one `RegistryTelemetry.SpanName.search` span, which
-  /// also covers the first-search catch-up. The span records the mode, the
+  /// Each call runs in one `RegistryTelemetry.SpanName.search` span. The span records the mode, the
   /// limit, the catalog size, the tier that answered, the signals that
   /// ranked and the count of matches. The call to the ranker runs in one
   /// child `rank` span. A model session and an embedder can wait for a long
@@ -232,11 +204,11 @@ extension MetadataSearcher {
   /// the scores of a ranking here.
   func matches(intent: String, limit: Int) async throws -> [Match<Item>] {
     try await recordedSearch(limit: limit) {
-      await self.catchUpEmbeddingsBeforeFirstSearch()
+      self.startFirstEmbed()
       let answer = try await self.tierAnswer(self.tierRoute, intent: intent, limit: limit)
+      let matches = answer.matches
       return SearchAnswer(
-        value: answer.matches, tier: answer.tier, signals: answer.signals,
-        count: answer.matches.count)
+        value: matches, tier: answer.tier, signals: answer.signals, count: matches.count)
     }
   }
 
@@ -267,11 +239,40 @@ extension MetadataSearcher {
     /// The signals that ranked the answer, in a fixed order.
     let signals: [RegistryTelemetry.Signal]
 
-    /// The matches of the answer.
-    let matches: [Match<Item>]
+    /// The order that the tier gave.
+    let order: Order
 
     /// The index that the tier ranked.
     let snapshot: MetadataIndex<Item>
+
+    /// The vector of the query, or `nil` when the cosine signal did not rank.
+    var queryVector: PreparedQueryVector?
+
+    /// The order of an answer. The retrieval tier can rank each item of a large
+    /// catalog, so it gives positions, and makes no match that nobody reads.
+    enum Order: Sendable {
+      /// The ranked positions of the retrieval tier.
+      case positions([RetrievalScorer.ScoredPosition])
+
+      /// The matches of a model tier.
+      case matches([Match<Item>])
+    }
+
+    /// The matches of the answer, in order.
+    var matches: [Match<Item>] {
+      switch order {
+      case .positions(let scored): MetadataSearcher.matches(fromScored: scored, in: snapshot)
+      case .matches(let matches): matches
+      }
+    }
+
+    /// The slots of the answer in `snapshot`, in order.
+    var slots: [Int] {
+      switch order {
+      case .positions(let scored): scored.map { snapshot.slotOrder[$0.position] }
+      case .matches(let matches): matches.compactMap { snapshot.slotByID[$0.id] }
+      }
+    }
   }
 
   /// The tier that `mode` selects for one search.
@@ -467,6 +468,6 @@ extension MetadataSearcher {
         item: item)
     }
     return TierAnswer(
-      tier: .selection, signals: [.selection], matches: matches, snapshot: snapshot)
+      tier: .selection, signals: [.selection], order: .matches(matches), snapshot: snapshot)
   }
 }

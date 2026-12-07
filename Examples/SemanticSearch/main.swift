@@ -60,5 +60,8 @@ let searcher = MetadataSearcher(
   embedder: embedder,
   onDiagnostic: printDiagnostic,
 )
+// A search does not wait for the embed. This example shows the cosine signal, so
+// it waits.
+await searcher.waitForEmbeddings()
 let matches = try await hits(for: query, in: searcher, limit: hitLimit)
 Report.write(formattedHits(matches))

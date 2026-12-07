@@ -31,22 +31,17 @@ extension HotReloadTests {
     // Empty initial catalog so construction itself never touches the gate.
     let searcher = MetadataSearcher(items: [FixtureItem](), embedder: embedder)
 
-    let updateATask = Task { await searcher.update(items: [itemV1]) }
+    await searcher.update(items: [itemV1])
     await gate.waitForStart()
 
-    // While A is suspended re-embedding "version one text", B replaces
-    // the same id with different content -- actor reentrancy across A's
-    // suspended `await embedder.embed(texts:)`. B joins the reload loop in
-    // flight and waits for it, so it runs in a task of its own; the wait
-    // below returns when B's keyword index is live.
-    let updateBTask = Task { await searcher.update(items: [itemV2]) }
-    await Self.waitUntilIndex(of: searcher) { $0.block(forID: itemV2.id) == itemV2.block }
+    // While the gate holds the embed of "version one text", B replaces the
+    // same id with different content.
+    await searcher.update(items: [itemV2])
 
     // Release A last, so its stale vector arrives after B has already
     // replaced "x" with "version two text".
     await gate.release()
-    await updateATask.value
-    await updateBTask.value
+    await searcher.waitForEmbeddings()
 
     // The final state must reflect B's content and B's embedding, never
     // A's stale vector paired with B's (different) block hash.
@@ -76,7 +71,9 @@ extension HotReloadTests {
     // A server connects mid-session and dumps its tools in without
     // coalescing -- every notification forwarded straight to `update`.
     await searcher.update(items: [toolA])
+    await searcher.waitForEmbeddings()
     await searcher.update(items: [toolA, toolB])
+    await searcher.waitForEmbeddings()
     #expect(embedder.embeddedTextCount == 2)
 
     let afterFirstBurst = try await searcher.matches(intent: "file", limit: 5)
@@ -89,7 +86,9 @@ extension HotReloadTests {
     // query-embed noise.
     let countBeforeSecondBurst = embedder.embeddedTextCount
     await searcher.update(items: [toolA, toolB])
+    await searcher.waitForEmbeddings()
     await searcher.update(items: [toolB, toolC])
+    await searcher.waitForEmbeddings()
 
     // Only "toolC" is net-new -- "toolA" was dropped, never re-embedded
     // again, and "toolB" was untouched.

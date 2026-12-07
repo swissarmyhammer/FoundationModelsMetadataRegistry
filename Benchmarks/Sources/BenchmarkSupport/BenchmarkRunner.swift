@@ -30,8 +30,8 @@ public enum BenchmarkRunner {
   /// other, and gives one report row for each configuration, in order.
   ///
   /// For each configuration that can run, the runner makes one searcher over
-  /// `catalog`. It does one warm-up search first, which loads the models and
-  /// embeds the catalog, and records its time apart. Then it searches for
+  /// `catalog`. It embeds the catalog and does one warm-up search first, which
+  /// load the models, and records the time of the two apart. Then it searches for
   /// each intent `repeats` times, and records the ranked ids and the time of
   /// each search. Each search uses `BenchmarkConfiguration.limit`. A search
   /// that throws counts as an empty result and as one error, and the run
@@ -80,6 +80,8 @@ public enum BenchmarkRunner {
       return BenchmarkReport.Row(name: configuration.name, status: .unavailable(reason: reason))
     }
     let searcher = configuration.makeSearcher(catalog)
+    // No search waits for the embed of the catalog, so the runner does.
+    let embedTime = await ContinuousClock().measure { await searcher.waitForEmbeddings() }
     let warmUp = await timedSearch(searcher, intent: warmUpIntent)
     let repeatedIntents = Array(repeating: intents, count: repeats).joined()
     let searches = await repeatedIntents.sequentialMap { intent in
@@ -90,7 +92,7 @@ public enum BenchmarkRunner {
       outcomes: searches.map { intent, search in
         IntentOutcome(intent: intent, rankedIDs: search.rankedIDs, latency: search.duration)
       },
-      firstSearch: warmUp.duration,
+      firstSearch: embedTime + warmUp.duration,
       errorCount: errorCount,
       recallCutoff: BenchmarkConfiguration.limit,
     )

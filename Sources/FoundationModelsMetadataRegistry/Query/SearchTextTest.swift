@@ -17,15 +17,15 @@ struct SearchTextTest {
     tokens = Tokenizer.tokenize(text: text)
   }
 
-  /// Whether an item passes. The id and the text of the item are two texts,
-  /// so a phrase cannot start in one of them and end in the other.
+  /// Whether an item passes. Each short text and the long text is a text of its
+  /// own, so a phrase cannot start in one of them and end in another one.
   ///
   /// - Parameters:
-  ///   - id: the id of the item.
-  ///   - indexedText: the indexed text of the item.
-  /// - Returns: `true` when one of the two texts has the term.
-  func passes(id: String, indexedText: String) -> Bool {
-    isIn(id) || isIn(indexedText)
+  ///   - shortTexts: the short texts of the item.
+  ///   - longText: the long text of the item.
+  /// - Returns: `true` when one of the texts has the term.
+  func passes(shortTexts: [String], longText: String) -> Bool {
+    shortTexts.contains(where: isIn) || isIn(longText)
   }
 
   /// Whether a text has the term. A term with no token is compared as it is.
@@ -71,10 +71,11 @@ extension SearchQuery {
       tester.value(of: $0.test, id: item.id, metadata: metadata)
     }
     if let byMetadata { return byMetadata }
-    let indexedText = item.renderIndexedText(from: item.renderBlock())
+    let shortTexts = metadata.shortTexts(id: item.id)
+    let longText = item.textForWords(from: item.renderBlock())
     return expression.value {
       tester.value(of: $0.test, id: item.id, metadata: metadata)
-        ?? SearchTextTest($0.text).passes(id: item.id, indexedText: indexedText)
+        ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)
     } ?? false
   }
 }

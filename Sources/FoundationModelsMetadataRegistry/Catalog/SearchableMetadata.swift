@@ -5,20 +5,16 @@
 /// for skills, TS+JSDoc for tools, frontmatter summaries for agents all look
 /// the same to `FoundationModelsMetadataRegistry`.
 ///
-/// Four jobs read an item's text, and each one has a method of its own:
-/// `renderBlock()` is what a `Match` carries back verbatim,
-/// `renderIndexedText(from:)` what the keyword signals tokenize,
-/// `renderEmbeddedText(from:)` what the embedder embeds, and
-/// `renderSummaryBlock()` what the selection tier's prefix is seeded with.
-/// The last three all default to the block, so a domain that wants one text
-/// for everything writes `renderBlock()` alone; a domain that wants the
-/// keyword signals or the embedder to read something shorter, or something
-/// spelled differently, overrides that one method and leaves the verbatim
-/// block whole.
+/// `renderBlock()` is what a result carries back verbatim, and
+/// `renderSummaryBlock()` is what the selection tier reads.
+///
+/// For the ranking, an item has two kinds of text, and no item chooses its
+/// signals: the short metadata (the id and the values of `searchMetadata`),
+/// and the long text (the description and `renderBody(from:)`).
 ///
 /// `searchMetadata` is the one part of an item that the package reads as
 /// structure: the keys and the values that a query can name, the same for
-/// each noun. It changes none of the four texts.
+/// each noun.
 public protocol SearchableMetadata: Sendable {
   /// A stable id, unique within one catalog — the join key across every
   /// tier: the BM25 `id` field, the trigram target, the id that the
@@ -31,39 +27,41 @@ public protocol SearchableMetadata: Sendable {
   /// render method here defaults to. The package never parses this text.
   func renderBlock() -> String
 
-  /// Renders the text the keyword signals read: what `MetadataIndex`
-  /// tokenizes for BM25 and trigrams as this item's body field.
+  /// Renders the body of this item: prose, for example the text of a message or
+  /// the instructions of a skill, with no id, no tags and no key names.
   ///
-  /// Defaults to `block`, so a domain that overrides nothing has one text
-  /// for every job, exactly as before this method existed. Override it to
-  /// rank on something other than the whole block — a shorter text, or one
-  /// spelled for a query rather than for a reader — without touching the
-  /// verbatim block a `Match` hands the model.
+  /// The long text of an item is its `description` (from `searchMetadata`) and
+  /// its body. BM25 and the embedding read the long text only. The trigram
+  /// signal reads the short metadata only. See `QUERY.md`, "Short metadata and
+  /// long text".
   ///
-  /// - Parameter block: this item's `renderBlock()` output, already
-  ///   rendered. Taking it as a parameter is what lets an override derive
-  ///   from the block, and lets `MetadataIndex` render the block one time
-  ///   for all three texts.
-  /// - Returns: the text to tokenize for this item's keyword signals.
+  /// Defaults to `block`. Give `nil` for an item with no body: only its
+  /// `description` is then its long text, and an item with neither is not
+  /// embedded, and is found by its short metadata only.
+  ///
+  /// - Parameter block: this item's `renderBlock()` output, already rendered.
+  /// - Returns: the body, or `nil`.
+  func renderBody(from block: String) -> String?
+
+  /// Renders the text that BM25 reads. Defaults to the long text of the item
+  /// (see `renderBody(from:)`).
+  ///
+  /// - Parameter block: this item's `renderBlock()` output, already rendered.
+  /// - Returns: the text to tokenize.
+  @available(*, deprecated, message: "Give `searchMetadata` and `renderBody(from:)`.")
   func renderIndexedText(from block: String) -> String
 
-  /// Renders the text the embedder embeds: what `MetadataIndex` sends to
-  /// `PooledEmbedding.embed(texts:)` for this item's stored vector.
-  ///
-  /// Defaults to `block`, so a domain that overrides nothing has one text
-  /// for every job, exactly as before this method existed. Override it to
-  /// embed something shorter than the whole block — the embed batch is the
-  /// one part of index-build that may call out to a model, so its size is
-  /// the caller's to choose — without touching the verbatim block a
-  /// `Match` hands the model.
+  /// Renders the text that the embedder embeds. Defaults to the long text of
+  /// the item (see `renderBody(from:)`). An item with no text here is not
+  /// embedded.
   ///
   /// Embedding reuse keys on this text (plan.md §8): changing it alone
   /// re-embeds the entry, and leaving it alone reuses the stored vector
   /// however the rest of the item changed.
   ///
-  /// - Parameter block: this item's `renderBlock()` output, already
-  ///   rendered, on the same terms as `renderIndexedText(from:)`.
-  /// - Returns: the text to embed for this item.
+  /// - Parameter block: this item's `renderBlock()` output, already rendered.
+  /// - Returns: the text to embed.
+  @available(*, deprecated, message: "Give `searchMetadata` and `renderBody(from:)`.")
   func renderEmbeddedText(from block: String) -> String
 
   /// Renders a (typically shorter) summary of this item, used to seed the
@@ -91,27 +89,79 @@ extension SearchableMetadata {
     SearchMetadata()
   }
 
-  /// The default `renderIndexedText(from:)`: the block itself, for domains
-  /// that rank on their whole search surface.
+  /// The default `renderBody(from:)`: the block itself.
   ///
   /// - Parameter block: this item's already-rendered block.
   /// - Returns: `block`, unchanged.
-  public func renderIndexedText(from block: String) -> String {
+  public func renderBody(from block: String) -> String? {
     block
   }
 
-  /// The default `renderEmbeddedText(from:)`: the block itself, for domains
-  /// that embed their whole search surface.
+  /// The default `renderIndexedText(from:)`: the long text.
   ///
   /// - Parameter block: this item's already-rendered block.
-  /// - Returns: `block`, unchanged.
+  /// - Returns: the long text.
+  public func renderIndexedText(from block: String) -> String {
+    longText(from: block)
+  }
+
+  /// The default `renderEmbeddedText(from:)`: the long text.
+  ///
+  /// - Parameter block: this item's already-rendered block.
+  /// - Returns: the long text.
   public func renderEmbeddedText(from block: String) -> String {
-    block
+    longText(from: block)
+  }
+
+  /// The description and the body, as two paragraphs. A description that the
+  /// body has already is not added a second time.
+  ///
+  /// - Parameter block: this item's already-rendered block.
+  /// - Returns: the long text, or an empty text.
+  func longText(from block: String) -> String {
+    let body = renderBody(from: block) ?? ""
+    let descriptions = searchMetadata.texts(forKey: SearchMetadata.Key.description)
+    return (descriptions.filter { !body.contains($0) } + [body])
+      .filter { !$0.isEmpty }.joined(separator: "\n\n")
   }
 
   /// The default `renderSummaryBlock()`: identical to `renderBlock()`, for
   /// domains with no shorter summary to offer.
   public func renderSummaryBlock() -> String {
     renderBlock()
+  }
+}
+
+// The package must call the two deprecated texts until no caller overrides
+// them. A call through this protocol gives no deprecation warning.
+private protocol ItemTextReading {
+  func indexedText(of item: some SearchableMetadata, block: String) -> String
+  func embeddedText(of item: some SearchableMetadata, block: String) -> String
+}
+
+private struct ItemTextReader: ItemTextReading {
+  @available(*, deprecated)
+  func indexedText(of item: some SearchableMetadata, block: String) -> String {
+    item.renderIndexedText(from: block)
+  }
+
+  @available(*, deprecated)
+  func embeddedText(of item: some SearchableMetadata, block: String) -> String {
+    item.renderEmbeddedText(from: block)
+  }
+}
+
+private let itemTextReader: any ItemTextReading & Sendable = ItemTextReader()
+
+extension SearchableMetadata {
+  /// The text that BM25 reads: the long text, until an item overrides it.
+  func textForWords(from block: String) -> String {
+    itemTextReader.indexedText(of: self, block: block)
+  }
+
+  /// The text that the embedder reads: the long text, until an item overrides
+  /// it.
+  func textToEmbed(from block: String) -> String {
+    itemTextReader.embeddedText(of: self, block: block)
   }
 }

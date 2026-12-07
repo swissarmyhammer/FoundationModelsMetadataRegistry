@@ -16,7 +16,7 @@ import FoundationModelsExtras
 /// order, for a test that asserts on *which* texts each call carried — the
 /// catalog blocks of a catch-up batch against the one query text of a
 /// search.
-struct FakeEmbedder: PooledEmbedding {
+struct FakeEmbedder: WholeTextEmbedding {
   /// Exact-text -> vector lookup table. A text absent from this table
   /// embeds to an all-zero vector.
   private let table: VectorTable

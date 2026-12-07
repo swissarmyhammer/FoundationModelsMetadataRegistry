@@ -27,14 +27,18 @@ public struct SearchSnippet: Sendable, Hashable {
   /// The matched words, as ranges of `text`.
   public let ranges: [Range<Int>]
 
-  /// Makes the snippet of a text. A text with no word of the query gives its
-  /// start and no range.
+  /// Makes the snippet of a text. A text with no word of the query gives the
+  /// part at `bestPartStart` and no range.
   ///
   /// - Parameters:
   ///   - queryTokens: the tokens of the query.
   ///   - source: the text.
   ///   - maximumLength: the most characters of the snippet.
-  init(of queryTokens: Set<String>, in source: String, maximumLength: Int) {
+  ///   - bestPartStart: the offset of the part that the embedding found best.
+  ///     Defaults to the start of the text.
+  init(
+    of queryTokens: Set<String>, in source: String, maximumLength: Int, bestPartStart: Int = 0,
+  ) {
     let characters = Array(source)
     let words = Self.words(of: characters, queryTokens: queryTokens)
     let start: Int
@@ -49,7 +53,8 @@ public struct SearchSnippet: Sendable, Hashable {
         Self.cutEnd(of: words, from: start, maximumLength: maximumLength),
         min(core.upperBound, start + maximumLength))
     } else {
-      start = words.first?.span.lowerBound ?? 0
+      start =
+        (words.first { $0.span.lowerBound >= bestPartStart } ?? words.first)?.span.lowerBound ?? 0
       end = Self.cutEnd(of: words, from: start, maximumLength: maximumLength)
     }
     text = String(characters[start..<end])

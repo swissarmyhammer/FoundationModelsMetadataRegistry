@@ -1,26 +1,35 @@
 import Foundation
 
-/// The `.retrieval` ranking of a `MetadataIndex`: the same signals, the same
-/// fusion and the same order as FoundationModelsRanker's
-/// `HybridRanker.topMatches(ids:documents:query:cosineScores:weights:limit:)`
-/// over the `RankedDocument` of each entry, computed from the compact
-/// columns of the index (plan.md §5 "Scale").
+/// The `.retrieval` ranking of a `MetadataIndex` (plan.md §5, decision #18).
 ///
-/// - BM25: `BM25Corpus` over all entries, with the document frequencies and
-///   the total length kept as counters (`Lexicon`), and the same formula and
-///   constants (`BM25.k1`, `BM25.b`, the two field weights).
-/// - Trigram: `BM25.primaryFieldWeight * dice(id) + BM25.bodyFieldWeight *
-///   dice(body)`, with the same canonical trigram sets, as intersections of
-///   sorted id lists.
-/// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential
-///   `Float` arithmetic, over the matrix rows (`EmbeddingMatrix`).
-/// - The rankings, `RRF.fuse`'s arithmetic, `RRF.normalize`'s ceiling and the
-///   tie-break by catalog position are those of `HybridRanker`.
+/// Each signal reads the kind of text that it is good on:
 ///
-/// The one difference: `BM25Corpus.score` adds the terms of the query in
-/// the order of a `Set`, which changes from process to process. This scorer
-/// adds them in the order of their first occurrence in the query. A BM25 sum
-/// can thus differ in its last bits, as it can between two processes.
+/// - Trigram: the Dice coefficient of the query and each short text alone. The
+///   best text is the score of the item.
+/// - BM25: the formula and the constants of `BM25Corpus`, over the long texts.
+/// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential `Float`
+///   arithmetic, over the parts of the long text. The best part is the score.
+///
+/// **The fusion is the rule "best kind".** Each list gives an item its
+/// reciprocal rank, `1 / (RRF.k + rank)`. The short value is the one of the
+/// trigram list. The long value is the mean of the BM25 list and the cosine
+/// list, over the lists in use. The better one is the value of the item. Thus
+/// an item with no long text, or with no metadata that matches, is not behind
+/// an item that is in more lists. There is no weight and no threshold.
+///
+/// The source of the rule is a measurement: `MixedCatalogBenchmark` of the
+/// `Benchmarks` package, with its result in
+/// `Benchmarks/Results/2026-12-06-mixed-catalog`. The catalog is the labeled
+/// catalog of 62 items, and the embedder is Qwen3-Embedding-0.6B-4bit-DWQ.
+///
+/// The source of `RRF.k = 60` is Cormack, Clarke and Buettcher, "Reciprocal
+/// Rank Fusion outperforms Condorcet and individual Rank Learning Methods",
+/// SIGIR 2009: a pilot test there chose 60. The ranks of the paper start at 1.
+/// The ranks here start at 0, as in FoundationModelsRanker.
+///
+/// `BM25Corpus.score` adds the terms of the query in the order of a `Set`. This
+/// scorer adds them in the order of their first occurrence in the query, so a
+/// sum can differ from it in the last bits.
 ///
 /// The scan over the entries runs on all cores (`ParallelWork`).
 enum RetrievalScorer {
@@ -29,14 +38,14 @@ enum RetrievalScorer {
     /// The position in `MetadataIndex.ids`.
     let position: Int
 
-    /// The fused score, normalized to `[0, 1]`.
+    /// The fused value, from 0 to 1. The first place of its kind gives 1.
     let score: Double
 
     /// The raw score of each signal.
     let signals: Signals
   }
 
-  /// The terms of one query that some entry contains, with their IDF.
+  /// One term of a query that some long text has, with its IDF.
   private struct QueryTerm: Sendable {
     /// The term id.
     let id: UInt32
@@ -51,8 +60,8 @@ enum RetrievalScorer {
   ///   - index: the index to rank.
   ///   - query: the search query.
   ///   - queryVector: the embedding of the query, or `nil` to rank with no
-  ///     cosine signal (as `HybridRanker` with `cosineScores: nil`).
-  ///   - weights: the fusion weights.
+  ///     cosine signal.
+  ///   - signals: the signals in use.
   ///   - limit: the maximum count of positions to return.
   ///   - candidates: the positions to rank, in ascending order, or `nil` to
   ///     rank each position. The ranks are made among the candidates; the
@@ -63,7 +72,7 @@ enum RetrievalScorer {
     in index: MetadataIndex<Item>,
     query: String,
     queryVector: PreparedQueryVector?,
-    weights: Weights,
+    signals: Set<SearchSignal>,
     limit: Int,
     candidates: [Int]? = nil,
   ) -> [ScoredPosition] {
@@ -71,7 +80,8 @@ enum RetrievalScorer {
     guard limit > 0, count > 0 else { return [] }
 
     let terms = queryTerms(query, in: index)
-    let averageLength = Double(index.lexicon.totalLength) / Double(index.count)
+    let averageLength =
+      Double(index.lexicon.totalLength) / Double(max(1, index.lexicon.documentCount))
     let trigramSet = Trigram.canonicalTrigramSet(text: query)
     let trigramIDs = trigramSet.compactMap { index.lexicon.trigramID($0) }.sorted()
     let queryTrigramCount = trigramSet.count
@@ -103,7 +113,9 @@ enum RetrievalScorer {
           outputs.trigram[position] = trigramScore(
             words, queryIDs: trigramIDs, queryCount: queryTrigramCount)
         }
-        if let queryVector, let score = index.vectors.cosineScore(slot: slot, query: queryVector) {
+        if let queryVector,
+          let score = index.vectors.bestPart(slot: slot, query: queryVector)?.score
+        {
           outputs.cosine[position] = score
           outputs.hasCosine[position] = true
         } else {
@@ -113,15 +125,17 @@ enum RetrievalScorer {
       }
     }
 
-    let rankings: [(ranking: [Int], weight: Double)] = [
-      (ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil }, weights.bm25),
-      (ranking(count: count) { trigram[$0] > 0.0 ? trigram[$0] : nil }, weights.trigram),
-      (
-        queryVector == nil ? [] : ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil },
-        weights.cosine
-      ),
-    ]
-    let fused = fuseAndNormalize(rankings, count: count)
+    let short =
+      signals.contains(.trigram)
+      ? [ranking(count: count) { trigram[$0] > 0.0 ? trigram[$0] : nil }] : []
+    var long: [[Int]] = []
+    if signals.contains(.bm25) {
+      long.append(ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil })
+    }
+    if queryVector != nil, signals.contains(.cosine) {
+      long.append(ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil })
+    }
+    let fused = fuse(kinds: [short, long], count: count)
     return fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
@@ -132,7 +146,7 @@ enum RetrievalScorer {
     }
   }
 
-  /// The distinct terms of `query` that some entry contains, in the order of
+  /// The distinct terms of `query` that some long text has, in the order of
   /// their first occurrence, with their IDF as `BM25Corpus` computes it.
   ///
   /// A term that no entry contains scores nothing in any entry, so it is
@@ -140,7 +154,7 @@ enum RetrievalScorer {
   private static func queryTerms<Item>(_ query: String, in index: MetadataIndex<Item>)
     -> [QueryTerm]
   {
-    let documentCount = Double(index.count)
+    let documentCount = Double(index.lexicon.documentCount)
     var seen = Set<String>()
     return Tokenizer.tokenize(text: query).compactMap { token in
       guard seen.insert(token).inserted, let id = index.lexicon.termID(token) else { return nil }
@@ -158,7 +172,7 @@ enum RetrievalScorer {
   ) -> Double {
     guard !terms.isEmpty, averageLength > 0 else { return 0.0 }
     let termCount = Int(words[0])
-    let documentLength = Double(words[3])
+    let documentLength = Double(words[2])
     let lengthNorm = BM25.k1 * (1.0 - BM25.b + BM25.b * documentLength / averageLength)
     let idsStart = DocumentFeatures.headerCount
     var total = 0.0
@@ -172,24 +186,23 @@ enum RetrievalScorer {
     return total
   }
 
-  /// The trigram score of one entry, as `HybridRanker` computes it.
+  /// The trigram score of one entry: the Dice coefficient of its best short
+  /// text.
   private static func trigramScore(
     _ words: UnsafeBufferPointer<UInt32>,
     queryIDs: [UInt32],
     queryCount: Int,
   ) -> Double {
-    let termCount = Int(words[0])
-    let primaryCount = Int(words[1])
-    let bodyCount = Int(words[2])
-    let primaryStart = DocumentFeatures.headerCount + 2 * termCount
-    let bodyStart = primaryStart + primaryCount
-    let primaryShared = intersectionCount(
-      queryIDs, words, from: primaryStart, to: primaryStart + primaryCount)
-    let bodyShared = intersectionCount(queryIDs, words, from: bodyStart, to: bodyStart + bodyCount)
-    return BM25.primaryFieldWeight
-      * dice(shared: primaryShared, queryCount: queryCount, targetCount: primaryCount)
-      + BM25.bodyFieldWeight
-      * dice(shared: bodyShared, queryCount: queryCount, targetCount: bodyCount)
+    let countsStart = DocumentFeatures.headerCount + 2 * Int(words[0])
+    var start = countsStart + Int(words[1])
+    var best = 0.0
+    for place in countsStart..<(countsStart + Int(words[1])) {
+      let targetCount = Int(words[place])
+      let shared = intersectionCount(queryIDs, words, from: start, to: start + targetCount)
+      best = max(best, dice(shared: shared, queryCount: queryCount, targetCount: targetCount))
+      start += targetCount
+    }
+    return best
   }
 
   /// The Dice coefficient, as `Trigram.dice(querySet:targetSet:)` computes it.
@@ -240,8 +253,7 @@ enum RetrievalScorer {
     return low
   }
 
-  /// The positions that `score` gives a score, in `HybridRanker`'s order:
-  /// descending score, then ascending position.
+  /// The positions that `score` gives a score, by descending score, then ascending position.
   private static func ranking(count: Int, _ score: (Int) -> Double?) -> [Int] {
     var scored: [(score: Double, position: Int)] = []
     for position in 0..<count {
@@ -251,34 +263,29 @@ enum RetrievalScorer {
     return scored.map(\.position)
   }
 
-  /// Fuses the rankings as `HybridRanker` does: only a signal with a positive
-  /// weight and at least one ranked position enters `RRF.fuse`'s arithmetic
-  /// and `RRF.normalize`'s ceiling.
+  /// Fuses the rankings with the rule "best kind" (see `RetrievalScorer`).
   ///
   /// - Parameters:
-  ///   - rankings: the ranking and the weight of each signal, in the order
-  ///     BM25, trigram, cosine.
+  ///   - kinds: the rankings in use of each kind of text.
   ///   - count: the count of positions.
-  /// - Returns: the normalized score of each position, and the fused
-  ///   positions by descending score, then ascending position.
-  private static func fuseAndNormalize(
-    _ rankings: [(ranking: [Int], weight: Double)],
-    count: Int,
-  ) -> (scores: [Double], order: [Int]) {
-    var fused = [Double](repeating: 0.0, count: count)
-    var ranked = [Bool](repeating: false, count: count)
-    var weights: [Double] = []
-    for (ranking, weight) in rankings where weight > 0.0 && !ranking.isEmpty {
-      weights.append(weight)
-      for (rank, position) in ranking.enumerated() {
-        fused[position] += weight / (RRF.k + Double(rank))
-        ranked[position] = true
+  /// - Returns: the value of each position, from 0 to 1, and the ranked
+  ///   positions by descending value, then ascending position.
+  private static func fuse(kinds: [[[Int]]], count: Int) -> (scores: [Double], order: [Int]) {
+    var best = [Double](repeating: 0.0, count: count)
+    for rankings in kinds {
+      var sum = [Double](repeating: 0.0, count: count)
+      for ranking in rankings {
+        for (rank, position) in ranking.enumerated() {
+          // `RRF.k` times the reciprocal rank, so that the first place gives 1.
+          sum[position] += RRF.k / (RRF.k + Double(rank))
+        }
+      }
+      for position in 0..<count where sum[position] > 0.0 {
+        best[position] = max(best[position], sum[position] / Double(rankings.count))
       }
     }
-    let maximum = weights.reduce(0.0) { $0 + $1 / RRF.k }
-    let scores = maximum == 0.0 ? fused.map { _ in 0.0 } : fused.map { $0 / maximum }
-    var order = (0..<count).filter { ranked[$0] }
-    order.sort { scores[$0] != scores[$1] ? scores[$0] > scores[$1] : $0 < $1 }
-    return (scores, order)
+    var order = (0..<count).filter { best[$0] > 0.0 }
+    order.sort { best[$0] != best[$1] ? best[$0] > best[$1] : $0 < $1 }
+    return (best, order)
   }
 }

@@ -6,7 +6,7 @@ No noun has a query parser, a list of keys, or a filter of its own. A noun gives
 
 The decisions here are from the user, 2026-12-06. The contract of the tools and the endpoints is in `TestudoApp/features/catalog-contract.md`, section "The search".
 
-State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:limit:snippetLength:cursor:visible:)` applies it. The section "Short metadata and long text" is the specification of the task Search 6. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
+State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:limit:snippetLength:cursor:visible:)` applies it. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
 
 The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, and `SearchQuery.syntaxGuide` for the full guide. The two come from one list of forms and rules. A test compares that list with the tables and the rules of this document, and parses an example of each form.
 
@@ -20,6 +20,7 @@ A term of a query reads the metadata of an item. The metadata is general:
 | `name` | The display name. A noun maps its own name to it: the `title` of a session is its `name`. |
 | `description` | The description. |
 | `tags` | A list of tags. |
+| `aliases` | The other names of the item. |
 | `created`, `updated` | The dates of the item. |
 | Each other key | The YAML metadata of the item as it is, and each fact that the noun has as data, for example `layer` or `folder`. A value is a text, a number, true or false, a date, or a list of these. |
 | Cross references | The other items that this item refers to. Each one has the noun, the id and the moniker of the other item, and can have a role. |
@@ -32,10 +33,16 @@ An item has two kinds of text, and each ranking signal reads the kind that it is
 
 | Kind | What | Signals |
 |---|---|---|
-| Short metadata | `id`, `name`, `tags`, other names, short values | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
+| Short metadata | `id`, `name`, `tags`, `aliases`, and each other text value of the metadata | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
 | Long text | `description` and the body of the item | BM25 and the embedding. No trigram. |
 
-A search result is the items in their order. It has no score.
+The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. An item with no long text is not embedded: it is found by its short metadata only.
+
+The order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. The source of the rule is the measurement in `Benchmarks/Results/2026-12-06-mixed-catalog`.
+
+A paraphrase shares no word with the item that it means. The retrieval tier is weak for it with each rule that was measured. The selection tier and the decision tier are for such a query.
+
+A search result is the items in their order. It has no score, and a caller must not make a score or a threshold of its own.
 
 ## The terms
 

@@ -17,6 +17,10 @@ extension MetadataIndex {
 
     /// The digest of each embedded text.
     var digests: [Data] = []
+
+    /// The vectors that each id can use again, by the digest of the text of a
+    /// part.
+    var reusable: [[Data: [Float]]] = []
   }
 
   /// The vectors of one embed batch, and the embedded-text digest of each id
@@ -27,15 +31,20 @@ extension MetadataIndex {
   /// it has after the embed. The batch keeps no copy of the index that it was
   /// embedded from: the digests are all that the merge checks.
   struct EmbeddedBatch: Sendable {
-    /// The ids of the embedded entries, positionally aligned with `vectors`.
+    /// The ids of the embedded entries, positionally aligned with `parts`.
     let ids: [String]
 
-    /// One vector for each id in `ids`.
-    let vectors: [[Float]]
+    /// The embedded parts of each id in `ids`, in the order of its text.
+    let parts: [[EmbeddedPart]]
 
     /// The digest of the embedded text of each id, when the batch was
     /// embedded. The merge target must still have these digests.
     let embeddedTextDigests: [Data]
+
+    /// Whether the embedder gave a token limit and a token count for each
+    /// text. When not, each text is one part, and the caller reports
+    /// `.embeddingTokenLimitUnknown`.
+    let knowsTokenLimit: Bool
 
     /// Returns a copy of `index` with the vectors of this batch merged in.
     ///
@@ -72,8 +81,8 @@ extension MetadataIndex {
   @discardableResult
   mutating func merge(_ batch: EmbeddedBatch) -> [String] {
     var stored: [String] = []
-    for (id, (vector, digest)) in zip(batch.ids, zip(batch.vectors, batch.embeddedTextDigests))
-    where setVector(vector, forID: id, embeddedTextDigest: digest) {
+    for (id, (parts, digest)) in zip(batch.ids, zip(batch.parts, batch.embeddedTextDigests))
+    where setParts(parts, forID: id, embeddedTextDigest: digest) {
       stored.append(id)
     }
     return stored
@@ -123,6 +132,7 @@ extension MetadataIndex {
     guard let embedder,
       let batch = await index.embedPendingEntries(with: embedder, source: .build)
     else { return index }
+    if !batch.knowsTokenLimit { onDiagnostic(.embeddingTokenLimitUnknown) }
     index.merge(batch)
     return index
   }
@@ -140,17 +150,19 @@ extension MetadataIndex {
     var pending = PendingEmbeddings()
     for (id, slot) in zip(ids, slotOrder) {
       guard pending.ids.count < limit else { break }
-      guard !vectors.hasVector(slot: slot), let entry = entries[slot] else { continue }
+      guard !vectors.hasParts(slot: slot), let entry = entries[slot], entry.hasTextToEmbed
+      else { continue }
       pending.ids.append(id)
-      pending.texts.append(entry.item.renderEmbeddedText(from: entry.block))
+      pending.texts.append(entry.item.textToEmbed(from: entry.block))
       pending.digests.append(entry.digests.embeddedText)
+      pending.reusable.append(reusableVectors[slot] ?? [:])
     }
     return pending
   }
 
-  /// The count of entries with no embedding yet.
+  /// The count of entries that have a text to embed and no embedding yet.
   var pendingEmbeddingCount: Int {
-    count - vectors.count
+    countOfTextsToEmbed - vectors.count
   }
 
   /// Whether `self` and `other` index identical content (same ids, same order, same rendered-text digests).
@@ -170,9 +182,14 @@ extension MetadataIndex {
   /// Embeds at most `limit` entries of this index that have no embedding, in one batch.
   ///
   /// Every catalog embed calls through this function: index build, the
-  /// first-search catch-up and the reload embed loop of `MetadataSearcher`,
+  /// reload embed loop of `MetadataSearcher`,
   /// and `SharedCatalogEmbedding`. The caller merges the result with
   /// `merge(_:)` or `EmbeddedBatch.merged(into:)`.
+  ///
+  /// A text that is longer than the token limit of the embedder is cut into
+  /// parts (`EmbeddedTextSplitter`), and each part gets a vector. A part that
+  /// the entry had before its change keeps its vector. An embedder that does
+  /// not know its limit, or cannot count tokens, gets each text as one part.
   ///
   /// A no-op, with no diagnostic, no span and no embedder call, when no
   /// entry is pending. Otherwise reports `.embedCatchUp(pending:total:)` one
@@ -193,8 +210,8 @@ extension MetadataIndex {
   ///   - onDiagnostic: called with `.embedCatchUp(pending:total:)` before
   ///     the embedder call. Defaults to reporting nothing.
   /// - Returns: the embedded batch, or `nil` when no entry is pending, when
-  ///   `embed(texts:)` throws, or when it returns a vector count other than
-  ///   the pending count.
+  ///   the embedder throws, or when it returns a vector count other than the
+  ///   count of the texts that it got.
   func embedPendingEntries(
     with embedder: any PooledEmbedding,
     source: RegistryTelemetry.EmbedSource,
@@ -211,14 +228,17 @@ extension MetadataIndex {
       RegistryTelemetry.AttributeKey.embedSource: .string(source.rawValue),
     ]
     do {
-      let vectors = try await RegistryTelemetry.withTracedSpan(
+      let (parts, knowsTokenLimit) = try await RegistryTelemetry.withTracedSpan(
         RegistryTelemetry.SpanName.catalogEmbed,
         attributes: attributes,
       ) { span in
-        try await Self.checkedVectors(for: pending.texts, with: embedder, in: span)
+        try await Self.recordingOutcome(in: span) {
+          try await Self.embeddedParts(of: pending, with: embedder)
+        }
       }
       return EmbeddedBatch(
-        ids: pending.ids, vectors: vectors, embeddedTextDigests: pending.digests)
+        ids: pending.ids, parts: parts, embeddedTextDigests: pending.digests,
+        knowsTokenLimit: knowsTokenLimit)
     } catch {
       // Graceful degradation: the span recorded the failure, and the
       // caller keeps the embeddings it had.
@@ -226,35 +246,108 @@ extension MetadataIndex {
     }
   }
 
-  /// Embeds `texts` and checks that the embedder gave one vector for each
-  /// text, then records the outcome on `span`.
+  /// Runs the embed work and records its outcome on `span`.
   ///
   /// - Parameters:
-  ///   - texts: the embedded texts of the pending entries.
-  ///   - embedder: the embedder to embed `texts` with.
   ///   - span: the embed span, which gets `RegistryTelemetry.AttributeKey.embedOutcome`.
-  /// - Returns: one vector for each text, in the order of `texts`.
-  /// - Throws: the error of `embed(texts:)`, or `EmbedVectorCountMismatch` when
-  ///   the embedder gave a count of vectors other than the count of texts.
-  private static func checkedVectors(
-    for texts: [String],
-    with embedder: any PooledEmbedding,
-    in span: any Span,
-  ) async throws -> [[Float]] {
+  ///   - work: the embed work.
+  /// - Returns: the result of `work`.
+  /// - Throws: the error of `work`.
+  private static func recordingOutcome<Value>(
+    in span: any Span, _ work: () async throws -> Value,
+  ) async throws -> Value {
     let outcomeKey = RegistryTelemetry.AttributeKey.embedOutcome
     do {
-      let vectors = try await embedder.embed(texts: texts)
-      guard vectors.count == texts.count else {
-        throw EmbedVectorCountMismatch()
-      }
+      let value = try await work()
       span.attributes[outcomeKey] = RegistryTelemetry.EmbedOutcome.embedded.rawValue
-      return vectors
+      return value
     } catch {
       span.attributes[outcomeKey] = RegistryTelemetry.EmbedOutcome.failed.rawValue
       throw error
     }
   }
+
+  /// Cuts the pending texts into parts, and embeds each part that has no
+  /// vector to use again, in one embedder call.
+  ///
+  /// - Parameters:
+  ///   - pending: the pending entries.
+  ///   - embedder: the embedder.
+  /// - Returns: the parts of each pending entry, in the order of `pending`, and
+  ///   whether the embedder knows its token limit.
+  /// - Throws: the error of the embedder, or `EmbedVectorCountMismatch` when
+  ///   it gave a count of vectors other than the count of texts.
+  private static func embeddedParts(
+    of pending: PendingEmbeddings, with embedder: any PooledEmbedding,
+  ) async throws -> (parts: [[EmbeddedPart]], knowsTokenLimit: Bool) {
+    let knownRanges = try await partRanges(of: pending.texts, with: embedder)
+    let knowsTokenLimit = knownRanges != nil
+    let ranges = knownRanges ?? pending.texts.map { [$0.startIndex..<$0.endIndex] }
+    var parts: [[EmbeddedPart]] = []
+    var newTexts: [String] = []
+    // The place of each new text in `parts`.
+    var places: [(entry: Int, part: Int)] = []
+    for (entry, text) in pending.texts.enumerated() {
+      var entryParts: [EmbeddedPart] = []
+      for range in ranges[entry] {
+        let isWhole = range == text.startIndex..<text.endIndex
+        let partText = isWhole ? text : String(text[range])
+        let digest =
+          isWhole ? pending.digests[entry] : RenderedTextDigests.digest(of: partText)
+        let vector = pending.reusable[entry][digest]
+        if vector == nil {
+          places.append((entry, entryParts.count))
+          newTexts.append(partText)
+        }
+        let start = text.utf8.distance(from: text.startIndex, to: range.lowerBound)
+        entryParts.append(
+          EmbeddedPart(
+            digest: digest, range: start..<(start + partText.utf8.count), vector: vector ?? []))
+      }
+      parts.append(entryParts)
+    }
+    guard !newTexts.isEmpty else { return (parts, knowsTokenLimit) }
+    let vectors = try await embedder.embed(texts: newTexts)
+    guard vectors.count == newTexts.count else { throw EmbedVectorCountMismatch() }
+    for (place, vector) in zip(places, vectors) {
+      parts[place.entry][place.part].vector = vector
+    }
+    return (parts, knowsTokenLimit)
+  }
+
+  /// The ranges of the parts of each text, from the token limit of the
+  /// embedder.
+  ///
+  /// - Parameters:
+  ///   - texts: the texts.
+  ///   - embedder: the embedder.
+  /// - Returns: the ranges of each text, one range for a text that is in the
+  ///   limit, or `nil` when the embedder does not know its limit or cannot
+  ///   count tokens.
+  /// - Throws: the error of the embedder.
+  private static func partRanges(
+    of texts: [String], with embedder: any PooledEmbedding,
+  ) async throws -> [[Range<String.Index>]]? {
+    guard let limit = try await embedder.tokenLimit() else { return nil }
+    let counts = try await embedder.tokenCounts(of: texts)
+    guard counts.count == texts.count else { return nil }
+    var ranges = texts.map { [$0.startIndex..<$0.endIndex] }
+    let splitter = EmbeddedTextSplitter(limit: limit) { text in
+      guard let count = try await embedder.tokenCounts(of: [text]).first else {
+        throw EmbedTokenCountMissing()
+      }
+      return count
+    }
+    for (position, count) in counts.enumerated() where count > limit {
+      ranges[position] = try await splitter.parts(of: texts[position])
+    }
+    return ranges
+  }
 }
+
+/// Thrown inside a catalog embed when an embedder that counted the tokens of
+/// the catalog texts gives no count for a part of one of them.
+struct EmbedTokenCountMissing: Error {}
 
 /// Thrown inside a catalog embed when the embedder gives a count of vectors
 /// other than the count of texts that it got. The embed span records it as

@@ -59,8 +59,8 @@ public struct BenchmarkReport: Codable, Equatable, Sendable {
     /// not in it.
     public let p95: Duration
 
-    /// The time of the warm-up search, which is the first search. It
-    /// includes the time to load the models and to embed the catalog.
+    /// The time to load the models, to embed the catalog and to do the
+    /// warm-up search.
     public let firstSearch: Duration
 
     /// The count of the searches that threw an error, the warm-up search

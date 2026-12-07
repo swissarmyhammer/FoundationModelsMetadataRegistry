@@ -4,10 +4,9 @@ import Foundation
 ///
 /// Built per plan.md §1, §4 and §5 "Scale". Each item's `id` and rendered
 /// texts are precomputed one time, when the item is added or changed, into the
-/// data the retrieval tier scores against: the same BM25 and trigram
-/// statistics as one FoundationModelsRanker `RankedDocument` (`id` as the
-/// primary field, `renderIndexedText(from:)` as the body field), kept as
-/// sorted ids of two interned vocabularies (`DocumentFeatures`, `Lexicon`);
+/// data the retrieval tier scores against: the BM25 statistics of the long
+/// text and the trigrams of each short text, kept as sorted ids of two
+/// interned vocabularies (`DocumentFeatures`, `Lexicon`);
 /// the verbatim block; the metadata of the item; the digests of the three
 /// rendered texts and of the metadata; and an embedding slot in a contiguous matrix (`EmbeddingMatrix`). Precomputing at
 /// add time rather than per query is what makes repeated `search()` calls
@@ -49,6 +48,10 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
 
     /// The BM25 and trigram statistics of this entry, as interned ids.
     let features: DocumentFeatures
+
+    /// Whether the entry has a text to embed. An entry with only short metadata
+    /// has none, and never waits for an embed.
+    var hasTextToEmbed: Bool { digests.embeddedText != RenderedTextDigests.emptyText }
   }
 
   /// The indexed ids, in catalog order, with duplicates already resolved per the first-wins policy.
@@ -72,8 +75,16 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
   /// The interned vocabularies and the BM25 counters of the live entries.
   var lexicon = Lexicon()
 
-  /// The stored embeddings, by slot.
-  private(set) var vectors = EmbeddingMatrix()
+  /// The stored embeddings of the parts of each entry, by slot.
+  private(set) var vectors = PartEmbeddings()
+
+  /// The vectors of a changed entry that waits for its embed, by slot and by
+  /// the digest of the text of the part. The next embed uses the vector of
+  /// each part that did not change.
+  private(set) var reusableVectors: [Int: [Data: [Float]]] = [:]
+
+  /// The count of entries that have a text to embed.
+  private(set) var countOfTextsToEmbed = 0
 
   /// The number of entries in this index after duplicate ids are dropped.
   public var count: Int {
@@ -145,34 +156,29 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     entry(forID: id)?.metadata
   }
 
-  /// The BM25/trigram statistics of `id`, as one FoundationModelsRanker `RankedDocument`.
-  ///
-  /// The index keeps these statistics as interned ids, so this method makes
-  /// the `RankedDocument` again from the stored item and block (`id` as its
-  /// primary field, the rendered indexed text as its body field). The
-  /// retrieval tier scores the same statistics.
-  ///
-  /// Returns `nil` if `id` isn't indexed.
-  ///
-  /// - Parameter forID: the id to look up.
-  /// - Returns: the per-document statistics, or `nil` if `id` isn't indexed.
-  public func rankedDocument(forID id: String) -> RankedDocument? {
-    guard let entry = entry(forID: id) else { return nil }
-    return RankedDocument(
-      primaryText: id, bodyText: entry.item.renderIndexedText(from: entry.block))
-  }
-
   /// The embedding stored for `id`, or `nil` if `id` isn't indexed or not yet embedded.
   ///
   /// `nil` until `MetadataIndex.build(items:embedder:previous:
   /// onDiagnostic:)`, or a `MetadataSearcher` catch-up merging an embedded
   /// batch, fills this storage slot.
   ///
+  /// An entry whose embedded text is longer than the limit of the embedder
+  /// has one vector for each part of the text. This method then gives the
+  /// vector of the first part.
+  ///
   /// - Parameter forID: the id to look up.
   /// - Returns: the stored embedding, or `nil` if `id` isn't indexed or
   ///   not yet embedded.
   public func embedding(forID id: String) -> [Float]? {
-    slotByID[id].flatMap { vectors.vector(slot: $0) }
+    parts(forID: id).first?.vector
+  }
+
+  /// The embedded parts of `id`, in the order of its text, or no parts.
+  ///
+  /// - Parameter id: the id to look up.
+  /// - Returns: the parts.
+  func parts(forID id: String) -> [EmbeddedPart] {
+    slotByID[id].map { vectors.parts(slot: $0) } ?? []
   }
 
   /// Whether at least one entry carries an embedding.
@@ -180,26 +186,81 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     vectors.count > 0
   }
 
+  // MARK: - Sharing
+
+  /// This index with no vectors.
+  func withoutVectors() -> MetadataIndex {
+    var copy = self
+    copy.vectors = PartEmbeddings()
+    copy.reusableVectors = [:]
+    return copy
+  }
+
+  /// This index with other items of the same content.
+  ///
+  /// Two items with the same rendered texts can be different values, so a
+  /// searcher that uses the index of another one keeps its own items.
+  ///
+  /// - Parameter items: the items, in the order of `ids`.
+  /// - Returns: the index with `items`.
+  func replacingItems(with items: [Item]) -> MetadataIndex {
+    var copy = self
+    for (slot, item) in zip(slotOrder, items) {
+      guard let entry = entries[slot] else { continue }
+      copy.entries[slot] = Entry(
+        item: item, block: entry.block, metadata: entry.metadata, digests: entry.digests,
+        features: entry.features)
+    }
+    return copy
+  }
+
+  /// Takes the vectors of another index with the same content.
+  ///
+  /// With the same slots, which is usual, the two indexes share the memory of
+  /// the vectors.
+  ///
+  /// - Parameters:
+  ///   - other: the vectors, one or more for each entry.
+  ///   - index: the index whose slots `other` uses.
+  mutating func takeVectors(_ other: PartEmbeddings, of index: MetadataIndex) {
+    vectors = other.moved(from: index.slotOrder, to: slotOrder)
+    reusableVectors = [:]
+  }
+
+  /// The vectors of this index, in the slots of another index with the same
+  /// content.
+  ///
+  /// - Parameter index: the other index.
+  /// - Returns: the vectors.
+  func vectors(inSlotsOf index: MetadataIndex) -> PartEmbeddings {
+    vectors.moved(from: slotOrder, to: index.slotOrder)
+  }
+
   // MARK: - Slots
 
   /// Stores `entry` under its id: in the same slot when the id is indexed,
   /// else in a free slot at the end of the catalog order.
   ///
-  /// The vector of a replaced entry stays when the embedded text did not
-  /// change, and is cleared otherwise. The lexicon counters follow.
+  /// The parts of a replaced entry stay when the embedded text did not
+  /// change. Otherwise the entry has no parts until its next embed, which can
+  /// use the vectors of the parts that did not change. The lexicon counters
+  /// follow.
   ///
   /// - Parameters:
   ///   - entry: the entry to store.
-  ///   - vector: the vector for a new entry, or `nil`. A replaced entry
-  ///     ignores it.
-  mutating func store(_ entry: Entry, vector: [Float]? = nil) {
+  ///   - parts: the embedded parts for a new entry, or no parts. A replaced
+  ///     entry ignores them.
+  mutating func store(_ entry: Entry, parts: [EmbeddedPart] = []) {
     let id = entry.item.id
     if let slot = slotByID[id], let old = entries[slot] {
       lexicon.uncount(old.features)
       lexicon.count(entry.features)
+      if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
+      if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
       entries[slot] = entry
       if old.digests.embeddedText != entry.digests.embeddedText {
-        vectors.set(nil, slot: slot)
+        keepVectorsForReuse(slot: slot)
+        vectors.set([], slot: slot)
       }
       return
     }
@@ -215,7 +276,19 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     ids.append(id)
     slotOrder.append(slot)
     lexicon.count(entry.features)
-    vectors.set(vector, slot: slot)
+    if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
+    vectors.set(parts, slot: slot)
+  }
+
+  /// Keeps the vectors of a slot for the next embed of its entry.
+  ///
+  /// A text with one part has nothing to keep: a change of the text is a
+  /// change of the part.
+  private mutating func keepVectorsForReuse(slot: Int) {
+    let parts = vectors.parts(slot: slot)
+    guard parts.count > 1 else { return }
+    reusableVectors[slot] = Dictionary(
+      parts.map { ($0.digest, $0.vector) }, uniquingKeysWith: { first, _ in first })
   }
 
   /// Removes the entries of `removed` and frees their slots.
@@ -240,9 +313,13 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
         continue
       }
       removedInOrder.append(id)
-      if let old = entries[slot] { lexicon.uncount(old.features) }
+      if let old = entries[slot] {
+        lexicon.uncount(old.features)
+        if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
+      }
       entries[slot] = nil
-      vectors.set(nil, slot: slot)
+      vectors.set([], slot: slot)
+      reusableVectors[slot] = nil
       slotByID[id] = nil
       freeSlots.append(slot)
     }
@@ -266,21 +343,24 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     }
   }
 
-  /// Stores `vector` for `id` when its entry still has the embedded text
+  /// Stores `parts` for `id` when its entry still has the embedded text
   /// with the digest `embeddedTextDigest`.
   ///
   /// - Parameters:
-  ///   - vector: the vector to store.
+  ///   - parts: the parts to store, in the order of the text.
   ///   - id: the id of the entry.
-  ///   - embeddedTextDigest: the digest of the text that `vector` was
+  ///   - embeddedTextDigest: the digest of the whole text that `parts` were
   ///     embedded from.
-  /// - Returns: whether the vector was stored.
+  /// - Returns: whether the parts were stored.
   @discardableResult
-  mutating func setVector(_ vector: [Float], forID id: String, embeddedTextDigest: Data) -> Bool {
+  mutating func setParts(_ parts: [EmbeddedPart], forID id: String, embeddedTextDigest: Data)
+    -> Bool
+  {
     guard let slot = slotByID[id], let entry = entries[slot],
       entry.digests.embeddedText == embeddedTextDigest
     else { return false }
-    vectors.set(vector, slot: slot)
+    vectors.set(parts, slot: slot)
+    reusableVectors[slot] = nil
     return true
   }
 }

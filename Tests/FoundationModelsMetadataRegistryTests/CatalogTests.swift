@@ -86,58 +86,7 @@ struct CatalogTests {
     #expect(item.renderBlock() == "a very long full description")
   }
 
-  // MARK: - MetadataIndex: tokenized two-field index
-
-  @Test
-  func indexWeightsIdFieldFiveTimesBlockField() throws {
-    let item = FixtureMetadata(id: "deploy", block: "ships containers to production")
-    let index = MetadataIndex(items: [item])
-
-    let weightedTermFrequency = try #require(index.rankedDocument(forID: "deploy"))
-      .weightedTermFrequency
-    #expect(weightedTermFrequency["deploy"] == BM25.primaryFieldWeight)
-    #expect(weightedTermFrequency["ships"] == BM25.bodyFieldWeight)
-    #expect(weightedTermFrequency["production"] == BM25.bodyFieldWeight)
-  }
-
-  @Test
-  func indexSumsWeightsForATokenSharedByIdAndBlockFields() throws {
-    // "deploy" appears in both the id field and the block field, so its
-    // weighted term frequency must be the *sum* of both field weights,
-    // not just one or the other.
-    let item = FixtureMetadata(id: "deploy", block: "deploy ships containers to production")
-    let index = MetadataIndex(items: [item])
-
-    let weightedTermFrequency = try #require(index.rankedDocument(forID: "deploy"))
-      .weightedTermFrequency
-    #expect(weightedTermFrequency["deploy"] == BM25.primaryFieldWeight + BM25.bodyFieldWeight)
-  }
-
-  @Test
-  func indexDocumentLengthIsSumOfIdAndBlockTokenCounts() {
-    let item = FixtureMetadata(id: "deploy-k8s", block: "ships containers to production")
-    let index = MetadataIndex(items: [item])
-
-    let idTokenCount = Tokenizer.tokenize(text: item.id).count
-    let blockTokenCount = Tokenizer.tokenize(text: item.block).count
-    #expect(
-      index.rankedDocument(forID: "deploy-k8s")?.documentLength == idTokenCount + blockTokenCount)
-  }
-
-  @Test
-  func indexBuildsPerEntryTrigramSetsForIdAndBlockFields() {
-    let item = FixtureMetadata(id: "deploy-k8s", block: "ships containers to production")
-    let index = MetadataIndex(items: [item])
-
-    #expect(
-      index.rankedDocument(forID: "deploy-k8s")?.primaryTrigramSet
-        == Trigram.canonicalTrigramSet(text: "deploy-k8s"),
-    )
-    #expect(
-      index.rankedDocument(forID: "deploy-k8s")?.bodyTrigramSet
-        == Trigram.canonicalTrigramSet(text: "ships containers to production"),
-    )
-  }
+  // MARK: - MetadataIndex
 
   @Test
   func indexBuildsFromFixtureCatalog() {
@@ -161,7 +110,6 @@ struct CatalogTests {
     let index = MetadataIndex(items: [FixtureMetadata(id: "deploy", block: "ships containers")])
     #expect(index.item(forID: "missing") == nil)
     #expect(index.block(forID: "missing") == nil)
-    #expect(index.rankedDocument(forID: "missing") == nil)
   }
 
   // MARK: - Match.block is verbatim, never re-derived

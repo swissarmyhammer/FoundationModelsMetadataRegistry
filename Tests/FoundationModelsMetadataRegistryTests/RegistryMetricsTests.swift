@@ -285,6 +285,7 @@ extension RegistryMetricsTests {
       let searcher = MetadataSearcher(
         items: Fixtures.catalog, mode: .retrieval, onDiagnostic: { _ in })
       await searcher.update(items: Fixtures.reloadedCatalog)
+      await searcher.waitForEmbeddings()
 
       let sizes = try Self.catalogSizes(in: context)
       #expect(sizes == [Double(Fixtures.catalog.count), Double(Fixtures.reloadedCatalog.count)])
@@ -298,6 +299,7 @@ extension RegistryMetricsTests {
       // with the same content takes the hash-guarded no-op path.
       let searcher = await Fixtures.makeEmbeddedSearcher()
       await searcher.update(items: Fixtures.catalog)
+      await searcher.waitForEmbeddings()
 
       let sizes = try Self.catalogSizes(in: context)
       #expect(sizes == [Double(Fixtures.catalog.count)])

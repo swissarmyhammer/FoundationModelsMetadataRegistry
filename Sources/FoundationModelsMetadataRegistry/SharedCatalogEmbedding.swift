@@ -1,27 +1,26 @@
 import FoundationModelsExtras
 
-/// One first-search catalog embed that two or more `MetadataSearcher`s share
+/// One catalog embed that two or more `MetadataSearcher`s share
 /// (plan.md §5, §8).
 ///
 /// A consumer that must build its searchers with no `await` uses
-/// `MetadataSearcher.init(index:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)`
+/// `MetadataSearcher.init(index:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)`
 /// over a not-yet-embedded index. Each searcher built that way embeds the
 /// whole catalog at its own first search, so two searchers over one catalog
 /// embed it two times. Build one `SharedCatalogEmbedding` from the index and
 /// the embedder, and give it to each searcher through
-/// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
+/// `MetadataSearcher.init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`.
 /// Then the catalog is embedded one time in total:
 ///
 /// ```swift
 /// let shared = SharedCatalogEmbedding(index: MetadataIndex(items: items), embedder: embedder)
-/// let hints = MetadataSearcher(sharing: shared, mode: .retrieval, weights: hintWeights)
-/// let discovery = MetadataSearcher(sharing: shared, weights: discoveryWeights)
+/// let hints = MetadataSearcher(sharing: shared, mode: .retrieval, signals: [.bm25, .cosine])
+/// let discovery = MetadataSearcher(sharing: shared)
 /// ```
 ///
 /// The init is synchronous and embeds nothing. The first search of any
-/// sharing searcher starts the catalog embed. The embed is single flight:
-/// every search that arrives while it runs awaits the same embed, and every
-/// later search gets its result at once. A failed embed is not tried again
+/// sharing searcher starts the catalog embed. The embed is single flight,
+/// and no search waits for it. A failed embed is not tried again
 /// for the life of this value, and each sharing searcher stays keyword-only.
 public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   /// Where the one catalog embed of this value stands.
@@ -60,7 +59,7 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   /// Makes a shared catalog embed over `index`, synchronously.
   ///
   /// Nothing is embedded here. The first search of a searcher built with
-  /// `MetadataSearcher.init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`
+  /// `MetadataSearcher.init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`
   /// over this value starts the catalog embed.
   ///
   /// - Parameters:
@@ -73,6 +72,10 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
   ///     when the catalog embed starts. The sharing searchers do not report
   ///     the catalog embed themselves. Defaults to logging via
   ///     `MetadataDiagnostic.log(_:)`.
+  @available(
+    *, deprecated,
+    message: "Make each searcher with the same items and the same embedder. They share one embed."
+  )
   public init(
     index: MetadataIndex<Item>,
     embedder: any PooledEmbedding,
@@ -92,7 +95,7 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
     index: MetadataIndex<Item>,
     embedder: any PooledEmbedding,
     store: (any CatalogSaving<Item>)?,
-    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
+    onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.index = index
     self.embedder = embedder
@@ -123,7 +126,10 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
       let embedder = embedder
       let onDiagnostic = onDiagnostic
       let task = Task {
-        await index.embedPendingEntries(with: embedder, source: .shared, onDiagnostic: onDiagnostic)
+        let batch = await index.embedPendingEntries(
+          with: embedder, source: .shared, onDiagnostic: onDiagnostic)
+        if batch?.knowsTokenLimit == false { onDiagnostic(.embeddingTokenLimitUnknown) }
+        return batch
       }
       catalogEmbed = .started(task)
       return await task.value
@@ -133,20 +139,20 @@ public actor SharedCatalogEmbedding<Item: SearchableMetadata> {
 
 extension MetadataSearcher {
   /// Builds a searcher synchronously over the index of `shared`, and shares
-  /// the first-search catalog embed of `shared` with every other searcher
+  /// the catalog embed of `shared` with every other searcher
   /// built over it.
   ///
   /// Use this initializer when two or more searchers must search one
-  /// catalog with different `mode`s or `weights`, and must be built with no
-  /// `await`. Each searcher built with `init(index:mode:weights:embedder:
+  /// catalog with different `mode`s or `signals`, and must be built with no
+  /// `await`. Each searcher built with `init(index:mode:signals:embedder:
   /// selection:decision:defaultQuery:onDiagnostic:)` embeds the catalog at its own first search.
   /// Searchers built with this initializer over one `shared` value cause
   /// one catalog embed in total.
   ///
   /// Nothing is embedded here. The first `search(intent:limit:)` of any
   /// sharing searcher starts the catalog embed of `shared` (single flight),
-  /// and the first search of each sharing searcher awaits that one embed
-  /// and merges its vectors into its own index. The rankings are the same
+  /// and each sharing searcher merges the vectors of that one embed into its
+  /// own index. No search waits for it. The rankings are the same
   /// as the rankings of a searcher that ran its own catch-up. When the
   /// shared embed fails, each sharing searcher stays keyword-only, and
   /// `shared` does not embed the catalog again.
@@ -160,8 +166,8 @@ extension MetadataSearcher {
   ///     embedder for the catalog, for queries and for reloads.
   ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
   ///     `.auto`.
-  ///   - weights: the per-signal fusion weights for the retrieval tier.
-  ///     Defaults to `1.0` for every signal.
+  ///   - signals: the signals that the retrieval tier uses. Defaults to
+  ///     each signal.
   ///   - selection: this searcher's selection tier configuration (plan.md
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
@@ -175,7 +181,7 @@ extension MetadataSearcher {
   public init(
     sharing shared: SharedCatalogEmbedding<Item>,
     mode: SearchMode = .auto,
-    weights: Weights = Weights(),
+    signals: Set<SearchSignal> = SearchSignal.all,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
@@ -184,7 +190,7 @@ extension MetadataSearcher {
     self.init(
       index: shared.index,
       mode: mode,
-      weights: weights,
+      signals: signals,
       embedder: shared.embedder,
       sharedEmbedding: shared,
       store: shared.store,

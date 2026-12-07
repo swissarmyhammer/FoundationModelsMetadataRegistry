@@ -59,6 +59,15 @@ public enum MetadataDiagnostic: Sendable, Equatable {
   /// of `total` catalog items have no embedding yet.
   case embedCatchUp(pending: Int, total: Int)
 
+  /// The embedder does not give its token limit, or cannot count tokens
+  /// (`PooledEmbedding.tokenLimit()`, `tokenCounts(of:)`). Each text is then
+  /// embedded as one part, and the end of a long text can be missing from its
+  /// vector. A searcher reports this one time.
+  ///
+  /// A usual cause is a type that wraps an embedder and does not forward these
+  /// two functions: their defaults give "not known", with no error.
+  case embeddingTokenLimitUnknown
+
   /// The stored catalog of a persistent searcher was not loaded, and its
   /// files were removed: its format is old, its embedding model is not the
   /// model of the searcher, or it is damaged. The searcher starts with an
@@ -151,6 +160,15 @@ public enum MetadataDiagnostic: Sendable, Equatable {
           Key.embedPendingCount: .stringConvertible(pending),
           Key.catalogSize: .stringConvertible(total),
         ],
+      )
+    case .embeddingTokenLimitUnknown:
+      return LogRecord(
+        diagnosticCase: .embeddingTokenLimitUnknown,
+        message: """
+          the embedder does not give its token limit or cannot count tokens; \
+          the end of a long text can be missing from its vector.
+          """,
+        values: [:],
       )
     case .storedCatalogDropped(let reason):
       return LogRecord(

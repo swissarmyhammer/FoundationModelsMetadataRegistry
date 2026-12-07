@@ -118,7 +118,10 @@ let memoryBefore = residentBytes()
 
 var searcher: MetadataSearcher<ChunkItem>? = await MetadataSearcher<ChunkItem>(
   persistence: persistence, mode: .retrieval, embedder: HashEmbedder(), onDiagnostic: { _ in })
-let buildMilliseconds = await milliseconds { await searcher!.update(items: items) }
+let buildMilliseconds = await milliseconds {
+  await searcher!.update(items: items)
+  await searcher!.waitForEmbeddings()
+}
 log(String(format: "build, embed and merge of the catalog: %.0f ms", buildMilliseconds))
 let firstSaveMilliseconds = await milliseconds { await searcher!.waitForSaves() }
 log(String(format: "first snapshot (after the build): %.0f ms more", firstSaveMilliseconds))
@@ -171,7 +174,7 @@ searcher = nil
 // The start runs in a fresh process, as an app launch does, so that its
 // time and its memory do not include the build of this process.
 let child = Process()
-child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+child.executableURL = Bundle.main.executableURL
 child.arguments = ["--start", storeFolder.path, persistence.embeddingModelID]
 let pipe = Pipe()
 child.standardOutput = pipe

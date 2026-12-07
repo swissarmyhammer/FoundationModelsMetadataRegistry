@@ -163,7 +163,7 @@ compute for it, plan.md §3a of `FoundationModelsRanker`'s own plan.)*
 - **`id` is the join key** across every tier: BM25 field, trigram target, selection-enum
   member, verbatim-lookup key. Domains already have one (skill directory name, tool
   `path`, agent `name`, MCP tool name / resource URI).
-- **Two-field indexing, mirroring CodeContextKit**: the `id` is indexed as its own field
+- *(Superseded 2026-12-06 — decision #18.)* **Two-field indexing, mirroring CodeContextKit**: the `id` is indexed as its own field
   at weight ×5 (the `symbol_path` treatment), the block at ×1 — so `"deploy"` finds the
   `deploy` skill lexically even when its description never says the word.
 - Optional `renderSummaryBlock()` (default = `renderBlock()`) lets a domain seed the
@@ -207,6 +207,10 @@ each noun. A domain gives it; the package does not get it from the block.
 > cosine seam has no production conformer in this package — a caller supplies its own
 > `TextEmbedding` — and what the re-export keeps visible to consumers unchanged is
 > `RRF`/`BM25`/`Trigram`/`Tokenizer`/`Hit`/`Signals`/`TextEmbedding` alone.)*
+
+> *(Superseded in part, 2026-12-06 — decision #18. The fields of the signals, the sum of
+> the reciprocal ranks and the weights below are not current. Trigram reads each short
+> text. BM25 and the embedding read the long text. The rule "best kind" fuses them.)*
 
 Three independent signals per query, each producing a **ranking**, fused by rank —
 never by raw score (the scales are incomparable: BM25 unbounded, Dice aggregate can
@@ -290,7 +294,9 @@ and `HybridRanker` builds a `BM25Corpus` over each document at each search. The
   the index that changes one vector copies one block, not the matrix.
 - **Slots.** Each entry lives in a slot; a removed entry frees its slot for a later
   entry. A change of some items changes only their slots.
-- **An exact scorer.** `RetrievalScorer` scans the entries on all cores and computes
+- **An exact scorer.** *(The comparison with `HybridRanker` is superseded by decision
+  #18: `RetrievalScorerReferenceTests` compares the scorer with a direct form of its rule.)*
+  `RetrievalScorer` scans the entries on all cores and computes
   the same three signals, the same RRF arithmetic and normalization, and the same
   order (ties by catalog position) as `HybridRanker.topMatches`. The cosine of a row
   uses the sequential `Float` arithmetic of `CosineScoring.cosineSimilarity`, not a
@@ -308,7 +314,8 @@ and `HybridRanker` builds a `BM25Corpus` over each document at each search. The
 Measured at 100,000 items of 500 to 2,000 characters with vectors of 768 dimensions
 (`Benchmarks/Results/2026-11-19-scale/`): a `.retrieval` search with a limit of the
 catalog size takes at most 85 ms, an update of 20 items 11 ms, a start
-from the stored catalog 1.1 s, and the searcher uses about 1,650 MiB. There
+from the stored catalog 1.1 s, and the searcher uses about 1,650 MiB.
+*(2026-12-06: `Benchmarks/Results/2026-12-06-scale/`, also with the load of the machine.)* There
 is still no vector store and no ANN: the scan is exact. Embedding is the *slow*
 path — it happens at `update()` time, incrementally (§8), never at query time (only
 the query itself is embedded per search).
@@ -505,17 +512,13 @@ notifications, a Multitool rebuild. Semantics:
    callers-refresh-nothing guarantee are unchanged.)*
 5. Surface the interim gap: `.embedCatchUp(pending:total:)` diagnostics report how many
    items are still serving keyword-only while embedding catches up.
-6. *(2026-09-10; 2026-09-30: each initializer with an embedder is synchronous)* A
-   searcher built synchronously with an embedder
-   (`init(items:mode:weights:embedder:selection:onDiagnostic:)`, or
-   `init(index:mode:weights:embedder:selection:onDiagnostic:)`) over items that carry
-   no embedding runs the same catch-up itself, one time, at its first `search()` —
-   before it ranks, whichever tier the mode selects. Two searches that arrive before
-   that embed resolves share one embedder call. Such a searcher reports
-   `.embedCatchUp` once and never `.embeddingUnavailable`; a consumer that must build
-   with no `await` (a synchronous registry initializer) needs no wrapper that calls
-   `update(items:)` before the first search. An `update(items:)` that lands first
-   takes the catch-up over, so a search in its interim window stays keyword-only.
+6. *(2026-12-06, replaces the one of 2026-09-10)* **No search waits for the embed of the
+   catalog.** An initializer with an embedder is synchronous and embeds nothing. The first
+   search starts the embed and answers at once. Until the first vectors are there, the
+   keyword signals rank, and each such search reports `.embeddingUnavailable`. No tier
+   needs the vectors. A caller that needs them calls `waitForEmbeddings()`, which also
+   starts the embed of a new searcher. When the catalog has some vectors, a search embeds
+   its query on the same model, and can wait for the embed chunk in flight.
 7. *(2026-09-27)* Coalesce bursts. The embed of `update(items:)` runs in one
    single-flight loop for each searcher. When an embed is in flight, a new call assigns
    its keyword index at once, marks that a newer catalog is pending, and starts no embed
@@ -527,12 +530,13 @@ notifications, a Multitool rebuild. Semantics:
    loop reports nothing of its own. This works with any `TextEmbedding`, and it removes
    the queue of stale calls that an embedder which runs one call at a time (the pooled
    embedder, decision #16) would otherwise build.
-   **Decision:** `update(items:)` waits for the catch-up that includes its own catalog.
-   A call that joins the loop awaits the same loop, so when any call returns, the
-   embeddings of the newest catalog are in the index. Callers and tests that await
-   `update(items:)` see the same result as before. An embed that fails leaves its items
-   pending, and the loop does not repeat on a failure; the next `update(items:)`
-   retries them.
+   **Decision (2026-12-06, replaces the one of 2026-09-27):** an update returns when the
+   new catalog is searchable with the keyword signals. Each search that starts after that
+   has the new state. This is a promise of the API. The embed continues in the
+   background. `waitForEmbeddings()` returns when the embed of the newest catalog is
+   done. The embed of a searcher that nobody uses stops after the chunk in flight. An
+   embed that fails leaves its items pending, and the loop does not repeat on a failure;
+   the next `update(items:)` retries them.
 
 8. *(2026-11-19 — D207)* **An update of some items.** `update(upserting:removing:)`
    adds, replaces and removes items by id. A replaced item keeps its place in the
@@ -550,6 +554,14 @@ notifications, a Multitool rebuild. Semantics:
    in one chunk.
 10. *(2026-11-19 — D207)* **Saves.** A searcher with persistence (decision #10) saves
     after each change and each embed chunk, on a background queue.
+11. *(2026-12-06)* **The index is the cache.** The live searchers with the same content
+    hold one `LiveCatalog`: the tokens, and for each `EmbeddingIdentity` the embed that
+    runs or the complete vectors. The match is exact: the same ids in the same order, and
+    the same digests of each item. One searcher embeds and the others wait. When it fails,
+    goes away or changes its content, the next one embeds. The process has only weak
+    references, so there is no capacity. Each searcher keeps its own items, and an update
+    of one searcher does not change another one. An embedder with no identity shares no
+    vectors.
 
 `update` is cheap to call redundantly (hash-guarded), so callers may forward every
 upstream change notification without coalescing — the searcher coalesces a burst
@@ -936,7 +948,8 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     **Search is general.** This package has the one query syntax and the one search for
     each noun. No noun has a query parser, a key list or a filter of its own: a noun only
     gives the metadata of its items (§4). The stored catalog has the metadata of each
-    entry, so its format has version 2. A stored catalog of version 1 is dropped by the
+    entry, its features and the vectors of its parts, so its format has version 3. A stored
+    catalog of an older version is dropped by the
     rule of decision #10, and the next update of the caller builds it again.
 
     `QUERY.md` is the one definition of the syntax, and
@@ -955,6 +968,31 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
       caller. It is a log record with the type of the error.
     - The cursor of a model tier has the ids that remain, because a second answer of the
       model can be different. The cursor of a list or of the retrieval tier has a position.
+
+    **An item has two kinds of text.** The short metadata is the id and each text value of
+    `searchMetadata`, but not the description. The long text is the description and
+    `renderBody(from:)`. Trigram reads only the short texts, one by one, and BM25 and the
+    embedding read only the long text. This replaces the two fields of BM25 (id ×5). Over
+    a long text, the trigram signal ranks by the size of the text. Multitool found this,
+    and had to set the weight of the signal to zero.
+
+    **The fusion is the rule "best kind".** Each list gives `1 / (k + rank)`. The short
+    value is the one of the trigram list. The long value is the mean over the BM25 list and
+    the cosine list in use. The better one counts. With the sum of the lists, an item with
+    only short metadata is in one list and is behind the items in three lists. The
+    measurement (`Benchmarks/Results/2026-12-06-mixed-catalog`) gives for a catalog where
+    one half of the items has a long text, with the embedding, a mean reciprocal rank of
+    0.52 for the sum and 0.90 for "best kind". Where each item has a long text, it is 0.89
+    and 0.91. A paraphrase is weak with each rule.
+
+    `k = 60` is from the pilot test of Cormack, Clarke and Buettcher (SIGIR 2009). Their
+    ranks start at 1, and the ranks here start at 0. The ranking does not change for this
+    difference.
+
+    A caller can remove a signal with a `Set<SearchSignal>`, which has no number. `Weights`,
+    `renderIndexedText(from:)`, `renderEmbeddedText(from:)` and `SharedCatalogEmbedding` are
+    deprecated, and go away when their callers have moved. The live searchers with the same
+    content share one embed (§8).
 
 ## 12. Public API (as shipped)
 

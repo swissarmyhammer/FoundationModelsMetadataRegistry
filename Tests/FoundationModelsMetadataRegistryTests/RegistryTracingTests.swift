@@ -196,6 +196,7 @@ struct RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Self.catalog, mode: .retrieval, embedder: Self.makeEmbedder())
+      await searcher.waitForEmbeddings()
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
@@ -207,12 +208,12 @@ struct RegistryTracingTests {
   }
 
   @Test
-  func retrievalSearchLeavesOutAKeywordSignalWithAZeroWeight() async throws {
+  func retrievalSearchLeavesOutASignalNotInUse() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         items: Self.catalog,
         mode: .retrieval,
-        weights: Weights(bm25: 0, trigram: 1, cosine: 0),
+        signals: [.trigram],
         onDiagnostic: { _ in },
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
@@ -326,6 +327,7 @@ extension RegistryTracingTests {
       // embeds only the new item.
       let searcher = await Self.makeEmbeddedSearcher()
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
 
       let update = try Self.onlySpan(named: SpanName.catalogUpdate, in: context)
       #expect(
@@ -351,6 +353,7 @@ extension RegistryTracingTests {
       // The catalog is embedded before the update, so nothing is pending.
       let searcher = await Self.makeEmbeddedSearcher()
       await searcher.update(items: Self.catalog)
+      await searcher.waitForEmbeddings()
 
       let update = try Self.onlySpan(named: SpanName.catalogUpdate, in: context)
       #expect(update.attributes.get(Key.catalogItemCount) == .int64(Int64(Self.catalog.count)))
@@ -373,6 +376,7 @@ extension RegistryTracingTests {
         onDiagnostic: { _ in },
       )
       await searcher.update(items: Self.reloadedCatalog)
+      await searcher.waitForEmbeddings()
 
       let reloads = Self.spans(named: SpanName.catalogEmbed, in: context)
         .filter { $0.attributes.get(Key.embedSource) == .string("reload") }
@@ -387,7 +391,7 @@ extension RegistryTracingTests {
   // MARK: - Catalog embed spans
 
   @Test
-  func firstSearchCatchUpEmbedsInAChildSpanOfTheSearch() async throws {
+  func theFirstSearchStartsTheEmbedInAChildSpan() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         index: MetadataIndex(items: Self.catalog),
@@ -395,6 +399,7 @@ extension RegistryTracingTests {
         embedder: Self.makeEmbedder(),
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
+      await searcher.waitForEmbeddings()
 
       let search = try Self.onlySpan(named: SpanName.search, in: context)
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
@@ -407,7 +412,7 @@ extension RegistryTracingTests {
   }
 
   @Test
-  func firstSearchCatchUpThatFailsEndsItsSpanWithTheFailedOutcome() async throws {
+  func theEmbedOfTheFirstSearchThatFailsEndsItsSpanWithTheFailedOutcome() async throws {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let searcher = MetadataSearcher(
         index: MetadataIndex(items: Self.catalog),
@@ -416,6 +421,7 @@ extension RegistryTracingTests {
         onDiagnostic: { _ in },
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)
+      await searcher.waitForEmbeddings()
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("first_search"))
@@ -428,13 +434,16 @@ extension RegistryTracingTests {
     try await TelemetryCapture.run(forbidding: Self.forbidden) { context in
       let shared = SharedCatalogEmbedding(
         index: MetadataIndex(items: Self.catalog),
-        embedder: Self.makeEmbedder(),
+        embedder: Self.makeEmbedder(), store: nil,
         onDiagnostic: { _ in },
       )
       let first = MetadataSearcher(sharing: shared, mode: .retrieval)
       let second = MetadataSearcher(sharing: shared, mode: .retrieval)
       _ = try await first.matches(intent: Self.query, limit: Self.searchLimit)
       _ = try await second.matches(intent: Self.query, limit: Self.searchLimit)
+
+      await first.waitForEmbeddings()
+      await second.waitForEmbeddings()
 
       let embed = try Self.onlySpan(named: SpanName.catalogEmbed, in: context)
       #expect(embed.attributes.get(Key.embedSource) == .string("shared"))

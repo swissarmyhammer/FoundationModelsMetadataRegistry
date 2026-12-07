@@ -73,6 +73,7 @@ let burstSearcher = MetadataSearcher(
 for (index, items) in burst.enumerated() {
   let before = burstLog.count
   await burstSearcher.update(items: items)
+  await burstSearcher.waitForEmbeddings()
   let found = try await hits(for: query, in: burstSearcher, limit: searchLimit).map(\.id)
   Report.write(
     "step \(index + 1): update(items: \(items.map(\.id))) -> search(\"\(query)\") = \(found)")

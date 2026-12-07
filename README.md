@@ -3,7 +3,7 @@
 [![CI](https://github.com/swissarmyhammer/FoundationModelsMetadataRegistry/actions/workflows/ci.yml/badge.svg)](https://github.com/swissarmyhammer/FoundationModelsMetadataRegistry/actions/workflows/ci.yml)
 
 Hybrid metadata search for Foundation Models sessions. The searcher fuses BM25,
-character-trigram, and cosine signals with reciprocal rank fusion. An optional
+character-trigram, and cosine signals by their ranks. An optional
 selection tier lets an on-device LLM select catalog ids — never re-typed text.
 The package targets macOS 27+ and Swift 6.4 (Apple's on-device Foundation Models).
 
@@ -34,10 +34,12 @@ for hit in page.hits {
 }
 ```
 
-This path does not need an embedder, a model, or a session. Retrieval alone fuses
-BM25 (id field ×5, block ×1) and character-trigram Dice by reciprocal rank fusion.
-Thus `commit` gets the first rank although its own block never says the word
-`commit` — the ×5 id field carries that term. Give an `embedder:` to get a cosine
+This path does not need an embedder, a model, or a session. Each signal reads the
+text that it is good on. Character trigrams read the short metadata: the id, the
+name, the tags. BM25 reads the long text: the description and the body. The better
+one of the two ranks gives the place of the item. Thus `commit` gets the first rank
+although its own block never says the word `commit`. See "Short metadata and long
+text" in `QUERY.md`. Give an `embedder:` to get a cosine
 signal. A `PooledEmbedder` from `FoundationModelsExtras` is a `PooledEmbedding`,
 and searchers that name one model share one pooled copy of it:
 
@@ -51,7 +53,10 @@ let semantic = MetadataSearcher(
 ```
 
 The initializer is synchronous. It embeds nothing, and `PooledEmbedder(ref:)`
-loads nothing. The first search loads the model and embeds the catalog.
+loads nothing. The first search starts the load of the model
+and the embed of the catalog, and answers at once from the keyword signals. Call
+`await semantic.waitForEmbeddings()` before a search that needs the vectors. An
+`update` also returns before the embed, and each search after it finds the new items.
 Add a `SelectionConfig` to let an LLM select verbatim ids
 from catalogs too large for one prompt.
 
@@ -97,6 +102,17 @@ await searcher.update(upserting: [newItem, changedItem], removing: ["old-id"])
 `update(items:)` replaces the whole catalog, and keeps each item that did not
 change.
 
+An update returns before the embed. Until the embed is done, a search finds the new
+items with the keyword signals. `waitForEmbeddings()` returns when the vectors are
+there.
+
+Searchers with the same catalog share their work, and no caller keeps a cache. A new
+searcher uses the tokens of a live searcher with the same items. With the same embedder
+(an equal `embeddingIdentity`), it also uses its vectors, and waits for an embed that
+runs. The share is only between searchers that are alive: the package holds weak
+references, and it is not a store. So keep one searcher and call `update(items:)`, and
+do not make a new searcher for each query.
+
 Give a `CatalogPersistence` to keep the catalog and its vectors in a folder. The
 items must be `Codable`. At its start, the searcher reads the stored catalog with
 no embed, and after each change it saves on a background queue:
@@ -123,8 +139,6 @@ is gone.
 A stored catalog of another embedding model id, of an old format, or that is
 damaged, is dropped with a `.storedCatalogDropped` diagnostic, and the next
 update builds it again. A crash keeps the last state that was written.
-`SharedCatalogEmbedding(persistence:embedder:)` gives the same option to
-searchers that share one catalog embed.
 
 ## Install
 
