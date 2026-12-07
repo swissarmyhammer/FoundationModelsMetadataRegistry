@@ -125,6 +125,6 @@ private struct IndexedTextTest {
     return termIDs.count == 1
       || test.passes(
         shortTexts: entry.metadata.shortTexts(id: entry.item.id),
-        longText: entry.item.renderIndexedText(from: entry.block))
+        longText: entry.item.textForWords(from: entry.block))
   }
 }

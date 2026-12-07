@@ -183,7 +183,7 @@ extension MetadataSearcher {
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
           snippet: snippetLength.map { length in
-            let longText = entry.item.renderIndexedText(from: entry.block)
+            let longText = entry.item.textForWords(from: entry.block)
             // An item with only short metadata shows its block.
             return SearchSnippet(
               of: queryTokens, in: longText.isEmpty ? entry.block : longText,

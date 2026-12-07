@@ -351,7 +351,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     let prepared = MetadataIndex<Item>.parallelMap(Array(zip(record.entries, items))) {
       PreparedFeatures(
         shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
-        longText: $0.1.renderIndexedText(from: $0.0.block))
+        longText: $0.1.textForWords(from: $0.0.block))
     }
     for ((entry, item), features) in zip(zip(record.entries, items), prepared) {
       index.store(

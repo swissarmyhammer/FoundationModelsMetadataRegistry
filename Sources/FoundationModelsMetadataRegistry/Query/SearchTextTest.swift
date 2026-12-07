@@ -72,7 +72,7 @@ extension SearchQuery {
     }
     if let byMetadata { return byMetadata }
     let shortTexts = metadata.shortTexts(id: item.id)
-    let longText = item.renderIndexedText(from: item.renderBlock())
+    let longText = item.textForWords(from: item.renderBlock())
     return expression.value {
       tester.value(of: $0.test, id: item.id, metadata: metadata)
         ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)

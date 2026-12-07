@@ -153,7 +153,7 @@ extension MetadataIndex {
       guard !vectors.hasParts(slot: slot), let entry = entries[slot], entry.hasTextToEmbed
       else { continue }
       pending.ids.append(id)
-      pending.texts.append(entry.item.renderEmbeddedText(from: entry.block))
+      pending.texts.append(entry.item.textToEmbed(from: entry.block))
       pending.digests.append(entry.digests.embeddedText)
       pending.reusable.append(reusableVectors[slot] ?? [:])
     }

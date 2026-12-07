@@ -4,7 +4,7 @@ import Testing
 
 /// Tests for `MetadataSearcher`'s keyword-only `.retrieval` mode (plan.md
 /// §3, §5, §7): golden rankings over a fixture catalog, limit handling,
-/// empty-query/no-hits behavior, weights configuration, and diagnostic
+/// empty-query/no-hits behavior, the choice of the signals, and diagnostic
 /// forwarding. No session, no tokens, no embedder are wired up yet — cosine
 /// is always absent (plan.md §5 "absent-signal rule").
 struct RetrievalSearchTests {
@@ -122,24 +122,24 @@ struct RetrievalSearchTests {
     #expect(matches.isEmpty)
   }
 
-  // MARK: - Weights configuration
+  // MARK: - The choice of the signals
 
   @Test
-  func zeroWeightedTrigramSignalIsExcludedFromFusion() async throws {
+  func aSignalNotInUseRanksNothing() async throws {
     // "deployy" has no exact token anywhere in the catalog, and is near to
     // the id `deploy`. Only the trigram signal finds it.
     let withTrigram = MetadataSearcher(items: Self.catalog)
     let matchesWithTrigram = try await withTrigram.matches(intent: "deployy", limit: 5)
     #expect(matchesWithTrigram.contains { $0.id == "deploy" })
 
-    let withoutTrigram = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
+    let withoutTrigram = MetadataSearcher(items: Self.catalog, signals: [.bm25, .cosine])
     let matchesWithoutTrigram = try await withoutTrigram.matches(intent: "deployy", limit: 5)
     #expect(matchesWithoutTrigram.isEmpty)
   }
 
   @Test
   func theFirstPlaceOfOneKindHasTheValueOne() async throws {
-    let searcher = MetadataSearcher(items: Self.catalog, weights: .init(trigram: 0.0))
+    let searcher = MetadataSearcher(items: Self.catalog, signals: [.bm25, .cosine])
     let matches = try await searcher.matches(intent: "kubernetes", limit: 1)
 
     let first = try #require(matches.first)

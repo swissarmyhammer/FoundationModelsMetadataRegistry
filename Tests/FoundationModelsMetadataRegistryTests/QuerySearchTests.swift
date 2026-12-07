@@ -202,7 +202,7 @@ struct QuerySearchTests {
     let candidates = [0, 2, 3]
     func scores(_ candidates: [Int]?) -> [Int: Double] {
       let scored = RetrievalScorer.topMatches(
-        in: index, query: "login", queryVector: nil, weights: Weights(), limit: .max,
+        in: index, query: "login", queryVector: nil, signals: SearchSignal.all, limit: .max,
         candidates: candidates)
       return Dictionary(uniqueKeysWithValues: scored.map { ($0.position, $0.signals.bm25) })
     }

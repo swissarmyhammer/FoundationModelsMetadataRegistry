@@ -72,7 +72,7 @@ struct SearchableMetadataTextsTests {
 
   @Test
   func aTermOnlyInTheIndexedTextIsFoundByTheKeywordSignals() async throws {
-    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
+    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], signals: [.bm25, .trigram])
 
     let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
@@ -81,7 +81,7 @@ struct SearchableMetadataTextsTests {
 
   @Test
   func aTermOnlyInTheBlockIsNotFoundWhenTheIndexedTextIsOverridden() async throws {
-    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
+    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], signals: [.bm25, .trigram])
 
     let matches = try await searcher.matches(intent: "containers", limit: 5)
 
@@ -90,7 +90,7 @@ struct SearchableMetadataTextsTests {
 
   @Test
   func aMatchCarriesTheVerbatimBlockWhenTheIndexedTextIsOverridden() async throws {
-    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], weights: .init(cosine: 0.0))
+    let searcher = MetadataSearcher(items: [Self.indexedOverrideItem], signals: [.bm25, .trigram])
 
     let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
@@ -119,7 +119,7 @@ struct SearchableMetadataTextsTests {
 
   @Test
   func aTermOnlyInTheEmbeddedTextIsNotFoundByTheKeywordSignals() async throws {
-    let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], weights: .init(cosine: 0.0))
+    let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], signals: [.bm25, .trigram])
 
     let matches = try await searcher.matches(intent: "kubernetes", limit: 5)
 
@@ -128,7 +128,7 @@ struct SearchableMetadataTextsTests {
 
   @Test
   func aMatchCarriesTheVerbatimBlockWhenTheEmbeddedTextIsOverridden() async throws {
-    let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], weights: .init(cosine: 0.0))
+    let searcher = MetadataSearcher(items: [Self.embeddedOverrideItem], signals: [.bm25, .trigram])
 
     let matches = try await searcher.matches(intent: "containers", limit: 5)
 

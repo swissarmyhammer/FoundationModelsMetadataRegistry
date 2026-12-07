@@ -36,7 +36,7 @@ An item has two kinds of text, and each ranking signal reads the kind that it is
 | Short metadata | `id`, `name`, `tags`, `aliases`, and each other text value of the metadata | The trigram signal, and the exact tests of the terms. No embedding and no BM25. |
 | Long text | `description` and the body of the item | BM25 and the embedding. No trigram. |
 
-The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. An item with no long text is not embedded.
+The trigram signal compares the query with each short text alone, and the best one counts. The embedding compares it with each part of the long text, and the best part counts. An item with no long text is not embedded: it is found by its short metadata only.
 
 The order comes from the rule "best kind". An item has one value from its rank in the trigram list, and one value from its ranks in the lists of the long text. The better one counts. Thus an item with only short metadata is not behind an item that is in more lists. The source of the rule is the measurement in `Benchmarks/Results/2026-12-06-mixed-catalog`.
 

@@ -111,6 +111,17 @@ import Testing
     #expect(firstIDs.contains("short"))
   }
 
+  /// Only "zero" and "above zero" are different. The deprecated weights go
+  /// through this function.
+  @Test(arguments: [
+    (SignalWeights(), SearchSignal.all),
+    (SignalWeights(bm25: 0.1, trigram: 0, cosine: 7), Set<SearchSignal>([.bm25, .cosine])),
+    (SignalWeights(bm25: 0, trigram: 0.7, cosine: 0), Set<SearchSignal>([.trigram])),
+  ])
+  func aWeightAboveZeroMeansInUse(weights: SignalWeights, expected: Set<SearchSignal>) {
+    #expect(SearchSignal.inUse(weights) == expected)
+  }
+
   // MARK: - The embed
 
   @Test func onlyTheLongTextIsEmbedded() async throws {

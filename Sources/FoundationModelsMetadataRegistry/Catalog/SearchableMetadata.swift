@@ -36,8 +36,8 @@ public protocol SearchableMetadata: Sendable {
   /// long text".
   ///
   /// Defaults to `block`. Give `nil` for an item with no body: only its
-  /// `description` is then its long text, and an item with neither is ranked by
-  /// its short metadata alone and is not embedded.
+  /// `description` is then its long text, and an item with neither is not
+  /// embedded, and is found by its short metadata only.
   ///
   /// - Parameter block: this item's `renderBlock()` output, already rendered.
   /// - Returns: the body, or `nil`.
@@ -46,11 +46,9 @@ public protocol SearchableMetadata: Sendable {
   /// Renders the text that BM25 reads. Defaults to the long text of the item
   /// (see `renderBody(from:)`).
   ///
-  /// Do not override it in new code: give the description and the body. It
-  /// leaves the public API when no caller overrides it.
-  ///
   /// - Parameter block: this item's `renderBlock()` output, already rendered.
   /// - Returns: the text to tokenize.
+  @available(*, deprecated, message: "Give `searchMetadata` and `renderBody(from:)`.")
   func renderIndexedText(from block: String) -> String
 
   /// Renders the text that the embedder embeds. Defaults to the long text of
@@ -61,11 +59,9 @@ public protocol SearchableMetadata: Sendable {
   /// re-embeds the entry, and leaving it alone reuses the stored vector
   /// however the rest of the item changed.
   ///
-  /// Do not override it in new code: give the description and the body. It
-  /// leaves the public API when no caller overrides it.
-  ///
   /// - Parameter block: this item's `renderBlock()` output, already rendered.
   /// - Returns: the text to embed.
+  @available(*, deprecated, message: "Give `searchMetadata` and `renderBody(from:)`.")
   func renderEmbeddedText(from block: String) -> String
 
   /// Renders a (typically shorter) summary of this item, used to seed the
@@ -133,5 +129,39 @@ extension SearchableMetadata {
   /// domains with no shorter summary to offer.
   public func renderSummaryBlock() -> String {
     renderBlock()
+  }
+}
+
+// The package must call the two deprecated texts until no caller overrides
+// them. A call through this protocol gives no deprecation warning.
+private protocol ItemTextReading {
+  func indexedText(of item: some SearchableMetadata, block: String) -> String
+  func embeddedText(of item: some SearchableMetadata, block: String) -> String
+}
+
+private struct ItemTextReader: ItemTextReading {
+  @available(*, deprecated)
+  func indexedText(of item: some SearchableMetadata, block: String) -> String {
+    item.renderIndexedText(from: block)
+  }
+
+  @available(*, deprecated)
+  func embeddedText(of item: some SearchableMetadata, block: String) -> String {
+    item.renderEmbeddedText(from: block)
+  }
+}
+
+private let itemTextReader: any ItemTextReading & Sendable = ItemTextReader()
+
+extension SearchableMetadata {
+  /// The text that BM25 reads: the long text, until an item overrides it.
+  func textForWords(from block: String) -> String {
+    itemTextReader.indexedText(of: self, block: block)
+  }
+
+  /// The text that the embedder reads: the long text, until an item overrides
+  /// it.
+  func textToEmbed(from block: String) -> String {
+    itemTextReader.embeddedText(of: self, block: block)
   }
 }

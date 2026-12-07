@@ -32,7 +32,7 @@ extension MetadataIndex {
     /// `item.renderBlock()`.
     let block: String
 
-    /// `item.renderIndexedText(from: block)`.
+    /// `item.textForWords(from: block)`.
     let indexedText: String
 
     /// `item.searchMetadata`.
@@ -47,8 +47,8 @@ extension MetadataIndex {
     init(_ item: Item) {
       self.item = item
       block = item.renderBlock()
-      indexedText = item.renderIndexedText(from: block)
-      let embeddedText = item.renderEmbeddedText(from: block)
+      indexedText = item.textForWords(from: block)
+      let embeddedText = item.textToEmbed(from: block)
       metadata = item.searchMetadata
       digests = RenderedTextDigests(
         block: block, indexedText: indexedText, embeddedText: embeddedText, metadata: metadata)

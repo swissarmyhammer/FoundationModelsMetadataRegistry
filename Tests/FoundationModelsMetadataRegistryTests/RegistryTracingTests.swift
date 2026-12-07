@@ -212,7 +212,7 @@ struct RegistryTracingTests {
       let searcher = MetadataSearcher(
         items: Self.catalog,
         mode: .retrieval,
-        weights: Weights(bm25: 0, trigram: 1, cosine: 0),
+        signals: [.trigram],
         onDiagnostic: { _ in },
       )
       _ = try await searcher.matches(intent: Self.query, limit: Self.searchLimit)

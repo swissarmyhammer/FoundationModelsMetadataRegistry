@@ -1,20 +1,9 @@
 import FoundationModelsExtras
 
-/// Which signals of the retrieval tier are in use (plan.md §5).
-///
-/// A weight of `0.0` removes its signal from the ranking. Each weight above zero
-/// means "in use": its size changes nothing, because the rule "best kind" (see
-/// `RetrievalScorer`) has no weight. Do not set a weight in new code. This type
-/// leaves the public API when no caller sets one.
-///
-/// A zero `cosine` weight also skips the embed of the query, with no
-/// `.embeddingUnavailable` diagnostic.
-public typealias Weights = SignalWeights
-
 /// Searches a catalog of `SearchableMetadata` on behalf of a Foundation Models session (plan.md §3).
 ///
-/// An in-memory `MetadataIndex` plus the per-signal `Weights` retrieval
-/// fuses by, exposed through one `search(intent:limit:)` entry point.
+/// An in-memory `MetadataIndex` plus the `SearchSignal`s that retrieval
+/// uses, exposed through one `search(intent:limit:)` entry point.
 ///
 /// `.retrieval` (character trigrams over the short metadata, BM25 and, when an
 /// embedder is configured, cosine over the long text, fused by
@@ -30,8 +19,8 @@ public typealias Weights = SignalWeights
 /// score. `Match.signals.cosine` holds `0.0` for an item with no cosine
 /// score, so a `0.0` alone does not show that the item has no embedding. Each initializer that takes an embedder is
 /// synchronous and embeds nothing. A searcher with an embedder over
-/// not-yet-embedded items (`init(items:mode:weights:embedder:selection:
-/// decision:defaultQuery:onDiagnostic:)`, or `init(index:mode:weights:embedder:selection:
+/// not-yet-embedded items (`init(items:mode:signals:embedder:selection:
+/// decision:defaultQuery:onDiagnostic:)`, or `init(index:mode:signals:embedder:selection:
 /// decision:defaultQuery:onDiagnostic:)` over an index with no embeddings) closes that gap
 /// itself: its first
 /// `search(intent:limit:)` embeds every pending block one time before it
@@ -60,7 +49,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   var index: MetadataIndex<Item>
 
   /// Which signals this searcher's retrieval tier uses.
-  let weights: Weights
+  let signals: Set<SearchSignal>
 
   /// Which tier `search(intent:limit:)` uses.
   let mode: SearchMode
@@ -147,7 +136,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
 
   /// The catalog embed that the first search awaits in place of an embed of
   /// its own (see `runFirstSearchCatchUp()`), or `nil`. Set only by
-  /// `init(sharing:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
+  /// `init(sharing:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`.
   let sharedEmbedding: SharedCatalogEmbedding<Item>?
 
   /// The content of `index` that this searcher shares with each live searcher
@@ -173,7 +162,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///
   /// Cosine never ranks anything and every search degrades to
   /// keyword-only, reported via `.embeddingUnavailable` (plan.md §5). Use
-  /// `init(items:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` to wire up
+  /// `init(items:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)` to wire up
   /// cosine.
   ///
   /// - Parameters:
@@ -182,8 +171,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
   ///     `.auto`, which falls back to `.retrieval` until a selection tier
   ///     is configured.
-  ///   - weights: the per-signal fusion weights for the retrieval tier.
-  ///     Defaults to `1.0` for every signal.
+  ///   - signals: the signals that the retrieval tier uses. Defaults to
+  ///     each signal.
   ///   - selection: this searcher's selection tier configuration (plan.md
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
@@ -196,7 +185,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   public init(
     items: [Item],
     mode: SearchMode = .auto,
-    weights: Weights = Weights(),
+    signals: Set<SearchSignal> = SearchSignal.all,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
@@ -205,7 +194,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     self.init(
       items: items,
       mode: mode,
-      weights: weights,
+      signals: signals,
       embedder: nil,
       selection: selection,
       decision: decision,
@@ -238,11 +227,11 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (forwarded to `MetadataIndex.init(items:onDiagnostic:)`).
   ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
   ///     `.auto`.
-  ///   - weights: the per-signal fusion weights for the retrieval tier.
-  ///     Defaults to `1.0` for every signal.
+  ///   - signals: the signals that the retrieval tier uses. Defaults to
+  ///     each signal.
   ///   - embedder: the embedder to embed every item's block with at the
   ///     first search, and the query with at each search. `nil` behaves
-  ///     like `init(items:mode:weights:selection:decision:defaultQuery:onDiagnostic:)`.
+  ///     like `init(items:mode:signals:selection:decision:defaultQuery:onDiagnostic:)`.
   ///   - selection: this searcher's selection tier configuration (plan.md
   ///     §6), or `nil` (the default) to leave `.selection` unavailable.
   ///   - decision: this searcher's decision tier configuration, or `nil`
@@ -255,7 +244,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   public init(
     items: [Item],
     mode: SearchMode = .auto,
-    weights: Weights = Weights(),
+    signals: Set<SearchSignal> = SearchSignal.all,
     embedder: (any PooledEmbedding)?,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
@@ -265,7 +254,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     self.init(
       index: MetadataIndex(items: items, onDiagnostic: onDiagnostic),
       mode: mode,
-      weights: weights,
+      signals: signals,
       embedder: embedder,
       selection: selection,
       decision: decision,
@@ -293,8 +282,8 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///   - index: the prebuilt index to search over.
   ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
   ///     `.auto`.
-  ///   - weights: the per-signal fusion weights for the retrieval tier.
-  ///     Defaults to `1.0` for every signal.
+  ///   - signals: the signals that the retrieval tier uses. Defaults to
+  ///     each signal.
   ///   - embedder: the embedder to embed the query with at search time, and
   ///     `index`'s not-yet-embedded entries with at the first search.
   ///     Defaults to `nil` (keyword-only).
@@ -309,7 +298,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   public init(
     index: MetadataIndex<Item>,
     mode: SearchMode = .auto,
-    weights: Weights = Weights(),
+    signals: Set<SearchSignal> = SearchSignal.all,
     embedder: (any PooledEmbedding)? = nil,
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
@@ -319,7 +308,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     self.init(
       index: index,
       mode: mode,
-      weights: weights,
+      signals: signals,
       embedder: embedder,
       sharedEmbedding: nil,
       store: nil,
@@ -331,7 +320,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   }
 
   /// The designated initializer that every other initializer calls. Each
-  /// parameter is the same as in `init(index:mode:weights:embedder:
+  /// parameter is the same as in `init(index:mode:signals:embedder:
   /// selection:decision:defaultQuery:onDiagnostic:)`, `sharedEmbedding` is the shared catalog
   /// embed that the first search awaits, or `nil`, and `store` is the
   /// stored catalog to save to, or `nil`. With `catchUpAtFirstSearch`
@@ -341,7 +330,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   init(
     index: MetadataIndex<Item>,
     mode: SearchMode,
-    weights: Weights,
+    signals: Set<SearchSignal>,
     embedder: (any PooledEmbedding)?,
     sharedEmbedding: SharedCatalogEmbedding<Item>?,
     store: (any CatalogSaving<Item>)?,
@@ -354,7 +343,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     self.index = index
     live = LiveCatalogs.join(index)
     self.mode = mode
-    self.weights = weights
+    self.signals = signals
     self.embedder = embedder
     self.sharedEmbedding = sharedEmbedding
     self.store = store
@@ -386,7 +375,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///
   /// The tier itself ranks nothing: the model picks the ids. Under budget
   /// the tier sends one prompt, and over budget it sends one prompt for
-  /// each run of the catalog. Thus it needs neither the fusion weights nor
+  /// each run of the catalog. Thus it needs neither the signals nor
   /// the embedder that the retrieval tier of this searcher uses.
   ///
   /// `static`, not an instance method: the synchronous designated

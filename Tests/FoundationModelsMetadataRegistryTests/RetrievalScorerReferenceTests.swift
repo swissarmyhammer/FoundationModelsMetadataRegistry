@@ -104,7 +104,8 @@ struct RetrievalScorerReferenceTests {
 
   /// The rule "best kind" in its direct form.
   static func reference(
-    _ index: MetadataIndex<ParityItem>, query: String, queryVector: [Float]?, weights: Weights,
+    _ index: MetadataIndex<ParityItem>, query: String, queryVector: [Float]?,
+    signals: Set<SearchSignal>,
     limit: Int,
   ) -> [Expected] {
     let items = index.ids.compactMap { index.item(forID: $0) }
@@ -129,10 +130,11 @@ struct RetrievalScorerReferenceTests {
       }
     }
     let short =
-      weights.trigram > 0 ? places(trigram.map { $0 > 0 ? $0 : nil }) : trigram.map { _ in 0 }
+      signals.contains(.trigram)
+      ? places(trigram.map { $0 > 0 ? $0 : nil }) : trigram.map { _ in 0 }
     var long: [[Double]] = []
-    if weights.bm25 > 0 { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
-    if queryVector != nil, weights.cosine > 0 { long.append(places(cosine)) }
+    if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
+    if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }
     let values = items.indices.map { position in
       max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
     }
@@ -152,14 +154,14 @@ struct RetrievalScorerReferenceTests {
     _ index: MetadataIndex<ParityItem>,
     query: String,
     queryVector: [Float]?,
-    weights: Weights,
+    signals: Set<SearchSignal>,
     limit: Int,
   ) {
     let expected = reference(
-      index, query: query, queryVector: queryVector, weights: weights, limit: limit)
+      index, query: query, queryVector: queryVector, signals: signals, limit: limit)
     let scored = RetrievalScorer.topMatches(
       in: index, query: query, queryVector: queryVector.map(PreparedQueryVector.init),
-      weights: weights, limit: limit)
+      signals: signals, limit: limit)
 
     #expect(scored.map { index.ids[$0.position] } == expected.map(\.id), "query: \(query)")
     for (mine, theirs) in zip(scored, expected) {
@@ -181,11 +183,12 @@ struct RetrievalScorerReferenceTests {
     for _ in 0..<10 {
       let query = Self.text(words: Int.random(in: 0...4, using: &generator), using: &generator)
       let vector = (0..<8).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 60)
-      Self.expectParity(index, query: query, queryVector: nil, weights: Weights(), limit: 7)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 60)
+      Self.expectParity(index, query: query, queryVector: nil, signals: SearchSignal.all, limit: 7)
       Self.expectParity(
         index, query: query, queryVector: vector,
-        weights: Weights(bm25: 0.5, trigram: 0, cosine: 2), limit: 60)
+        signals: [.bm25, .cosine], limit: 60)
     }
   }
 
@@ -198,7 +201,8 @@ struct RetrievalScorerReferenceTests {
     for _ in 0..<4 {
       let query = Self.text(words: Int.random(in: 1...5, using: &generator), using: &generator)
       let vector = (0..<16).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 3_000)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 3_000)
     }
   }
 
@@ -225,7 +229,8 @@ struct RetrievalScorerReferenceTests {
     for _ in 0..<10 {
       let query = Self.text(words: Int.random(in: 1...4, using: &generator), using: &generator)
       let vector = (0..<4).map { _ in Float.random(in: -1...1, using: &generator) }
-      Self.expectParity(index, query: query, queryVector: vector, weights: Weights(), limit: 200)
+      Self.expectParity(
+        index, query: query, queryVector: vector, signals: SearchSignal.all, limit: 200)
     }
   }
 }

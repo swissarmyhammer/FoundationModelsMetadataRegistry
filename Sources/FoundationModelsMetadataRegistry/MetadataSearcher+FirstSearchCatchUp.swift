@@ -5,8 +5,8 @@
 extension MetadataSearcher {
   /// Where the one-time embed catch-up a synchronously built searcher runs at its first search stands.
   ///
-  /// `init(items:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` and
-  /// `init(index:mode:weights:embedder:selection:decision:defaultQuery:onDiagnostic:)` are
+  /// `init(items:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)` and
+  /// `init(index:mode:signals:embedder:selection:decision:defaultQuery:onDiagnostic:)` are
   /// synchronous and cannot await an embedder, so a searcher built that
   /// way over not-yet-embedded
   /// items starts cosine-blind. Rather than reporting
@@ -61,7 +61,7 @@ extension MetadataSearcher {
   /// a transient embed failure included: the catch-up runs one time, and
   /// the next `update(items:)` retries whatever is still pending.
   ///
-  /// A searcher built with `init(sharing:mode:weights:selection:
+  /// A searcher built with `init(sharing:mode:signals:selection:
   /// decision:defaultQuery:onDiagnostic:)` does not embed the catalog itself. It awaits the one
   /// shared embed of its `SharedCatalogEmbedding` and merges that batch
   /// into its own live `index`, through the same hash-checked

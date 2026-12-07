@@ -3,7 +3,7 @@ import Testing
 @testable import FoundationModelsMetadataRegistry
 
 /// Tests for `SharedCatalogEmbedding` and `MetadataSearcher.init(sharing:
-/// mode:weights:selection:decision:defaultQuery:onDiagnostic:)` (plan.md §5, §8): two or more
+/// mode:signals:selection:decision:defaultQuery:onDiagnostic:)` (plan.md §5, §8): two or more
 /// searchers that are built synchronously over one index share one
 /// first-search embed of the catalog. Every embedder here is a scripted fake
 /// behind the `PooledEmbedding` seam.
@@ -45,7 +45,7 @@ struct SharedCatalogEmbeddingTests {
   ]
 
   /// Two different weight sets for the ranking parity test.
-  static let weightSets = [Weights(), Weights(bm25: 0.5, trigram: 0.25, cosine: 2.0)]
+  static let signalSets: [Set<SearchSignal>] = [SearchSignal.all, [.bm25, .cosine]]
 
   /// A counting `FakeEmbedder` that maps each text in `vectorsByText`.
   static func countingEmbedder() -> FakeEmbedder {
@@ -133,13 +133,15 @@ struct SharedCatalogEmbeddingTests {
 
   // MARK: - Ranking parity
 
-  @Test(arguments: weightSets)
-  func sharingSearcherRanksTheSameAsASearcherWithItsOwnCatchUp(weights: Weights) async throws {
+  @Test(arguments: signalSets)
+  func sharingSearcherRanksTheSameAsASearcherWithItsOwnCatchUp(signals: Set<SearchSignal>)
+    async throws
+  {
     let index = MetadataIndex(items: Self.catalog)
     let shared = SharedCatalogEmbedding(index: index, embedder: Self.countingEmbedder(), store: nil)
-    let sharing = MetadataSearcher(sharing: shared, mode: .retrieval, weights: weights)
+    let sharing = MetadataSearcher(sharing: shared, mode: .retrieval, signals: signals)
     let alone = MetadataSearcher(
-      index: index, mode: .retrieval, weights: weights, embedder: Self.countingEmbedder(),
+      index: index, mode: .retrieval, signals: signals, embedder: Self.countingEmbedder(),
     )
 
     for query in Self.queries {

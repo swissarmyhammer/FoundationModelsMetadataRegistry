@@ -44,7 +44,7 @@ struct EmbeddingTests {
       ],
     )
 
-    let keywordOnly = MetadataSearcher(items: [commit, status], weights: .init(cosine: 0.0))
+    let keywordOnly = MetadataSearcher(items: [commit, status], signals: [.bm25, .trigram])
     let keywordOnlyMatches = try await keywordOnly.matches(intent: query, limit: 5)
     #expect(!keywordOnlyMatches.contains { $0.id == "commit" })
 

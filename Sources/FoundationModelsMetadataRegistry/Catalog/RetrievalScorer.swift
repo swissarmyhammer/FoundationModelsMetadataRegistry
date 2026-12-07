@@ -61,8 +61,7 @@ enum RetrievalScorer {
   ///   - query: the search query.
   ///   - queryVector: the embedding of the query, or `nil` to rank with no
   ///     cosine signal.
-  ///   - weights: which signals are in use: those with a weight above zero.
-  ///     The size of a weight changes nothing.
+  ///   - signals: the signals in use.
   ///   - limit: the maximum count of positions to return.
   ///   - candidates: the positions to rank, in ascending order, or `nil` to
   ///     rank each position. The ranks are made among the candidates; the
@@ -73,7 +72,7 @@ enum RetrievalScorer {
     in index: MetadataIndex<Item>,
     query: String,
     queryVector: PreparedQueryVector?,
-    weights: Weights,
+    signals: Set<SearchSignal>,
     limit: Int,
     candidates: [Int]? = nil,
   ) -> [ScoredPosition] {
@@ -127,13 +126,13 @@ enum RetrievalScorer {
     }
 
     let short =
-      weights.trigram > 0.0
+      signals.contains(.trigram)
       ? [ranking(count: count) { trigram[$0] > 0.0 ? trigram[$0] : nil }] : []
     var long: [[Int]] = []
-    if weights.bm25 > 0.0 {
+    if signals.contains(.bm25) {
       long.append(ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil })
     }
-    if queryVector != nil, weights.cosine > 0.0 {
+    if queryVector != nil, signals.contains(.cosine) {
       long.append(ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil })
     }
     let fused = fuse(kinds: [short, long], count: count)

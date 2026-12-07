@@ -60,15 +60,15 @@ struct PooledEmbedderRealModelTests {
   /// word with it.
   static let query = "Will it be sunny tomorrow in Paris?"
 
-  /// Weights that let the cosine signal alone rank the catalog.
-  static let cosineOnly = Weights(bm25: 0, trigram: 0, cosine: 1)
+  /// The cosine signal alone ranks the catalog.
+  static let cosineOnly: Set<SearchSignal> = [.cosine]
 
   @Test("the cosine signal ranks the paraphrased tool first")
   func cosineRanksTheParaphraseFirst() async throws {
     let searcher = MetadataSearcher(
       items: Self.catalog,
       mode: .retrieval,
-      weights: Self.cosineOnly,
+      signals: Self.cosineOnly,
       embedder: PooledEmbedder(ref: Self.embeddingModel),
     )
 

@@ -991,9 +991,10 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     ranks start at 1, and the ranks here start at 0. The ranking does not change for this
     difference.
 
-    `Weights`, `renderIndexedText(from:)` and `renderEmbeddedText(from:)` stay only until
-    their callers have moved. `SharedCatalogEmbedding` is deprecated: the live searchers
-    with the same content share one embed (§8).
+    A caller can remove a signal with a `Set<SearchSignal>`, which has no number. `Weights`,
+    `renderIndexedText(from:)`, `renderEmbeddedText(from:)` and `SharedCatalogEmbedding` are
+    deprecated, and go away when their callers have moved. The live searchers with the same
+    content share one embed (§8).
 
 ## 12. Public API (as shipped)
 
