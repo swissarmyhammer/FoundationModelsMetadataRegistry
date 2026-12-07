@@ -43,7 +43,7 @@ enum RegistryTelemetry {
   ///
   /// Each name starts with ``RegistryTelemetry/namePrefix``.
   enum SpanName {
-    /// The span of one `MetadataSearcher.search(intent:limit:)` call.
+    /// The span of one search of `MetadataSearcher`.
     static let search = namePrefix + "search"
 
     /// The child span of a search around one call to a ranker: the
@@ -196,7 +196,7 @@ enum RegistryTelemetry {
   /// reach that backend.
   enum MetricName {
     /// A `Timer` (nanoseconds): the duration of one
-    /// `MetadataSearcher.search(intent:limit:)` call.
+    /// search of `MetadataSearcher`.
     /// Each call records one value, also a call that
     /// throws.
     ///

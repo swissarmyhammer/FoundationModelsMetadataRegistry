@@ -4,7 +4,7 @@ extension Signals {
   /// The `Signals` of an item that the retrieval tier does not rank: `0.0`
   /// for each signal.
   ///
-  /// `Match.signals.cosine` holds `0.0` for an item with no
+  /// `Match.rankSignals.cosine` holds `0.0` for an item with no
   /// cosine score (see `MetadataSearcher`).
   static let unranked = Signals(bm25: 0, trigram: 0, cosine: 0)
 }
@@ -76,7 +76,7 @@ extension MetadataSearcher {
   /// ranker, also when the model throws. No span, log record or metric
   /// holds the intent, a block or a question (rule 4).
   ///
-  /// Internal, not private, because `search(intent:limit:)` lives in its
+  /// Internal, not private, because `matches(intent:limit:)` lives in its
   /// own file.
   ///
   /// - Parameters:

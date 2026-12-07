@@ -8,8 +8,8 @@ import Metrics
 /// metrics backend would never reach that backend. Until a host bootstraps a
 /// backend, each metric does nothing.
 extension RegistryTelemetry {
-  /// Records the duration of one `MetadataSearcher.search(intent:limit:)`
-  /// call in the ``MetricName/searchDuration`` timer.
+  /// Records the duration of one search of `MetadataSearcher` in the
+  /// ``MetricName/searchDuration`` timer.
   ///
   /// - Parameters:
   ///   - duration: the time that the search took.

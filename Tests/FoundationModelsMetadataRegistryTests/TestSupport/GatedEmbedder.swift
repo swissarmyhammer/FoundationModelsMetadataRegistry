@@ -6,7 +6,7 @@ import FoundationModelsExtras
 /// `HotReloadTests` to deterministically observe `MetadataSearcher.update(
 /// items:)`'s "interim" window (plan.md §8): the moment between this call's
 /// synchronous keyword-index rebuild (already visible to concurrent
-/// `search(intent:limit:)` calls, actor reentrancy across the suspended
+/// `matches(intent:limit:)` calls, actor reentrancy across the suspended
 /// `await embedder.embed(texts:)` below) and the re-embed actually
 /// completing.
 ///

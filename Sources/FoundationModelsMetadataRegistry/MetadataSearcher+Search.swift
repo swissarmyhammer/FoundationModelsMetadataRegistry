@@ -156,7 +156,11 @@ extension MetadataSearcher {
     return true
   }
 
-  /// Searches the catalog for `intent`, returning at most `limit` matches ordered by descending fused score.
+  /// Searches the catalog for `intent` with the tier of the mode, and gives at
+  /// most `limit` matches with their scores. It is internal: a public search
+  /// result has no score (decision of the user, 2026-12-06), and a caller uses
+  /// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`. The
+  /// tests of this package read the scores of a ranking here.
   ///
   /// The first call on a new searcher with an embedder starts the embed of the
   /// catalog, and does not wait for it (see `waitForEmbeddings()`).
@@ -190,15 +194,6 @@ extension MetadataSearcher {
   ///   `DecisionTierUnavailable` when `mode == .decision` and no decision
   ///   tier is configured (`init(..., decision:)`); otherwise whatever the
   ///   underlying selection session or decision session throws.
-  @available(
-    *, deprecated, message: "Use `search(query:filter:limit:snippetLength:cursor:visible:)`."
-  )
-  public func search(intent: String, limit: Int) async throws -> [Match<Item>] {
-    try await matches(intent: intent, limit: limit)
-  }
-
-  /// Does the work of `search(intent:limit:)`. The tests of this package read
-  /// the scores of a ranking here.
   func matches(intent: String, limit: Int) async throws -> [Match<Item>] {
     try await recordedSearch(limit: limit) {
       self.startFirstEmbed()

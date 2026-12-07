@@ -90,8 +90,8 @@ public struct DecisionConfig: Sendable {
   }
 }
 
-/// The error that `MetadataSearcher.search(intent:limit:)` throws when the
-/// mode is `.decision` and the searcher has no decision tier.
+/// The error that a search of `MetadataSearcher` throws when the mode is
+/// `.decision` and the searcher has no decision tier.
 ///
 /// Give a `DecisionConfig` to `MetadataSearcher.init(..., decision:)` to
 /// configure the decision tier. A `.decision` search with no decision tier

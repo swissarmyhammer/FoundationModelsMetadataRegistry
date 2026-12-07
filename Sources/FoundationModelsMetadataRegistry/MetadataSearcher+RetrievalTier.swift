@@ -12,8 +12,8 @@ extension MetadataSearcher {
   /// change the index during the rank, and the search keeps no copy of the
   /// index across a suspension.
   ///
-  /// Internal, not private, because `search(intent:limit:)` lives in its own
-  /// file.
+  /// Internal, not private, because `matches(intent:limit:)` lives in its
+  /// own file.
   ///
   /// - Parameters:
   ///   - intent: the search query.

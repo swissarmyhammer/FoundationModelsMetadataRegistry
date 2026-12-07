@@ -1,4 +1,4 @@
-/// Which tier `MetadataSearcher.search(intent:limit:)` answers a query with
+/// Which tier a search of `MetadataSearcher` answers a query with
 /// (plan.md §7).
 ///
 /// The raw value of each case is the name of the mode in the telemetry of

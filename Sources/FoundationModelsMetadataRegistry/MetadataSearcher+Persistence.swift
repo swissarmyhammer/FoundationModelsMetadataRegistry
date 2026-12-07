@@ -32,7 +32,7 @@ extension MetadataSearcher where Item: Codable {
   /// - Parameters:
   ///   - persistence: the folder and the id of the embedding model of
   ///     `embedder`.
-  ///   - mode: which tier `search(intent:limit:)` uses. Defaults to `.auto`.
+  ///   - mode: which tier a search uses. Defaults to `.auto`.
   ///   - signals: the signals that the retrieval tier uses. Defaults to
   ///     each signal.
   ///   - embedder: the embedder for the queries, and for the items that

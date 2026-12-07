@@ -91,7 +91,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - The ranking. Trigram reads the short metadata, and BM25 and the embedding read the long
   text. A short text counts only when a word of the query finds it, and not for shared
   letters. The items that have each rare word of the query are first. Then the better rank
-  of the two kinds gives the place. A sort by the deprecated `Match.score` is not this order.
+  of the two kinds gives the place.
 - The stored format has version 3. A stored catalog of an older version is dropped, and the
   next update embeds it one time.
 - A text or a query that is longer than the limit of the embedder has one vector for each
@@ -103,7 +103,6 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Deprecated
 
-- `search(intent:limit:)`, `Match.score` and `Match.signals`: use the search with a query.
 - `Weights`: use `signals:`.
 - `renderIndexedText(from:)` and `renderEmbeddedText(from:)`: use `searchMetadata` and
   `renderBody(from:)`.
@@ -112,3 +111,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 ### Removed
 
 - `MetadataIndex.rankedDocument(forID:)`.
+- `MetadataSearcher.search(intent:limit:)` and the type `Match`, with `Match.score`,
+  `Match.signals` and the initializer of `Match`. A search result has no score. Use
+  `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)` or `searchGroups`: the
+  order of the page is the order of the ranking, and a `SearchHit` has the id, the item, the
+  metadata and the snippet.

@@ -149,7 +149,7 @@ extension MetadataSearcher {
   /// Searchers built with this initializer over one `shared` value cause
   /// one catalog embed in total.
   ///
-  /// Nothing is embedded here. The first `search(intent:limit:)` of any
+  /// Nothing is embedded here. The first search of any
   /// sharing searcher starts the catalog embed of `shared` (single flight),
   /// and each sharing searcher merges the vectors of that one embed into its
   /// own index. No search waits for it. The rankings are the same
@@ -164,7 +164,7 @@ extension MetadataSearcher {
   /// - Parameters:
   ///   - shared: the shared catalog embed. It supplies the index, and the
   ///     embedder for the catalog, for queries and for reloads.
-  ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
+  ///   - mode: which tier a search uses. Defaults to
   ///     `.auto`.
   ///   - signals: the signals that the retrieval tier uses. Defaults to
   ///     each signal.

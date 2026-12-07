@@ -6,7 +6,7 @@ No noun has a query parser, a list of keys, or a filter of its own. A noun gives
 
 The decisions here are from the user, 2026-12-06. The contract of the tools and the endpoints is in `TestudoApp/features/catalog-contract.md`, section "The search".
 
-State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:filter:limit:snippetLength:cursor:visible:)` applies it. The old `search(intent:limit:)` is deprecated, and reads a query as plain words.
+State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:filter:limit:snippetLength:cursor:visible:)` applies it.
 
 The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, and `SearchQuery.syntaxGuide` for the full guide. The two come from one list of forms and rules. A test compares that list with the tables and the rules of this document, and parses an example of each form.
 

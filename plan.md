@@ -115,7 +115,7 @@ lifted — it is superseded by real ranked retrieval (§5).
 
 ```
 ┌ MetadataSearcher<Item> (actor) ────────────────────────────────────────────┐
-│   search(intent, limit) → [Match<Item>]        update(items:) — hot reload │
+│   search(query, limit) → SearchPage<Item>      update(items:) — hot reload │
 │   mode: .retrieval | .selection | .auto (budget decides)                   │
 ├ Selection tier (LLM — the "dynamic session") ──────────────────────────────┤
 │   under budget: cached root seeded with ALL blocks, fork() per call        │
@@ -159,6 +159,10 @@ selection results. FoundationModelsRanker's `SelectionTier` ranks the whole
 catalog per call — under budget as well as over — so every selected id carries
 the same real fused `score`/per-signal `signals` the retrieval tier would
 compute for it, plan.md §3a of `FoundationModelsRanker`'s own plan.)*
+
+*(Changed — Search 7: `Match` is internal, and `score` and `signals` are `rankScore` and
+`rankSignals` for the tiers and the tests of this package. A public search result is a
+`SearchHit` in a `SearchPage`, and has no score.)*
 
 - **`id` is the join key** across every tier: BM25 field, trigram target, selection-enum
   member, verbatim-lookup key. Domains already have one (skill directory name, tool
@@ -979,7 +983,8 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
     - A page has the items in their order, the tier that answered and a cursor. It has no
       score: a score is only useful to make an order, and a caller gives it a meaning that
       it does not have (decision of the user). `search(intent:limit:)`, `Match.score` and
-      `Match.signals` are deprecated, and go away when their callers have moved.
+      `Match.signals` are removed, and `Match` is internal (Search 7). The tests of this
+      package read the scores through the internal `matches(intent:limit:)`.
     - With `.auto`, a model tier that fails gives the retrieval order, and the page says so.
       This is not a `MetadataDiagnostic` case, because a new case breaks each switch of a
       caller. It is a log record with the type of the error.
@@ -1053,7 +1058,8 @@ they must be searchable immediately (keyword tiers) and semantically shortly aft
 > `TextEmbedding` and `AgentSession` conformers into the same two parameters.)*
 >
 > *(Changed 2026-12-06 — decision #18. The two `search(intent:limit:)` calls below are
-> the deprecated form. The search takes a `SearchQuery` and gives a page with no score.)*
+> the old form. The search takes a `SearchQuery` and gives a page with no score. Search 7
+> removed `search(intent:limit:)` and made `Match` internal.)*
 
 ```swift
 // Domain side — e.g. Skills:

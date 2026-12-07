@@ -1,65 +1,45 @@
-/// One retrieval or selection result over a `MetadataIndex<Item>` (plan.md
-/// §4): the catalog's own id and verbatim rendered block, plus the fused
-/// score and (when retrieval ran) the raw per-signal scores that produced
-/// it.
-public struct Match<Item: SearchableMetadata>: Sendable {
-  /// The matched item's id — identical to `item.id`.
-  public let id: String
+/// One result of a tier over a `MetadataIndex<Item>` (plan.md §4): the id and
+/// the verbatim rendered block of the catalog, the score of the ranking, and
+/// the score of each signal when retrieval ran.
+///
+/// It is internal. A public search result has no score (decision of the user,
+/// 2026-12-06): a caller reads `SearchPage` and `SearchHit` of
+/// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`. The tests
+/// of this package read the scores through `matches(intent:limit:)`.
+struct Match<Item: SearchableMetadata>: Sendable {
+  /// The id of the matched item. The same as `item.id`.
+  let id: String
 
-  /// The matched item's rendered block, **verbatim from the catalog** —
-  /// `MetadataIndex`'s stored `renderBlock()` output, never re-derived and
+  /// The rendered block of the matched item, verbatim from the catalog: the
+  /// stored `renderBlock()` output of `MetadataIndex`, never made again and
   /// never model output (plan.md §1 "Verbatim by construction, not by
   /// prompt").
-  public let block: String
+  let block: String
 
-  /// A score in `[0, 1]`, whose meaning follows the tier that made the
-  /// match. A retrieval match carries the fused, normalized score. The order of
-  /// the matches is not the order of this score: the items with each word of the
-  /// query are first. So do not sort the matches by it. A
-  /// selection match carries the model's order as a reciprocal rank: the
-  /// first pick scores `1.0`, the n-th pick `1 / n`.
-  @available(
-    *, deprecated,
-    message:
-      "A search result has no score. Use the order of `search(query:filter:limit:snippetLength:cursor:visible:)`."
-  )
-  public var score: Double { rankScore }
-
-  /// The value of `score`, for this package and its tests.
+  /// A score in `[0, 1]`, whose meaning follows the tier that made the match.
+  /// A retrieval match has the fused, normalized score. The order of the
+  /// matches is not the order of this score: the items with each word of the
+  /// query are first. A selection match has the order of the model as a
+  /// reciprocal rank: the first pick is `1.0`, the n-th pick `1 / n`.
   let rankScore: Double
 
-  /// The raw per-signal scores that produced `score`, or `nil` for a
-  /// selection match. No retrieval signal enters a selection, so a
-  /// selection match always carries `nil`.
-  @available(
-    *, deprecated,
-    message:
-      "A search result has no signals. Use the order of `search(query:filter:limit:snippetLength:cursor:visible:)`."
-  )
-  public var signals: Signals? { rankSignals }
-
-  /// The value of `signals`, for this package and its tests.
+  /// The score of each signal that made `rankScore`, or `nil` for a selection
+  /// match. No retrieval signal enters a selection.
   let rankSignals: Signals?
 
-  /// The matched catalog item itself.
-  public let item: Item
+  /// The matched catalog item.
+  let item: Item
 
-  /// Creates one retrieval or selection result.
+  /// Makes one result.
   ///
   /// - Parameters:
-  ///   - id: the matched item's id.
-  ///   - block: the matched item's rendered block, verbatim from the
+  ///   - id: the id of the matched item.
+  ///   - block: the rendered block of the matched item, verbatim from the
   ///     catalog.
-  ///   - score: the fused score, in `[0, 1]`.
-  ///   - signals: the raw per-signal scores, or `nil` for a selection
+  ///   - rankScore: the score of the ranking, in `[0, 1]`.
+  ///   - rankSignals: the score of each signal, or `nil` for a selection
   ///     match.
   ///   - item: the matched catalog item.
-  @available(*, deprecated, message: "Only a search makes a result.")
-  public init(id: String, block: String, score: Double, signals: Signals?, item: Item) {
-    self.init(id: id, block: block, rankScore: score, rankSignals: signals, item: item)
-  }
-
-  /// Creates one result, as the public initializer does.
   init(id: String, block: String, rankScore: Double, rankSignals: Signals?, item: Item) {
     self.id = id
     self.block = block

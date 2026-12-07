@@ -3,7 +3,8 @@ import FoundationModelsExtras
 /// Searches a catalog of `SearchableMetadata` on behalf of a Foundation Models session (plan.md §3).
 ///
 /// An in-memory `MetadataIndex` plus the `SearchSignal`s that retrieval
-/// uses, exposed through one `search(intent:limit:)` entry point.
+/// uses, exposed through `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`
+/// and `searchGroups`.
 ///
 /// `.retrieval` (character trigrams over the short metadata, BM25 and, when an
 /// embedder is configured, cosine over the long text, fused by
@@ -16,7 +17,7 @@ import FoundationModelsExtras
 /// `onDiagnostic` on every such search, never silently. When the cosine
 /// signal runs, an item with no embedding gets no cosine rank, and each
 /// item with an embedding gets a cosine rank, also for a zero or negative
-/// score. `Match.signals.cosine` holds `0.0` for an item with no cosine
+/// score. `Match.rankSignals.cosine` holds `0.0` for an item with no cosine
 /// score, so a `0.0` alone does not show that the item has no embedding. Each initializer that takes an embedder is
 /// synchronous and embeds nothing. A searcher with an embedder over
 /// not-yet-embedded items (`init(items:mode:signals:embedder:selection:
@@ -50,7 +51,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// Which signals this searcher's retrieval tier uses.
   let signals: Set<SearchSignal>
 
-  /// Which tier `search(intent:limit:)` uses.
+  /// Which tier a search uses.
   let mode: SearchMode
 
   /// The embedder used to embed the *query* text at search time, or `nil` for keyword-only searches.
@@ -175,7 +176,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// - Parameters:
   ///   - items: the catalog's items, in first-seen-wins duplicate-id order
   ///     (forwarded to `MetadataIndex.init(items:onDiagnostic:)`).
-  ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
+  ///   - mode: which tier a search uses. Defaults to
   ///     `.auto`, which falls back to `.retrieval` until a selection tier
   ///     is configured.
   ///   - signals: the signals that the retrieval tier uses. Defaults to
@@ -242,7 +243,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// - Parameters:
   ///   - items: the catalog's items, in first-seen-wins duplicate-id order
   ///     (forwarded to `MetadataIndex.init(items:onDiagnostic:)`).
-  ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
+  ///   - mode: which tier a search uses. Defaults to
   ///     `.auto`.
   ///   - signals: the signals that the retrieval tier uses. Defaults to
   ///     each signal.
@@ -306,7 +307,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///
   /// - Parameters:
   ///   - index: the prebuilt index to search over.
-  ///   - mode: which tier `search(intent:limit:)` uses. Defaults to
+  ///   - mode: which tier a search uses. Defaults to
   ///     `.auto`.
   ///   - signals: the signals that the retrieval tier uses. Defaults to
   ///     each signal.
