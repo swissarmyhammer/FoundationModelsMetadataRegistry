@@ -1,0 +1,82 @@
+import Foundation
+import FoundationModelsExtras
+import Testing
+
+@testable import FoundationModelsMetadataRegistry
+
+/// `searchPage` gives a search in the one form of a list of
+/// FoundationModelsExtras: the standard `search` field of each noun.
+struct SearchPageListTests {
+  /// The list of the tests.
+  static let list = PageList("searchNotes")
+
+  /// One page of a query over the catalog of `QuerySearchTests`.
+  static func page(
+    _ text: String, first: Int?, after: String? = nil, list: PageList = list,
+  ) async throws -> Page<SearchHit<QueryItem>> {
+    try await QuerySearchTests.searcher().searchPage(
+      query: .gmt(text), first: first, after: after, list: list, snippet: nil)
+  }
+
+  @Test(arguments: ["login", "not:archived", "metadata || #bug"])
+  func thePagesTogetherAreTheWholeResult(text: String) async throws {
+    var ids: [String] = []
+    var after: String?
+    repeat {
+      let page = try await Self.page(text, first: 2, after: after)
+      ids += page.items.map(\.id)
+      after = page.nextCursor
+    } while after != nil
+
+    #expect(ids == (try await QuerySearchTests.ids(text)))
+    #expect(ids.count > 2)
+  }
+
+  @Test func aCursorAfterAShownHitStartsAtTheNextHit() async throws {
+    let page = try await Self.page("not:archived", first: 3)
+    let after = try #require(page.cursor(afterShowing: 1))
+    let next = try await Self.page("not:archived", first: 2, after: after)
+
+    #expect(page.items.count == 3)
+    #expect(next.items.map(\.id) == page.items.dropFirst().prefix(2).map(\.id))
+    #expect(page.cursor(afterShowing: 3) == page.nextCursor)
+  }
+
+  @Test func noFirstGivesTheDefaultSize() async throws {
+    let page = try await Self.page("not:archived", first: nil)
+    let all = try await QuerySearchTests.ids("not:archived")
+
+    #expect(page.items.count == min(all.count, ListPaging.defaultSize))
+  }
+
+  @Test func aFirstBelowOneIsAnError() async throws {
+    await #expect(throws: PageError.pageSizeBelowOne) {
+      try await Self.page("login", first: 0)
+    }
+  }
+
+  @Test(arguments: ["no cursor", PageCursor(id: "a", orderValue: nil, list: list.key).text])
+  func aTextThatIsNotASearchCursorIsAnInvalidCursor(after: String) async throws {
+    let error = await #expect(throws: SearchCursorMismatch.self) {
+      try await Self.page("login", first: 1, after: after)
+    }
+
+    #expect(error?.code == PageError.invalidCursor.code)
+  }
+
+  @Test func aCursorOfAnotherListIsAnInvalidCursor() async throws {
+    let after = try #require(try await Self.page("login", first: 1).nextCursor)
+
+    await #expect(throws: SearchCursorMismatch.self) {
+      try await Self.page("login", first: 1, after: after, list: PageList("searchTasks"))
+    }
+  }
+
+  @Test func thePageGivesTheUnknownKeys() async throws {
+    let page = try await Self.page("error:x", first: 1)
+
+    #expect(page.items.isEmpty)
+    #expect(page.unknownKeys == ["error"])
+    #expect(page.nextCursor == nil)
+  }
+}

@@ -62,6 +62,73 @@ extension MetadataSearcher {
     visible: (@Sendable (String) -> Bool)? = nil,
     canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchPage<Item> {
+    try await hitPage(
+      query: query, filter: filter, limit: limit, snippet: snippet, cursor: cursor, list: list,
+      visible: visible, canSeeTarget: canSeeTarget
+    ).page
+  }
+
+  /// Searches the catalog with a query, and gives the page in the one form of
+  /// a list of FoundationModelsExtras: the standard `search` field of each noun.
+  ///
+  /// The order, the tests and the errors are those of
+  /// `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
+  /// The page has the hits, `nextCursor`, a cursor after each hit (so
+  /// `Page.cursor(afterShowing:)` names the last hit that a caller shows) and
+  /// `unknownKeys`. A caller that shows only the items maps the page:
+  /// `page.map(\.item)`.
+  ///
+  /// - Parameters:
+  ///   - query: the query.
+  ///   - filter: a query that is only a test, or `nil`. Defaults to none.
+  ///   - first: the most hits of the page, or `nil` for
+  ///     `ListPaging.defaultSize`, as `PageRequest` reads it.
+  ///   - after: the `nextCursor` of the page before, or a cursor of
+  ///     `Page.cursor(afterShowing:)`, or `nil` for the first page.
+  ///   - list: the identity of the list of this search, for example
+  ///     `PageList("searchSkills")`. A cursor opens only the list that made it.
+  ///   - snippet: the form of the snippets, or `nil` for no snippets. Defaults
+  ///     to `.sentence`.
+  ///   - visible: whether the viewer can see the item with an id, or `nil`
+  ///     when the viewer can see each item.
+  ///   - canSeeTarget: whether the viewer can see the target of a reference,
+  ///     or `nil` when it can see each one.
+  /// - Returns: the page.
+  /// - Throws: `PageError.pageSizeBelowOne` (`INVALID_PAGE_SIZE`) for `first`
+  ///   below 1; `SearchCursorMismatch` (`INVALID_CURSOR`) for an `after` that is
+  ///   not a search cursor, or a cursor of another query, filter or list; each
+  ///   other error of `search`.
+  public func searchPage(
+    query: SearchQuery,
+    filter: SearchQuery? = nil,
+    first: Int?,
+    after: String?,
+    list: PageList,
+    snippet: SearchSnippet.Form? = .sentence,
+    visible: (@Sendable (String) -> Bool)? = nil,
+    canSeeTarget: TargetVisibility? = nil,
+  ) async throws -> Page<SearchHit<Item>> {
+    let size = first ?? ListPaging.defaultSize
+    guard size >= 1 else { throw PageError.pageSizeBelowOne }
+    let cursor = try after.map { text in
+      guard let cursor = SearchCursor(text) else { throw SearchCursorMismatch() }
+      return cursor
+    }
+    let (page, cursors) = try await hitPage(
+      query: query, filter: filter, limit: size, snippet: snippet, cursor: cursor, list: list,
+      visible: visible, canSeeTarget: canSeeTarget)
+    return Page(
+      items: page.hits, nextCursor: page.next?.description, cursors: cursors.map(\.description),
+      unknownKeys: page.unknownKeys)
+  }
+
+  /// One page of hits, and the cursor after each hit, for `search` and
+  /// `searchPage`.
+  private func hitPage(
+    query: SearchQuery, filter: SearchQuery?, limit: Int, snippet: SearchSnippet.Form?,
+    cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
+    canSeeTarget: TargetVisibility?,
+  ) async throws -> (page: SearchPage<Item>, cursors: [SearchCursor]) {
     let namesTrash = try refuseTrash(query, filter: filter)
     return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
@@ -69,13 +136,17 @@ extension MetadataSearcher {
         visible: visible, canSeeTarget: canSeeTarget)
       let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
       let (page, next) = ranked.page(of: units, limit: limit)
-      let hits = page.flatMap(\.slots).compactMap { ranked.hit($0, snippet: snippet) }
+      // A hit and its cursor are kept or dropped together, so the counts agree.
+      let pairs = zip(page, ranked.cursors(after: page, of: units)).compactMap { unit, cursor in
+        unit.slots.first.flatMap { ranked.hit($0, snippet: snippet) }.map { ($0, cursor) }
+      }
+      let hits = pairs.map(\.0)
+      let value = SearchPage(
+        hits: hits, total: ranked.total, tier: ranked.tier, next: next,
+        unknownKeys: ranked.unknownKeys, namesTrash: namesTrash)
       return SearchAnswer(
-        value: SearchPage(
-          hits: hits, total: ranked.total, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
-          namesTrash: namesTrash),
-        tier: ranked.tier,
-        signals: ranked.signals, count: hits.count)
+        value: (value, pairs.map(\.1)), tier: ranked.tier, signals: ranked.signals,
+        count: hits.count)
     }
   }
 
@@ -169,7 +240,8 @@ extension MetadataSearcher {
       }
       return SearchAnswer(
         value: SearchGroupPage(
-          groups: results, total: ranked.total, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
+          groups: results, total: ranked.total, tier: ranked.tier, next: next,
+          unknownKeys: ranked.unknownKeys,
           namesTrash: namesTrash),
         tier: ranked.tier,
         signals: ranked.signals, count: results.count)
@@ -307,16 +379,37 @@ extension MetadataSearcher {
     func page(of units: [Unit], limit: Int) -> (units: ArraySlice<Unit>, next: SearchCursor?) {
       guard limit > 0 else { return ([], nil) }
       let page = units.prefix(limit)
-      let remaining = units.dropFirst(limit)
-      guard !remaining.isEmpty else { return (page, nil) }
+      guard units.count > limit else { return (page, nil) }
+      return (page, cursor(afterFirst: limit, of: units))
+    }
+
+    /// The cursor after each unit of a page, so that a caller that shows only
+    /// a part of the page can name the next page.
+    ///
+    /// - Parameters:
+    ///   - page: the units of the page, the first ones of `units`.
+    ///   - units: the matches or the groups, in order.
+    /// - Returns: one cursor for each unit of `page`.
+    func cursors(after page: ArraySlice<Unit>, of units: [Unit]) -> [SearchCursor] {
+      (0..<page.count).map { cursor(afterFirst: $0 + 1, of: units) }
+    }
+
+    /// The cursor of the page that starts after the first `count` units.
+    ///
+    /// - Parameters:
+    ///   - count: the count of units that the caller has.
+    ///   - units: the matches or the groups, in order.
+    /// - Returns: the cursor.
+    private func cursor(afterFirst count: Int, of units: [Unit]) -> SearchCursor {
       let place: SearchCursor.Place =
         switch tier {
         case .listing, .retrieval:
-          .given(given + page.flatMap(keys(of:)))
+          .given(given + units.prefix(count).flatMap(keys(of:)))
         case .selection, .decision:
-          .remaining(remaining.flatMap(\.slots).compactMap { index.entries[$0]?.item.id })
+          .remaining(
+            units.dropFirst(count).flatMap(\.slots).compactMap { index.entries[$0]?.item.id })
         }
-      return (page, SearchCursor(tier: tier, place: place, fingerprint: fingerprint))
+      return SearchCursor(tier: tier, place: place, fingerprint: fingerprint)
     }
 
     /// The hit of a slot.
