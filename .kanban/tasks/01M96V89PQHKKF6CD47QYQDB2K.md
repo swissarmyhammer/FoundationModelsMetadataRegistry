@@ -1,8 +1,17 @@
 ---
 assignees:
 - claude-code
-position_column: doing
-position_ordinal: '8280'
+comments:
+- actor: claude-code
+  id: 01m9b0t54775f78vhmxtagac87
+  text: |-
+    ### commit — changed
+    - evidence: main e090360 (the result, Benchmarks/Results/2026-12-07-prefix), b0d1d33 (review fixes; the release build of the benchmarks has no warning).
+    - decision: no change for the prefixes. The result gives no reason to add a query prefix or a document prefix.
+    - next: the low paraphrase rank (MRR 0.19) goes to a new investigate-only card. It changes no ranking.
+  timestamp: 2026-12-08T14:27:07.527599+00:00
+position_column: done
+position_ordinal: d980
 title: Measure the query prefix and the document prefix of the embedder
 ---
 ## What
