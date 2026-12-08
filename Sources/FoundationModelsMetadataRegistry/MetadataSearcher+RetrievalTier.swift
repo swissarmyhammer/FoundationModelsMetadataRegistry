@@ -77,7 +77,7 @@ extension MetadataSearcher {
         RegistryTelemetry.Ranker.hybrid.rawValue
       span.attributes[RegistryTelemetry.AttributeKey.rankCandidateCount] = candidateCount
       return RegistryTelemetry.rankTimer(for: .hybrid).measure {
-        RetrievalScorer.topMatches(
+        RetrievalScorer.rankedMatches(
           in: index, query: intent, queryVectors: queryVectors, signals: signals, limit: limit,
           candidates: candidates)
       }
@@ -85,9 +85,10 @@ extension MetadataSearcher {
     return TierAnswer(
       tier: .retrieval,
       signals: Self.retrievalSignals(signals, rankedCosine: queryVectors != nil),
-      order: .positions(scored),
+      order: .positions(scored.positions),
       snapshot: index,
       queryVectors: queryVectors,
+      retrievalCounts: (scored.count, candidateCount),
     )
   }
 

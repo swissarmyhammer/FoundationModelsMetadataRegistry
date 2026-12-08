@@ -20,6 +20,14 @@ struct SearchPlan: Sendable {
   /// The terms of the filter.
   private let filterTerms: [SearchQuery.Term]
 
+  /// The tests of a key that the query and the filter ask to pass: not below a
+  /// "not", and not `not:key`. The default query is not here.
+  private let keyTests: [SearchQuery.Test]
+
+  /// The short text match of the ranking text, or `nil` when the query has no
+  /// ranking text.
+  private let shortMatch: ShortTextMatch?
+
   /// The time zone of the query.
   private let timeZone: TimeZone
 
@@ -56,12 +64,35 @@ struct SearchPlan: Sendable {
     self.filter = SearchQuery.Evaluator(expression)
     filterTerms = expression.terms
     keys = both.metadataKeys
+    keyTests = zip(both.expression.terms, both.expression.termsBelowNot).compactMap {
+      term, isBelowNot in
+      guard !isBelowNot, term.test.key != nil else { return nil }
+      if case .isNotTrue = term.test { return nil }
+      return term.test
+    }
+    shortMatch = query.rankingText.isEmpty ? nil : ShortTextMatch(query: query.rankingText)
     timeZone = query.timeZone
   }
 
   /// What the metadata tests read of an entry.
   private func facts<Item>(of entry: MetadataIndex<Item>.Entry) -> SearchFacts {
     parents.facts(id: entry.item.id, metadata: entry.metadata, canSeeTarget: canSeeTarget)
+  }
+
+  /// The metadata keys that made an item a match, for `SearchHit.matchedKeys`:
+  /// the key of each test of `keyTests` that the item passes, and the key of
+  /// each short text that a word of the ranking text finds (the rule of the
+  /// trigram signal). A key from the parent counts.
+  ///
+  /// - Parameter entry: the entry of the item.
+  /// - Returns: the keys, sorted, each one time.
+  func matchedKeys<Item>(of entry: MetadataIndex<Item>.Entry) -> [String] {
+    let tester = SearchMetadataTester(timeZone: timeZone)
+    let facts = facts(of: entry)
+    let tested = keyTests.filter { tester.value(of: $0, for: facts) == true }.compactMap(\.key)
+    let found =
+      shortMatch.map { entry.metadata.shortTextKeys(foundBy: $0, id: entry.item.id) } ?? []
+    return Set(tested + found).sorted()
   }
 
   /// The keys of the query that no item has, in the order of the query. An item

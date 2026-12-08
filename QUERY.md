@@ -180,7 +180,11 @@ The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQ
 
 A search can also take a `filter:`: a second query that is only a test, as in `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`. An item that does not pass it is not in the result, and its plain words do not rank. The cursor is tied to the query and to the filter, and `unknownKeys` has the keys of the two.
 
-A cursor holds the matches or the groups that the pages before gave. The next page ranks the catalog again with no such match or group, so a change of the catalog between two pages gives no match two times, and loses only a removed match. The cost: the cursor grows by one page of ids for each page.
+A cursor holds the matches or the groups that the pages before gave. The next page ranks the catalog again with no such match or group, so a change of the catalog between two pages gives no match two times, and loses only a removed match. The cost: the cursor grows by one page of ids for each page. A search takes `list:`, the `PageList` of FoundationModelsExtras of the list that it belongs to. A cursor opens only the list that made it: a cursor of another query, filter, kind of search or list throws `SearchCursorMismatch`, whose code is `INVALID_CURSOR`, the code of a list cursor.
+
+Each page has `total`: the count of the matches of this page and of each page after it. On the first page it is the count of each match of the search. It is a count, not a score. In a search with groups, it counts the matches, not the groups.
+
+Each hit has `matchedKeys`: the metadata keys that made the item a match, sorted. They are the key of each test of the query or the filter that the item passes (`#bug` gives `tags`), and the key of each short text that a word of the query finds, with the rule of the short metadata (`id` for the id). A test below a "not", a `not:key` and the default query give no key. A match on the long text only has no key. So a client can show "matched: name" for a snippet with no marked word.
 
 A caller that cannot see each item that a reference names gives `canSeeTarget:`. A reference to a target that the caller cannot see is removed from the item before any test, so the result is the same as if it did not exist: for each role, the id and the moniker, `@x`, `key:value`, below a "not", the keys of the parent, `unknownKeys`, the groups and the cursor. `SearchHit.metadata` has the references that the caller can show; `SearchHit.item` is the value of the caller, with each reference.
 

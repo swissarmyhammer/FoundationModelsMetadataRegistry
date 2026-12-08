@@ -72,7 +72,7 @@ extension MetadataSearcher {
       let hits = page.flatMap(\.slots).compactMap { ranked.hit($0, snippet: snippet) }
       return SearchAnswer(
         value: SearchPage(
-          hits: hits, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
+          hits: hits, total: ranked.total, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
           namesTrash: namesTrash),
         tier: ranked.tier,
         signals: ranked.signals, count: hits.count)
@@ -169,7 +169,7 @@ extension MetadataSearcher {
       }
       return SearchAnswer(
         value: SearchGroupPage(
-          groups: results, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
+          groups: results, total: ranked.total, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
           namesTrash: namesTrash),
         tier: ranked.tier,
         signals: ranked.signals, count: results.count)
@@ -246,6 +246,12 @@ extension MetadataSearcher {
     /// The keys of the query that no item has.
     let unknownKeys: [String]
 
+    /// The plan of the query, for the matched keys of a hit.
+    let plan: SearchPlan
+
+    /// The count of the matches of this page and of each page after it.
+    let total: Int
+
     /// The groups: the matches of each visible parent, the group with the best
     /// match first. An item whose id is the id of such a parent is in its group.
     var groups: [Unit] {
@@ -319,6 +325,7 @@ extension MetadataSearcher {
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
           metadata: entry.metadata.visible(to: canSeeTarget),
+          matchedKeys: plan.matchedKeys(of: entry),
           snippet: snippet.map { form in
             let longText = entry.item.textForWords(from: entry.block)
             // An item with only short metadata shows its block.
@@ -394,13 +401,14 @@ extension MetadataSearcher {
 
     func result(
       _ tier: SearchTier, _ signals: [RegistryTelemetry.Signal], _ index: MetadataIndex<Item>,
-      _ slots: [Int], queryVectors: PreparedQueryVectors? = nil,
+      _ slots: [Int], total: Int? = nil, queryVectors: PreparedQueryVectors? = nil,
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, given: given,
         isGrouped: isGrouped, canSeeTarget: canSeeTarget,
         fingerprint: fingerprint, queryTokens: queryTokens, queryVectors: queryVectors,
-        unknownKeys: plan.unknownKeys(in: index, visible: visible))
+        unknownKeys: plan.unknownKeys(in: index, visible: visible), plan: plan,
+        total: total ?? slots.count)
     }
 
     guard limit > 0 else { return result(.listing, [], index, []) }
@@ -423,6 +431,11 @@ extension MetadataSearcher {
       retrievalLimit: needed, candidates: candidates)
     try Task.checkCancellation()
     var slots = answer.slots
+    // A retrieval answer that fills the page is cut at its limit: its counts
+    // are those before the cut. With `keepsEachItem`, each candidate is a match.
+    let total =
+      slots.count < needed
+      ? nil : answer.retrievalCounts.map { plan.keepsEachItem ? $0.candidates : $0.matches }
     if plan.keepsEachItem, slots.count < needed {
       let found = Set(slots)
       let others = candidates(answer.snapshot).map { answer.snapshot.slotOrder[$0] }
@@ -430,7 +443,8 @@ extension MetadataSearcher {
       slots += plan.listed(others, in: answer.snapshot)
     }
     return result(
-      answer.tier, answer.signals, answer.snapshot, slots, queryVectors: answer.queryVectors)
+      answer.tier, answer.signals, answer.snapshot, slots, total: total,
+      queryVectors: answer.queryVectors)
   }
 
   /// Ranks the candidates with a tier. With `.auto`, the retrieval tier

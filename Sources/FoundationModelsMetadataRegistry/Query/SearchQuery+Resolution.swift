@@ -65,7 +65,7 @@ extension SearchQuery {
 extension SearchQuery.Test {
   /// The metadata key that the test reads, or `nil` for a test of the text and
   /// for a cross reference.
-  fileprivate var key: String? {
+  var key: String? {
     switch self {
     case .word, .phrase, .reference: nil
     case .field(let key, _), .dates(let key, _), .isTrue(let key), .isNotTrue(let key): key

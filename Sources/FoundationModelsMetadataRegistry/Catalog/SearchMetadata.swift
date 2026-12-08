@@ -296,8 +296,26 @@ extension SearchMetadata {
   /// - Parameter id: the id of the item.
   /// - Returns: the texts, in the same order each time.
   func shortTexts(id: String) -> [String] {
-    [id]
-      + values.keys.sorted().filter { !Self.keysWithNoShortText.contains($0) }
-      .flatMap { texts(forKey: $0) }
+    [id] + shortTextKeys.flatMap { texts(forKey: $0) }
+  }
+
+  /// The keys of the short texts that a query finds, with the rule of the
+  /// trigram signal (`ShortTextMatch`). The id of the item is the key `id`.
+  ///
+  /// - Parameters:
+  ///   - match: the short text match of the query.
+  ///   - id: the id of the item.
+  /// - Returns: the keys, sorted.
+  func shortTextKeys(foundBy match: ShortTextMatch, id: String) -> [String] {
+    let found = shortTextKeys.filter { key in
+      texts(forKey: key).contains { match.score(of: $0) > 0 }
+    }
+    guard match.score(of: id) > 0, !found.contains(Key.id) else { return found }
+    return (found + [Key.id]).sorted()
+  }
+
+  /// The keys with short texts, sorted.
+  private var shortTextKeys: [String] {
+    values.keys.sorted().filter { !Self.keysWithNoShortText.contains($0) }
   }
 }

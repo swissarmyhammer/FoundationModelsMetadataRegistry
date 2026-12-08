@@ -245,6 +245,11 @@ extension MetadataSearcher {
     /// The vector of the query, or `nil` when the cosine signal did not rank.
     var queryVectors: PreparedQueryVectors?
 
+    /// The counts of a retrieval answer before the cut at its limit: the
+    /// positions that it ranked, and the candidates. `nil` for a model tier,
+    /// which gives each of its matches.
+    var retrievalCounts: (matches: Int, candidates: Int)?
+
     /// The order of an answer. The retrieval tier can rank each item of a large
     /// catalog, so it gives positions, and makes no match that nobody reads.
     enum Order: Sendable {

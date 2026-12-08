@@ -33,6 +33,14 @@ public struct SearchHit<Item: SearchableMetadata>: Sendable {
   /// name a hidden target: show the references from here.
   public let metadata: SearchMetadata
 
+  /// The metadata keys that made the item a match, sorted: the key of each
+  /// test of the query or the filter that the item passes (`#bug` is `tags`),
+  /// and the key of each short text that a word of the query finds (`id` for
+  /// the id). A test below a "not", a `not:key` and the default query give no
+  /// key. A match on the long text only has none. A client can show "matched:
+  /// name" for a snippet with no marked word.
+  public let matchedKeys: [String]
+
   /// The part of the indexed text with the words of the query, or `nil` when
   /// the search did not ask for snippets.
   public let snippet: SearchSnippet?
@@ -42,6 +50,11 @@ public struct SearchHit<Item: SearchableMetadata>: Sendable {
 public struct SearchPage<Item: SearchableMetadata>: Sendable {
   /// The matches, the best one first.
   public let hits: [SearchHit<Item>]
+
+  /// The count of the matches of this page and of each page after it. On the
+  /// first page it is the count of each match of the search. It is a count,
+  /// not a score. A change of the catalog between two pages can change it.
+  public let total: Int
 
   /// The tier that gave the order.
   public let tier: SearchTier
@@ -83,6 +96,11 @@ public struct SearchGroup<Item: SearchableMetadata>: Sendable {
 public struct SearchGroupPage<Item: SearchableMetadata>: Sendable {
   /// The groups, the group with the best match first.
   public let groups: [SearchGroup<Item>]
+
+  /// The count of the matches (not of the groups) of this page and of each page after it. On the
+  /// first page it is the count of each match of the search. It is a count,
+  /// not a score. A change of the catalog between two pages can change it.
+  public let total: Int
 
   /// The tier that gave the order.
   public let tier: SearchTier

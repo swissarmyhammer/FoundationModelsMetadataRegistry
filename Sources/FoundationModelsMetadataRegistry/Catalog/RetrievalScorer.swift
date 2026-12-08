@@ -90,8 +90,29 @@ enum RetrievalScorer {
     limit: Int,
     candidates: [Int]? = nil,
   ) -> [ScoredPosition] {
+    rankedMatches(
+      in: index, query: query, queryVectors: queryVectors, signals: signals, limit: limit,
+      candidates: candidates
+    ).positions
+  }
+
+  /// Ranks `index` for `query`, as `topMatches`, and counts each position that a
+  /// fused signal ranked. The scorer orders each candidate before it cuts the
+  /// order at `limit`, so the count costs nothing more.
+  ///
+  /// - Parameters: the parameters of `topMatches`.
+  /// - Returns: at most `limit` ranked positions, best first, and the count of
+  ///   each ranked position before the cut.
+  static func rankedMatches<Item>(
+    in index: MetadataIndex<Item>,
+    query: String,
+    queryVectors: PreparedQueryVectors?,
+    signals: Set<SearchSignal>,
+    limit: Int,
+    candidates: [Int]? = nil,
+  ) -> (positions: [ScoredPosition], count: Int) {
     let count = candidates?.count ?? index.count
-    guard limit > 0, count > 0 else { return [] }
+    guard limit > 0, count > 0 else { return ([], 0) }
 
     let terms = queryTerms(query, in: index)
     let averageLength =
@@ -165,7 +186,7 @@ enum RetrievalScorer {
       queryVectors != nil && signals.contains(.cosine)
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
     let fused = fuse(kinds: [short, words + meaning], count: count) { hasRareWords[$0] }
-    return fused.order.prefix(limit).map { position in
+    let positions = fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
         score: fused.scores[position],
@@ -173,6 +194,7 @@ enum RetrievalScorer {
           bm25: bm25[position], trigram: trigram[position], cosine: cosine[position]),
       )
     }
+    return (positions, fused.order.count)
   }
 
   /// The ids of the rare words of `query` (see `RetrievalScorer`), or `nil` when

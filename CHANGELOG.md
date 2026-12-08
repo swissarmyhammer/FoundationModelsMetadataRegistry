@@ -44,6 +44,11 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
+- `SearchHit.matchedKeys`: the metadata keys that made the item a match (each passed test of
+  the query or the filter, and each short text that a word of the query finds).
+  `SearchPage.total` and `SearchGroupPage.total`: the count of the matches of this page and of
+  each page after it, a count and not a score. The retrieval tier orders each candidate before
+  it cuts the page, so the count costs no second search.
 - `list:` (`PageList` of FoundationModelsExtras) of `search` and `searchGroups`: the identity
   of the list. A cursor opens only the list that made it. A cursor of another list throws
   `SearchCursorMismatch`, which is a `CodedError` with the code and the message of
