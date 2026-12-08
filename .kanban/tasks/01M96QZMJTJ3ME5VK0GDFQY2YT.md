@@ -10,6 +10,10 @@ comments:
     - Kanban, Skills and Multitool have no caller of the old API now (the `score` of Multitool `SessionsGraphSearch.swift` is of its own `SessionSearchMatch`).
     - The move of ACPAgent is part of its step 3. The coordinator (swissarmyhammer-92) says when it is on its `main`; then this card starts. Search again for new callers before the removal.
   timestamp: 2026-12-07T17:03:27.860238+00:00
+- actor: claude-code
+  id: 01m99n78xs3p1hscz4sw4damaz
+  text: 'Multitool done: card 01M99DVPYYJ6H6BG244V2A7BGD is on Multitool main 01a24f9d (the `score` fields are gone). Search 7 now waits only for ACPAgent step 3.'
+  timestamp: 2026-12-08T01:45:20.057691+00:00
 depends_on:
 - 01M96MAXJK9D3TR04SPS9ERRV8
 position_column: doing
