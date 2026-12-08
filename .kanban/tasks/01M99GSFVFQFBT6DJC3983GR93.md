@@ -1,8 +1,16 @@
 ---
 assignees:
 - claude-code
-position_column: doing
-position_ordinal: '8480'
+comments:
+- actor: claude-code
+  id: 01m9annrbx9n0q801vgdzzhf2z
+  text: |-
+    ### commit — changed
+    - evidence: on main at 1c5f597 (0c48075 feat, 1c5f597 uses Trash.searchCorrective of Extras 418e1fd). 459 tests pass. Review: 0 findings. The coordinator said merge when green (2026-12-08).
+    - next: done. Rules gets the init and the error channel.
+  timestamp: 2026-12-08T11:12:29.053090+00:00
+position_column: done
+position_ordinal: d480
 title: A search that asks for the Trash is refused with the shared corrective
 ---
 Decision of the coordinator (swissarmyhammer-92, 2026-12-07), from the design of Extras (doc 201f780, answer 11): the Trash is a list, not a search; a package gives only live items to the index.
