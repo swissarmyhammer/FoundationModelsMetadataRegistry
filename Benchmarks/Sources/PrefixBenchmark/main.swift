@@ -17,7 +17,11 @@
 // it is not in the result.
 //
 //     swift run -c release --package-path Benchmarks PrefixBenchmark \
-//       --output <folder> [--embedder <model ref>]
+//       --output <folder> [--embedder <model ref>] [--signals bm25,trigram,cosine]
+//
+// `--signals` gives the signals of the search, separated by commas. The default
+// is each signal. A run with a part of the signals shows which signal gives a
+// rank (card 01M9B0T8RX6H2K5AMBXN2FSHAF, the paraphrase rank).
 //
 // The default embedder is the embedder of the hosts,
 // `EmbedderPrefixes.hostDefaultModelRef`. The run loads the model of
@@ -166,6 +170,26 @@ func countOverLimit(_ texts: [String]) async throws -> Int? {
   return counts.count == texts.count ? counts.filter { $0 > tokenLimit }.count : nil
 }
 
+/// The signals of the search: the value of `--signals`, or each signal.
+let searchSignals: Set<SearchSignal> = try {
+  guard let text = argument("--signals") else { return SearchSignal.all }
+  return Set(
+    try text.split(separator: ",").map { name in
+      guard let signal = SearchSignal.allCases.first(where: { "\($0)" == name }) else {
+        throw BenchmarkArgumentError(text: "unknown signal '\(name)'")
+      }
+      return signal
+    })
+}()
+
+/// A wrong command line argument.
+struct BenchmarkArgumentError: Error, CustomStringConvertible {
+  /// What is wrong.
+  let text: String
+
+  var description: String { text }
+}
+
 var results: [ConditionResult] = []
 for condition in PrefixCondition.conditions(for: prefixes) {
   let queryPrefix = condition.queryPrefix(of: prefixes)
@@ -187,7 +211,8 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   // A searcher made with `items:` embeds its catalog only at its first search.
   // `update(items:)` starts the embed now, so that each item has its vector,
   // with the document prefix, before the first query.
-  let searcher = MetadataSearcher<BenchmarkItem>(items: [], mode: .retrieval, embedder: embedder)
+  let searcher = MetadataSearcher<BenchmarkItem>(
+    items: [], mode: .retrieval, signals: searchSignals, embedder: embedder)
   await searcher.update(items: items)
   await searcher.waitForEmbeddings()
   let embeddedDocumentCount = embedder.embeddedDocumentTexts.count
@@ -225,6 +250,7 @@ var markdown = """
 
   Date: \(ISO8601DateFormatter().string(from: startDate))
   Embedder: `\(embedderRef)` (\(prefixes.runtime.rawValue))
+  Signals of the search: \(searchSignals.map { "\($0)" }.sorted().joined(separator: ", "))
   Prefixes from: \(prefixes.source)
   Token limit of the model: \(tokenLimit.map(String.init) ?? "not known"). Tokens of the \
   query prefix: \(prefixTokens.query.map(String.init) ?? "not known"); of the document \
