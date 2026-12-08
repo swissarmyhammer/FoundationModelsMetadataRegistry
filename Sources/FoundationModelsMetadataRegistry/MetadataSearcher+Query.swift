@@ -74,8 +74,9 @@ extension MetadataSearcher {
   /// The order, the tests and the errors are those of
   /// `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
   /// The page has the hits, `nextCursor`, a cursor after each hit (so
-  /// `Page.cursor(afterShowing:)` names the last hit that a caller shows) and
-  /// `unknownKeys`. A caller that shows only the items maps the page:
+  /// `Page.cursor(afterShowing:)` names the last hit that a caller shows),
+  /// `unknownKeys` and `total` (`SearchPage.total`: a search counts its matches
+  /// before the cut). A caller that shows only the items maps the page:
   /// `page.map(\.item)`.
   ///
   /// - Parameters:
@@ -95,9 +96,9 @@ extension MetadataSearcher {
   ///     or `nil` when it can see each one.
   /// - Returns: the page.
   /// - Throws: `PageError.pageSizeBelowOne` (`INVALID_PAGE_SIZE`) for `first`
-  ///   below 1; `SearchCursorMismatch` (`INVALID_CURSOR`) for an `after` that is
-  ///   not a search cursor, or a cursor of another query, filter or list; each
-  ///   other error of `search`.
+  ///   below 1; `PageError.invalidCursor` (`INVALID_CURSOR`), the error of each
+  ///   list, for an `after` that is not a search cursor, or a cursor of another
+  ///   query, filter or list; each other error of `search`.
   public func searchPage(
     query: SearchQuery,
     filter: SearchQuery? = nil,
@@ -111,15 +112,22 @@ extension MetadataSearcher {
     let size = first ?? ListPaging.defaultSize
     guard size >= 1 else { throw PageError.pageSizeBelowOne }
     let cursor = try after.map { text in
-      guard let cursor = SearchCursor(text) else { throw SearchCursorMismatch() }
+      guard let cursor = SearchCursor(text) else { throw PageError.invalidCursor }
       return cursor
     }
-    let (page, cursors) = try await hitPage(
-      query: query, filter: filter, limit: size, snippet: snippet, cursor: cursor, list: list,
-      visible: visible, canSeeTarget: canSeeTarget)
+    let page: SearchPage<Item>
+    let cursors: [SearchCursor]
+    do {
+      (page, cursors) = try await hitPage(
+        query: query, filter: filter, limit: size, snippet: snippet, cursor: cursor, list: list,
+        visible: visible, canSeeTarget: canSeeTarget)
+    } catch is SearchCursorMismatch {
+      // The error of each list, so that no package maps the error of a search.
+      throw PageError.invalidCursor
+    }
     return Page(
       items: page.hits, nextCursor: page.next?.description, cursors: cursors.map(\.description),
-      unknownKeys: page.unknownKeys)
+      unknownKeys: page.unknownKeys, total: page.total)
   }
 
   /// One page of hits, and the cursor after each hit, for `search` and

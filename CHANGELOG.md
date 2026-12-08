@@ -48,9 +48,10 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:)`: the one form of
   the standard `search` field of each noun. It gives a `Page<SearchHit<Item>>` of
   FoundationModelsExtras with a search cursor after each hit, so `Page.cursor(afterShowing:)`
-  works. A text that is not a search cursor throws `SearchCursorMismatch` (`INVALID_CURSOR`), and
-  `first` below 1 throws `PageError.pageSizeBelowOne`. It needs the public `Page.init` of
-  FoundationModelsExtras main c92d66f or later.
+  works, and `Page.total`, the count of the matches. A text that is not a search cursor, and a
+  cursor of another query, filter or list, throw `PageError.invalidCursor` (`INVALID_CURSOR`),
+  the error of each list; `first` below 1 throws `PageError.pageSizeBelowOne`. It needs
+  FoundationModelsExtras main 99f06b8 or later (`Page.init` with `total`).
 - `SearchHit.matchedKeys`: the metadata keys that made the item a match (each passed test of
   the query or the filter, and each short text that a word of the query finds).
   `SearchPage.total` and `SearchGroupPage.total`: the count of the matches of this page and of

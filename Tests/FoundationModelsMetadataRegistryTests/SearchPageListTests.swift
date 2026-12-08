@@ -57,11 +57,27 @@ struct SearchPageListTests {
 
   @Test(arguments: ["no cursor", PageCursor(id: "a", orderValue: nil, list: list.key).text])
   func aTextThatIsNotASearchCursorIsAnInvalidCursor(after: String) async throws {
-    let error = await #expect(throws: SearchCursorMismatch.self) {
+    await #expect(throws: PageError.invalidCursor) {
       try await Self.page("login", first: 1, after: after)
     }
+  }
 
-    #expect(error?.code == PageError.invalidCursor.code)
+  /// The error of each list, also for a cursor of another list, so no package
+  /// maps the error of a search.
+  @Test func aCursorOfAnotherListIsTheErrorOfAList() async throws {
+    let after = try #require(try await Self.page("login", first: 1).nextCursor)
+
+    await #expect(throws: PageError.invalidCursor) {
+      try await Self.page("login", first: 1, after: after, list: PageList("searchTasks"))
+    }
+  }
+
+  @Test func thePageGivesTheTotalOfTheSearch() async throws {
+    let page = try await Self.page("not:archived", first: 2)
+    let all = try await QuerySearchTests.ids("not:archived")
+
+    #expect(page.items.count == 2)
+    #expect(page.total == all.count)
   }
 
   @Test func thePageGivesTheUnknownKeys() async throws {
