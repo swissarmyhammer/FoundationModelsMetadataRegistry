@@ -28,8 +28,15 @@ comments:
     - 447 tests pass (worktree run on base b6efcb8). Review: `review sha b6efcb8..1d610fb` in the main checkout, 0 findings.
     - Open: switch to the Extras init when its id comes.
   timestamp: 2026-12-08T00:29:40.173673+00:00
-position_column: doing
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m99vz8trh4pp128r4kh62rdy
+  text: |-
+    ### commit — changed
+    - evidence: bd9d6ba refactor: the list filter uses PageList(_:filter:parts:) of Extras 418e1fd. The local helper is gone. `swift test`: 447 tests in 47 suites passed. `review working`: 0 findings.
+    - next: done.
+  timestamp: 2026-12-08T03:43:17.848432+00:00
+position_column: done
+position_ordinal: d380
 title: One query error code and one list-filter helper for each package
 ---
 Order of the coordinator (swissarmyhammer-92), 2026-12-07: each list of each catalog takes a `filter`, and Rules (be7d46b) wrote its own form; Agents, Marketplaces, ACPAgent and Multitool were about to write it again.
