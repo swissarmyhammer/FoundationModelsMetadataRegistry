@@ -57,7 +57,7 @@ extension SearchQuery {
     }
     return try ListPaging.page(
       of: kept, id: \.id, order: order, request: request,
-      list: Self.pageList(name, filter: text, parts: parts))
+      list: PageList(name, filter: text, parts: parts))
   }
 
   /// The text of a filter, trimmed at the ends, or `nil` for a filter that is
@@ -66,16 +66,5 @@ extension SearchQuery {
     guard let text = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
     else { return nil }
     return text
-  }
-
-  /// The identity of a list with a filter: the part `filter=<text>`, and no
-  /// part for no filter.
-  ///
-  /// TODO: call `PageList(_:filter:parts:)` of FoundationModelsExtras when it is
-  /// on its main. This is the format that the Extras session gave for it.
-  private static func pageList(_ name: String, filter text: String?, parts: [String])
-    -> PageList
-  {
-    PageList(name, parts: parts + (text.map { ["filter=\($0)"] } ?? []))
   }
 }
