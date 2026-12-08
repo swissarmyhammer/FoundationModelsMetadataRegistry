@@ -134,6 +134,10 @@ A query that does not parse gives an error with the problem, the term and its po
 
 A word can have the parentheses that it opens, so `main()` is one word.
 
+## A list with a filter
+
+Each list of each noun takes a `filter`: a query that is only a test. The one function for it is `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:canSeeTarget:)`. It parses the filter, keeps each item that passes `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` (so an item in the Trash shows only for a filter that names `trashed`), puts the filter into the identity of the list (`filter=<text>`, trimmed at the ends; no filter and a blank filter are one list), and gives the page through `ListPaging.page` of FoundationModelsExtras. A filter that does not parse gives `SearchQueryError`, a `CodedError` with the one code `INVALID_QUERY`. No noun writes its own code or its own parse of a filter.
+
 ## What is not in the query
 
 Two things are not a part of the syntax. They are the same for each noun.
