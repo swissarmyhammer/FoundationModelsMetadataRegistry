@@ -99,10 +99,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - The ranking. Trigram reads the short metadata, and BM25 and the embedding read the long
   text. A short text counts only when a word of the query finds it, and not for shared
   letters. The items that have each rare word of the query are first. Then the better rank
-  of the two kinds gives the place. The long value is the mean over the lists that rank the
-  item, and BM25 reads only the rare words of the query, so an item that only the embedding
-  finds (a paraphrase) is not behind each item with a common word of the query
-  (`Benchmarks/Results/2026-12-08-long-value`: paraphrase 0.19 to 0.74, lexical 1.00).
+  of the two kinds gives the place.
 - The stored format has version 3. A stored catalog of an older version is dropped, and the
   next update embeds it one time.
 - A text or a query that is longer than the limit of the embedder has one vector for each

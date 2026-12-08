@@ -112,7 +112,6 @@ struct RetrievalScorerReferenceTests {
     let items = index.ids.compactMap { index.item(forID: $0) }
     let queryTokens = Tokenizer.tokenize(text: query)
     let tokens = items.map { Tokenizer.tokenize(text: $0.block) }
-    // BM25 reads the rare words of the query, or each word when none is rare.
     // As in the scorer, only a word that some long text has counts, each one
     // time, in the order of the query.
     let longSets = tokens.filter { !$0.isEmpty }.map(Set.init)
@@ -120,11 +119,7 @@ struct RetrievalScorerReferenceTests {
     let knownTokens = queryTokens.filter { word in
       longSets.contains { $0.contains(word) } && seen.insert(word).inserted
     }
-    let rareTokens = knownTokens.filter { word in
-      let frequency = longSets.count { $0.contains(word) }
-      return frequency + frequency < longSets.count
-    }
-    let bm25Tokens = rareTokens.isEmpty ? knownTokens : rareTokens
+    let bm25Tokens = knownTokens
     let corpus = BM25Corpus(
       queryTokens: bm25Tokens,
       documents: tokens.filter { !$0.isEmpty }.map { ($0.count, Set($0)) })
@@ -156,11 +151,9 @@ struct RetrievalScorerReferenceTests {
     var long: [[Double]] = []
     if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
     if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }
-    // The long value is the mean over the lists that rank the item (a place
-    // gives a value above 0).
+    // The long value is the mean over the long lists in use.
     let values = items.indices.map { position in
-      let ranked = long.map { $0[position] }.filter { $0 > 0 }
-      return max(short[position], ranked.isEmpty ? 0 : ranked.reduce(0, +) / Double(ranked.count))
+      max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
     }
     // A word is rare when fewer than one half of the long texts have it.
     let longTexts = tokens.filter { !$0.isEmpty }.map(Set.init)

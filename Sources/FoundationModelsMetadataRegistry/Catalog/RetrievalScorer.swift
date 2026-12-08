@@ -8,25 +8,16 @@ import Foundation
 ///   short text that a word of the query finds (`ShortTextMatch`). The best text
 ///   is the score of the item. One shared trigram is not sufficient: `commit`
 ///   does not find the value `MIT`.
-/// - BM25: the formula and the constants of `BM25Corpus`, over the long texts,
-///   with the rare words of the query (each word when none is rare; see
-///   `rareOrEachTerm(of:in:)`).
+/// - BM25: the formula and the constants of `BM25Corpus`, over the long texts.
 /// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential `Float`
 ///   arithmetic, over the parts of the query and of the long text. The best pair is the score.
 ///
 /// **The fusion is the rule "best kind".** Each list gives an item its
 /// reciprocal rank, `1 / (RRF.k + rank)`. The short value is the one of the
 /// trigram list. The long value is the mean of the BM25 list and the cosine
-/// list, over the lists that rank the item. The better one is the value of the
-/// item. Thus an item with no long text, or with no metadata that matches, is
-/// not behind an item that is in more lists, and an item that only the
-/// embedding finds (a paraphrase, with no word of the query) is not behind each
-/// item that BM25 finds by a common word. There is no weight and no threshold.
-///
-/// The source of "the lists that rank the item" (in place of each list in use)
-/// is a measurement: `Benchmarks/Results/2026-12-08-long-value`. A paraphrase
-/// target that BM25 did not rank got at most one half of the value of the
-/// first place, so it was behind each item that BM25 found.
+/// list, over the lists in use. The better one is the value of the item. Thus
+/// an item with no long text, or with no metadata that matches, is not behind
+/// an item that is in more lists. There is no weight and no threshold.
 ///
 /// **The items that have each rare word of the query are first.** A word is a
 /// whole token, in a short text or in the long text. A word is rare when fewer
@@ -123,7 +114,7 @@ enum RetrievalScorer {
     let count = candidates?.count ?? index.count
     guard limit > 0, count > 0 else { return ([], 0) }
 
-    let terms = rareOrEachTerm(of: queryTerms(query, in: index), in: index)
+    let terms = queryTerms(query, in: index)
     let averageLength =
       Double(index.lexicon.totalLength) / Double(max(1, index.lexicon.documentCount))
     let rareIDs = signals.isSuperset(of: [.bm25, .trigram]) ? rareWordIDs(query, in: index) : nil
@@ -212,25 +203,14 @@ enum RetrievalScorer {
   private static func rareWordIDs<Item>(_ query: String, in index: MetadataIndex<Item>)
     -> [UInt32]?
   {
+    let documentCount = index.lexicon.documentCount
     var ids: [UInt32] = []
     for word in Set(Tokenizer.tokenize(text: query)) {
       guard let id = index.lexicon.termID(word) else { return nil }
-      if isRare(id, in: index) { ids.append(id) }
+      let frequency = Int(index.lexicon.documentFrequency[Int(id)])
+      if frequency + frequency < documentCount { ids.append(id) }
     }
     return ids.isEmpty ? nil : ids
-  }
-
-  /// Whether a term is rare: fewer than one half of the long texts have it. Then
-  /// its weight of Robertson and Sparck Jones is above zero (see
-  /// `RetrievalScorer`). The one rule of "rare" for the first key and for BM25.
-  ///
-  /// - Parameters:
-  ///   - id: the term id.
-  ///   - index: the index.
-  /// - Returns: whether the term is rare.
-  private static func isRare<Item>(_ id: UInt32, in index: MetadataIndex<Item>) -> Bool {
-    let frequency = Int(index.lexicon.documentFrequency[Int(id)])
-    return frequency + frequency < Int(index.lexicon.documentCount)
   }
 
   /// The distinct terms of `query` that some long text has, in the order of
@@ -238,23 +218,6 @@ enum RetrievalScorer {
   ///
   /// A term that no entry contains scores nothing in any entry, so it is
   /// left out.
-  /// The terms that BM25 reads: the rare terms of the query, or each term when
-  /// the query has no rare term. A term is rare when fewer than one half of the
-  /// long texts have it, the line of the rule "each rare word first". So a common
-  /// word ("the", "my") gives an item no BM25 place, and an item that only the
-  /// embedding finds is not behind each item with a common word of the query.
-  ///
-  /// - Parameters:
-  ///   - terms: the terms of the query that some long text has.
-  ///   - index: the index.
-  /// - Returns: the terms.
-  private static func rareOrEachTerm<Item>(of terms: [QueryTerm], in index: MetadataIndex<Item>)
-    -> [QueryTerm]
-  {
-    let rare = terms.filter { isRare($0.id, in: index) }
-    return rare.isEmpty ? terms : rare
-  }
-
   private static func queryTerms<Item>(_ query: String, in index: MetadataIndex<Item>)
     -> [QueryTerm]
   {
@@ -384,17 +347,14 @@ enum RetrievalScorer {
     var best = [Double](repeating: 0.0, count: count)
     for rankings in kinds {
       var sum = [Double](repeating: 0.0, count: count)
-      // The count of the lists of the kind that rank each position.
-      var lists = [Int](repeating: 0, count: count)
       for ranking in rankings {
         for (rank, position) in ranking.enumerated() {
           // `RRF.k` times the reciprocal rank, so that the first place gives 1.
           sum[position] += RRF.k / (RRF.k + Double(rank))
-          lists[position] += 1
         }
       }
-      for position in 0..<count where lists[position] > 0 {
-        best[position] = max(best[position], sum[position] / Double(lists[position]))
+      for position in 0..<count where sum[position] > 0.0 {
+        best[position] = max(best[position], sum[position] / Double(rankings.count))
       }
     }
     var order = (0..<count).filter { best[$0] > 0.0 }

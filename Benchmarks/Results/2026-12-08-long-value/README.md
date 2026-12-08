@@ -1,5 +1,11 @@
 # The long value of the fusion (2026-12-08)
 
+> **Reverted on 2026-12-08.** Rule (B), BM25 of the rare words only, lost hits in a real
+> catalog (FoundationModelsAgents): before the first embed, an item whose only match is a
+> common word of the query got no place in any list. See
+> `Tests/FoundationModelsMetadataRegistryTests/NoLostHitTests.swift`. The measurements below
+> stay as a record.
+
 This folder has the measurement of card 01M9BC94NGJZNN7DSM8F8059R8. The card before it
 (`2026-12-08-paraphrase-signals`) found that BM25 causes the low rank of a paraphrase: the
 long value was the mean of the BM25 value and the cosine value over the lists in use, so a
