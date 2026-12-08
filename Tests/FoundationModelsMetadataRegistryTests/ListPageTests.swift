@@ -44,7 +44,7 @@ import Testing
 
     #expect(error.code == "INVALID_QUERY")
     #expect(SearchQueryError.code == "INVALID_QUERY")
-    #expect(error.message == error.errorDescription)
+    #expect(error.message.hasPrefix(try #require(error.errorDescription)))
     #expect(!error.message.isEmpty)
   }
 

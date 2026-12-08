@@ -116,10 +116,15 @@ struct PackageManifestTests {
   /// The package that supplies the metrics API (`Metrics`).
   private static let metricsPackageName = "swift-metrics"
 
+  /// The GraphQL engine package: `SearchQueryError` gives the place of a
+  /// problem as GraphQL `Map` values (`CodedError.extensionFields`). The pin
+  /// is of FoundationModelsExtras; this manifest only declares it.
+  private static let graphQLPackageName = "GraphQL"
+
   /// The packages this library depends on, and no other: the two packages
   /// of plan.md decision #16, the FoundationModelsDecision package of the
-  /// decision tier, and the three telemetry API packages of the
-  /// OpenTelemetry design of 2026-09-28.
+  /// decision tier, the three telemetry API packages of the
+  /// OpenTelemetry design of 2026-09-28, and the GraphQL engine.
   private static let allowedPackageNames = [
     rankerPackageName,
     extrasPackageName,
@@ -127,6 +132,7 @@ struct PackageManifestTests {
     tracingPackageName,
     logPackageName,
     metricsPackageName,
+    graphQLPackageName,
   ]
 
   /// The API product of each telemetry package, keyed by product name. The
@@ -217,7 +223,7 @@ struct PackageManifestTests {
   /// `namesOnlyTheCoreExtrasProduct()` pins the part of that graph that
   /// the build compiles.
   @Test(
-    "Package.swift depends on the Ranker, Extras, Decision and the three telemetry API packages and nothing else"
+    "Package.swift depends on the Ranker, Extras, Decision, the three telemetry API packages and GraphQL and nothing else"
   )
   func dependsOnTheAllowedPackagesAlone() throws {
     let declared = try ManifestEntries.packageNames()
@@ -225,7 +231,7 @@ struct PackageManifestTests {
       declared.sorted() == Self.allowedPackageNames.sorted(),
       """
       Package.swift must declare exactly the dependencies \(Self.allowedPackageNames) \
-      (plan.md decision #16 and the OpenTelemetry design); found: \(declared)
+      (plan.md decision #16, the OpenTelemetry design and the place of a query problem); found: \(declared)
       """,
     )
   }

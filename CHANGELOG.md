@@ -8,6 +8,9 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 - `SearchQueryError` is a `CodedError` of FoundationModelsExtras with the one code
   `SearchQueryError.code`, `INVALID_QUERY`, and the message of the error.
+  A problem with a place in the query gives `start` and `end` in `extensionFields` and the
+  message suffix " The place in the query is <start>..<end>.". The library target links
+  the `GraphQL` product (the pin of FoundationModelsExtras) for the `Map` values.
 - `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:canSeeTarget:)`:
   the one list with a filter of each noun. It parses the filter, tests each item with
   `matches(_:defaultQuery:parent:canSeeTarget:)`, puts the filter into the identity of the

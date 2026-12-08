@@ -125,6 +125,25 @@ let appleOrg = "https://github.com/apple/"
 /// and the package name stay separate names rather than one literal URL.
 let swissArmyHammerOrg = "git@github.com:swissarmyhammer/"
 
+/// The name of the GraphQL engine package. `SearchQueryError` gives the place
+/// of a problem as `extensionFields` of `CodedError`, which are GraphQL `Map`
+/// values.
+///
+/// FoundationModelsExtras owns the pin of this package and does not re-export
+/// it. A target can link only a product of a package that its own manifest
+/// declares, so this manifest declares it too. The URL and the version floor
+/// follow FoundationModelsExtras; they are not a choice of this package. The
+/// same URL keeps one package identity, so `Package.resolved` holds one copy.
+let graphQLPackage = "GraphQL"
+
+/// The version floor of `graphQLPackage`: the floor that
+/// FoundationModelsExtras declares.
+let graphQLVersionFloor: Version = "4.3.0"
+
+/// The GitHub organization URL base of `graphQLPackage`, as
+/// FoundationModelsExtras gives it.
+let graphQLSwiftOrg = "https://github.com/GraphQLSwift/"
+
 /// The SwiftPM manifest for FoundationModelsMetadataRegistry.
 ///
 /// A single library target over FoundationModelsRanker, the core
@@ -155,6 +174,7 @@ let package = Package(
     .package(url: "\(appleOrg)\(swiftDistributedTracingPackage).git", from: "1.5.0"),
     .package(url: "\(appleOrg)\(swiftLogPackage).git", from: "1.15.1"),
     .package(url: "\(appleOrg)\(swiftMetricsPackage).git", from: "2.11.0"),
+    .package(url: "\(graphQLSwiftOrg)\(graphQLPackage).git", from: graphQLVersionFloor),
   ],
   targets: [
     .target(
@@ -162,6 +182,7 @@ let package = Package(
       dependencies: [
         .product(name: foundationModelsRankerPackage, package: foundationModelsRankerPackage),
         .product(name: foundationModelsExtrasPackage, package: foundationModelsExtrasPackage),
+        .product(name: graphQLPackage, package: graphQLPackage),
         // The core decision product only: `DecisionModel` and
         // `Question` for `DecisionConfig`.
         .product(name: foundationModelsDecisionPackage, package: foundationModelsDecisionPackage),
