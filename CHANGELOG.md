@@ -11,7 +11,9 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:canSeeTarget:)`:
   the one list with a filter of each noun. It parses the filter, tests each item with
   `matches(_:defaultQuery:parent:canSeeTarget:)`, puts the filter into the identity of the
-  list, and pages with `ListPaging.page`.
+  list, and pages with `ListPaging.page`. An empty page of a filter gives the
+  `unknownKeys` of the filter (`Page.withUnknownKeys(_:)`), with the rule of
+  `SearchPage.unknownKeys`.
 - Each catalog hides an item in the Trash by default: the registry adds `not:trashed` to
   the default of each catalog, in `search`, `searchGroups` and
   `matches(_:defaultQuery:parent:canSeeTarget:)`. A query that names `trashed` turns it

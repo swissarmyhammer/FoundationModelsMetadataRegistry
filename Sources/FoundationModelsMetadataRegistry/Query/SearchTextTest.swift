@@ -86,13 +86,8 @@ extension SearchQuery {
   ) -> Bool {
     let filter = Evaluator(
       .and(applicableParts(of: defaultQuery, hidesTrash: hidesTrash) + [expression]))
-    let all = item.searchMetadata
-    let metadata = all.visible(to: canSeeTarget)
-    let parentIsHidden = all.parent != nil && metadata.parent == nil
-    let facts = SearchFacts(
-      id: item.id, metadata: metadata,
-      keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }),
-      parent: { parentIsHidden ? nil : parent })
+    let facts = SearchFacts(of: item, parent: parent, canSeeTarget: canSeeTarget)
+    let metadata = facts.metadata
     let tester = SearchMetadataTester(timeZone: timeZone)
     let byMetadata = filter.value {
       tester.value(of: $0.test, for: facts)
@@ -122,12 +117,45 @@ extension SearchQuery {
   public func unknownKeys<Item: SearchableMetadata>(
     in items: [Item], parents: [MetadataParent] = [], canSeeTarget: TargetVisibility? = nil,
   ) -> [String] {
-    let keys = metadataKeys
-    guard !keys.isEmpty else { return [] }
     let parents = MetadataParents(keys: Item.keysFromParent, parents: parents)
-    let facts = items.map {
+    return unknownKeys(in: items) {
       parents.facts(id: $0.id, metadata: $0.searchMetadata, canSeeTarget: canSeeTarget)
     }
+  }
+
+  /// The work of `unknownKeys(in:parents:canSeeTarget:)`, with the facts of
+  /// each item from the caller.
+  ///
+  /// - Parameters:
+  ///   - items: the items that the viewer can see, before the filter.
+  ///   - facts: what the metadata tests read of an item.
+  /// - Returns: the keys, in the order of the query.
+  func unknownKeys<Item>(in items: [Item], facts: (Item) -> SearchFacts) -> [String] {
+    let keys = metadataKeys
+    guard !keys.isEmpty else { return [] }
+    let facts = items.map(facts)
     return keys.filter { key in !facts.contains { $0.hasKey(key) } }
+  }
+}
+
+extension SearchFacts {
+  /// What the metadata tests read of one item of a list, with no searcher.
+  ///
+  /// - Parameters:
+  ///   - item: the item.
+  ///   - parent: the metadata of the parent of the item, or `nil`. It is not read
+  ///     when the parent is hidden.
+  ///   - canSeeTarget: whether the caller can see the target of a reference, or
+  ///     `nil`. A hidden reference is removed, also a hidden parent.
+  init<Item: SearchableMetadata>(
+    of item: Item, parent: SearchMetadata?, canSeeTarget: TargetVisibility?
+  ) {
+    let all = item.searchMetadata
+    let metadata = all.visible(to: canSeeTarget)
+    let parentIsHidden = all.parent != nil && metadata.parent == nil
+    self.init(
+      id: item.id, metadata: metadata,
+      keysFromParent: Set(Item.keysFromParent.map { $0.lowercased() }),
+      parent: { parentIsHidden ? nil : parent })
   }
 }

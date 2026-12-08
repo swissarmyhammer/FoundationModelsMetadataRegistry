@@ -17,6 +17,10 @@ extension SearchQuery {
   /// - The filter is a part of the identity of the list (`PageList`), so a
   ///   cursor of one filter does not open the list of another filter. A filter
   ///   that is `nil` and a blank filter are one list.
+  /// - An empty first page of a filter gives the `unknownKeys` of the filter
+  ///   (`Page.withUnknownKeys(_:)`): each key that the filter names and no item
+  ///   of `items` has, with the same rule as `SearchPage.unknownKeys`. So the
+  ///   person can see why the list is empty. A page with items gives none.
   /// - The page comes from `ListPaging.page(of:id:order:request:list:)`, with the
   ///   id of each item.
   ///
@@ -55,9 +59,16 @@ extension SearchQuery {
     let kept = items.filter {
       query.matches($0, defaultQuery: nil, parent: parent($0), canSeeTarget: canSeeTarget)
     }
-    return try ListPaging.page(
+    let page = try ListPaging.page(
       of: kept, id: \.id, order: order, request: request,
       list: PageList(name, filter: text, parts: parts))
+    // An empty list has no cursor: `ListPaging.page` throws for one. So an
+    // empty page here is the first page.
+    guard text != nil, kept.isEmpty else { return page }
+    return page.withUnknownKeys(
+      query.unknownKeys(in: items) {
+        SearchFacts(of: $0, parent: parent($0), canSeeTarget: canSeeTarget)
+      })
   }
 
   /// The text of a filter, trimmed at the ends, or `nil` for a filter that is
