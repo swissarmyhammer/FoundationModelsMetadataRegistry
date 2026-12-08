@@ -6,8 +6,12 @@ comments:
   id: 01m9azxeg0rqn7zy2v6z9c0kb1
   text: 'Extras AGREED the form (its card ^qaw39hd): a public `Page.init(items:nextCursor:cursors:unknownKeys:)`, `cursors` required, a precondition that the counts are equal, `unknownKeys` default []. Extras sends the main id; this card starts after it lands.'
   timestamp: 2026-12-08T14:11:26.848232+00:00
-position_column: todo
-position_ordinal: '8480'
+- actor: claude-code
+  id: 01m9b2q6t2zm8qdehv0q7fjz6v
+  text: 'Extras main c92d66f (now cd1567f) has the public `Page.init(items:nextCursor:cursors:unknownKeys:)`: cursors required, one for each item, a precondition on the counts, unknownKeys default []. Unblocked. Start after Search 7 merges: move the Extras pin to cd1567f or later.'
+  timestamp: 2026-12-08T15:00:28.098726+00:00
+position_column: doing
+position_ordinal: '80'
 title: 'searchPage: a search as the standard Page of Extras'
 ---
 ## What

@@ -23,10 +23,18 @@ comments:
   id: 01m99n78xs3p1hscz4sw4damaz
   text: 'Multitool done: card 01M99DVPYYJ6H6BG244V2A7BGD is on Multitool main 01a24f9d (the `score` fields are gone). Search 7 now waits only for ACPAgent step 3.'
   timestamp: 2026-12-08T01:45:20.057691+00:00
+- actor: claude-code
+  id: 01m9b3sxh8p2z5ffg3n952d2g7
+  text: |-
+    ### commit — changed
+    - evidence: main c4c2a82 feat!: remove search(intent:limit:) and the scores of a match. 482 tests pass; the release build of the benchmarks is green with no warning. Review (main..HEAD): 0 findings.
+    - Callers checked: no origin/main of a sibling calls the registry search(intent:limit:), Match, Match.score or Match.signals (ACPAgent 7f9fff13, Kanban 719fc3e, Skills 539ca26, Multitool e857860e, and each other). The coordinator also checked the working trees. The only hits are SelectionTier.search(intent:limit:) of Ranker, which stays.
+    - No MetadataDiagnostic case added: no `default` was asked for.
+  timestamp: 2026-12-08T15:19:25.480685+00:00
 depends_on:
 - 01M96MAXJK9D3TR04SPS9ERRV8
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: db80
 title: 'Search 7: remove the old search and the scores of a match'
 ---
 ## What
