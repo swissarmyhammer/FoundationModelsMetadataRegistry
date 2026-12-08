@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 
 /// The one search of a catalog: it applies a `SearchQuery` (see `QUERY.md`).
 extension MetadataSearcher {
@@ -182,17 +183,8 @@ extension MetadataSearcher {
     guard let term = query.trashTerm ?? filter?.trashTerm else { return false }
     guard let nouns else { return true }
     throw SearchQueryError(
-      problem: .trashIsAList(corrective: Self.trashSearchCorrective(nouns: nouns)),
+      problem: .trashIsAList(corrective: Trash.searchCorrective(nouns: nouns)),
       term: term.text, position: 0..<0)
-  }
-
-  /// The corrective of a search that asks for the Trash.
-  ///
-  /// TODO: replace with `Trash.searchCorrective(nouns:)` of
-  /// FoundationModelsExtras when it is on its main. The text is the text of its
-  /// contract (`docs/SHARED-SURFACES.md`, commit ac8e6e5).
-  private static func trashSearchCorrective(nouns: String) -> String {
-    "The Trash is a list: use list \(nouns) with is:trashed."
   }
 
   // MARK: - The order
