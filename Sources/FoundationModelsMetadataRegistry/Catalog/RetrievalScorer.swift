@@ -185,7 +185,9 @@ enum RetrievalScorer {
     let meaning =
       queryVectors != nil && signals.contains(.cosine)
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
-    let fused = fuse(kinds: [short, words + meaning], count: count) { hasRareWords[$0] }
+    // The cosine list is also a kind of its own: a weak BM25 place does not
+    // lower an item below its cosine value (card 01M9BEG0X2B4M0XHEMN8ADAWV4).
+    let fused = fuse(kinds: [short, words + meaning, meaning], count: count) { hasRareWords[$0] }
     let positions = fused.order.prefix(limit).map { position in
       ScoredPosition(
         position: candidates?[position] ?? position,
@@ -323,16 +325,39 @@ enum RetrievalScorer {
   }
 
   /// The positions that `score` gives a score, by descending score, then ascending position.
-  private static func ranking(count: Int, _ score: (Int) -> Double?) -> [Int] {
+  private static func ranking(count: Int, _ score: (Int) -> Double?) -> [Place] {
     var scored: [(score: Double, position: Int)] = []
     for position in 0..<count {
       if let value = score(position) { scored.append((value, position)) }
     }
     scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.position < $1.position }
-    return scored.map(\.position)
+    // Equal scores share the place of the first of them: a tie, for example a
+    // constant embedding, gives no item a better place (card 01M9BEG0X2B4M0XHEMN8ADAWV4).
+    var places: [Place] = []
+    for (index, entry) in scored.enumerated() {
+      let rank = index > 0 && scored[index - 1].score == entry.score ? places[index - 1].rank : index
+      places.append(Place(position: entry.position, rank: rank))
+    }
+    return places
+  }
+
+  /// One place of a ranked list: the position, and its rank from 0. Equal scores
+  /// have the same rank.
+  struct Place: Sendable, Equatable {
+    /// The position in the candidates.
+    let position: Int
+
+    /// The rank from 0.
+    let rank: Int
   }
 
   /// Fuses the rankings with the rule "best kind" (see `RetrievalScorer`).
+  ///
+  /// The value of a kind is the mean over the lists of the kind that RANK the
+  /// item, so a list that does not rank it does not lower it. The value of the
+  /// item is the best value of its kinds. At the same value, the item with more
+  /// evidence (the sum of its values over each list) is first, so an item that
+  /// two lists rank is before an item that one list ranks.
   ///
   /// - Parameters:
   ///   - kinds: the rankings in use of each kind of text.
@@ -340,27 +365,35 @@ enum RetrievalScorer {
   ///   - isFirst: whether a position is before each position for which this is
   ///     `false`.
   /// - Returns: the value of each position, from 0 to 1, and the ranked
-  ///   positions: by `isFirst`, then descending value, then ascending position.
-  private static func fuse(kinds: [[[Int]]], count: Int, isFirst: (Int) -> Bool)
+  ///   positions: by `isFirst`, then descending value, then descending
+  ///   evidence, then ascending position.
+  private static func fuse(kinds: [[[Place]]], count: Int, isFirst: (Int) -> Bool)
     -> (scores: [Double], order: [Int])
   {
     var best = [Double](repeating: 0.0, count: count)
+    var evidence = [Double](repeating: 0.0, count: count)
     for rankings in kinds {
       var sum = [Double](repeating: 0.0, count: count)
+      // The count of the lists of the kind that rank each position.
+      var lists = [Int](repeating: 0, count: count)
       for ranking in rankings {
-        for (rank, position) in ranking.enumerated() {
+        for place in ranking {
           // `RRF.k` times the reciprocal rank, so that the first place gives 1.
-          sum[position] += RRF.k / (RRF.k + Double(rank))
+          let value = RRF.k / (RRF.k + Double(place.rank))
+          sum[place.position] += value
+          lists[place.position] += 1
         }
       }
-      for position in 0..<count where sum[position] > 0.0 {
-        best[position] = max(best[position], sum[position] / Double(rankings.count))
+      for position in 0..<count where lists[position] > 0 {
+        best[position] = max(best[position], sum[position] / Double(lists[position]))
+        evidence[position] += sum[position]
       }
     }
     var order = (0..<count).filter { best[$0] > 0.0 }
     order.sort {
       if isFirst($0) != isFirst($1) { return isFirst($0) }
-      return best[$0] != best[$1] ? best[$0] > best[$1] : $0 < $1
+      if best[$0] != best[$1] { return best[$0] > best[$1] }
+      return evidence[$0] != evidence[$1] ? evidence[$0] > evidence[$1] : $0 < $1
     }
     return (best, order)
   }

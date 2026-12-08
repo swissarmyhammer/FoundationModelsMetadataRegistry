@@ -482,6 +482,10 @@ enum LongValue {
   case better
   /// The mean over only the lists that rank the item.
   case rankedMean
+  /// The better one of `rankedMean` and the cosine value: a weak BM25 place
+  /// does not lower an item below its cosine value (the rule of card
+  /// 01M9BEG0X2B4M0XHEMN8ADAWV4).
+  case rankedMeanOrCosine
 
   /// The long value.
   func value(bm25: Double?, cosine: Double?, longLists: Int) -> Double {
@@ -493,6 +497,9 @@ enum LongValue {
       return ranked.max() ?? 0
     case .rankedMean:
       return ranked.isEmpty ? 0 : ranked.reduce(0, +) / Double(ranked.count)
+    case .rankedMeanOrCosine:
+      let mean = LongValue.rankedMean.value(bm25: bm25, cosine: cosine, longLists: longLists)
+      return max(mean, cosine ?? 0)
     }
   }
 }
@@ -514,6 +521,9 @@ let variants = [
   Variant(
     name: "S2, I, long: the mean of the lists that rank it", found: .lastLetter, key: .rare,
     long: .rankedMean),
+  Variant(
+    name: "S2, I, long: the mean of the lists that rank it, or cosine", found: .lastLetter,
+    key: .rare, long: .rankedMeanOrCosine),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.

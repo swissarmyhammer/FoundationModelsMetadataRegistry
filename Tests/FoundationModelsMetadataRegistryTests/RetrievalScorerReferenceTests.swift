@@ -98,7 +98,12 @@ struct RetrievalScorerReferenceTests {
     let order = scores.indices.filter { scores[$0] != nil }
       .sorted { (scores[$0]!, $1) > (scores[$1]!, $0) }
     var values = [Double](repeating: 0, count: scores.count)
-    for (rank, position) in order.enumerated() { values[position] = RRF.k / (RRF.k + Double(rank)) }
+    // Equal scores share the place of the first of them.
+    var rank = 0
+    for (index, position) in order.enumerated() {
+      if index > 0, scores[position]! != scores[order[index - 1]]! { rank = index }
+      values[position] = RRF.k / (RRF.k + Double(rank))
+    }
     return values
   }
 
@@ -152,8 +157,20 @@ struct RetrievalScorerReferenceTests {
     if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
     if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }
     // The long value is the mean over the long lists in use.
+    // The long value is the mean over the lists that rank the item (a place gives
+    // a value above 0). The cosine list is also a kind of its own, so a weak BM25
+    // place does not lower an item below its cosine value. The evidence (the sum
+    // over each list of each kind) decides at the same value.
+    let cosineValue =
+      queryVector != nil && signals.contains(.cosine) ? places(cosine) : cosine.map { _ in 0 }
+    let ranked = items.indices.map { position in long.map { $0[position] }.filter { $0 > 0 } }
     let values = items.indices.map { position in
-      max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
+      let lists = ranked[position]
+      let mean = lists.isEmpty ? 0 : lists.reduce(0, +) / Double(lists.count)
+      return max(short[position], mean, cosineValue[position])
+    }
+    let evidence = items.indices.map { position in
+      short[position] + ranked[position].reduce(0, +) + cosineValue[position]
     }
     // A word is rare when fewer than one half of the long texts have it.
     let longTexts = tokens.filter { !$0.isEmpty }.map(Set.init)
@@ -166,7 +183,10 @@ struct RetrievalScorerReferenceTests {
       return readsWords && rare.isSubset(of: tokens[position] + short) ? 1 : 0
     }
     return values.indices.filter { values[$0] > 0 }
-      .sorted { (hasEachWord[$0], values[$0], $1) > (hasEachWord[$1], values[$1], $0) }
+      .sorted {
+        (hasEachWord[$0], values[$0], evidence[$0], $1)
+          > (hasEachWord[$1], values[$1], evidence[$1], $0)
+      }
       .prefix(limit)
       .map { position in
         Expected(
