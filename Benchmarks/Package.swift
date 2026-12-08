@@ -116,6 +116,7 @@ let package = Package(
     .executableTarget(
       name: scaleRunnerTargetName,
       dependencies: [
+        .target(name: supportTargetName),
         .product(name: registryPackageName, package: registryPackageName),
         .product(name: extrasPackageName, package: extrasPackageName),
       ],

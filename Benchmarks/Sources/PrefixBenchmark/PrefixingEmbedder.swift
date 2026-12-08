@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import Synchronization
 
 /// An embedder that puts a prefix before each text, and then asks a base
 /// embedder.
@@ -10,8 +11,18 @@ import FoundationModelsExtras
 /// `startQueries()`, each text is a query. Thus the measurement uses the full
 /// search of the registry with no change of the registry.
 ///
-/// `@unchecked Sendable`: `isQueryPhase` and `queryTexts` are guarded by `lock`.
-final class PrefixingEmbedder: PooledEmbedding, @unchecked Sendable {
+/// The phase and the query texts are in a `Mutex`, so the compiler checks that
+/// the type is `Sendable`.
+final class PrefixingEmbedder: PooledEmbedding, Sendable {
+  /// The state that changes during the measurement.
+  private struct State {
+    /// Whether each text is a query now.
+    var isQueryPhase = false
+
+    /// The texts that the registry embedded as queries, with no prefix.
+    var queryTexts: [String] = []
+  }
+
   /// The embedder that makes the vectors.
   private let base: any PooledEmbedding
 
@@ -21,14 +32,8 @@ final class PrefixingEmbedder: PooledEmbedding, @unchecked Sendable {
   /// The text before each query.
   private let queryPrefix: String
 
-  /// Guards `isQueryPhase` and `queryTexts`.
-  private let lock = NSLock()
-
-  /// Whether each text is a query now.
-  private var isQueryPhase = false
-
-  /// The texts that the registry embedded as queries, with no prefix.
-  private var queryTexts: [String] = []
+  /// The phase and the query texts.
+  private let state = Mutex(State())
 
   /// Makes an embedder with prefixes.
   ///
@@ -44,23 +49,23 @@ final class PrefixingEmbedder: PooledEmbedding, @unchecked Sendable {
 
   /// After this call, each text is a query.
   func startQueries() {
-    lock.withLock { isQueryPhase = true }
+    state.withLock { $0.isQueryPhase = true }
   }
 
   /// The texts that the registry embedded as queries, with no prefix.
   var embeddedQueryTexts: [String] {
-    lock.withLock { queryTexts }
+    state.withLock { $0.queryTexts }
   }
 
   /// The prefix of the phase now.
   private var currentPrefix: String {
-    lock.withLock { isQueryPhase ? queryPrefix : documentPrefix }
+    state.withLock { $0.isQueryPhase ? queryPrefix : documentPrefix }
   }
 
   func embed(texts: [String]) async throws -> [[Float]] {
-    let prefix = lock.withLock {
-      if isQueryPhase { queryTexts += texts }
-      return isQueryPhase ? queryPrefix : documentPrefix
+    let prefix = state.withLock { state in
+      if state.isQueryPhase { state.queryTexts += texts }
+      return state.isQueryPhase ? queryPrefix : documentPrefix
     }
     return try await base.embed(texts: texts.map { prefix + $0 })
   }

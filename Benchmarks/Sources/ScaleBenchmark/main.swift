@@ -15,6 +15,7 @@
 //
 //     swift run -c release --package-path Benchmarks ScaleBenchmark [output folder]
 
+import BenchmarkSupport
 import Foundation
 @_spi(Measurement) import FoundationModelsMetadataRegistry
 
@@ -63,11 +64,6 @@ func median(_ values: [Double]) -> Double {
   return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
 }
 
-/// Prints `line` at once.
-func log(_ line: String) {
-  print(line)
-  fflush(stdout)
-}
 
 // The child mode: start one searcher from the stored catalog in `folder`,
 // in a fresh process, and print the time of the start, the resident memory,

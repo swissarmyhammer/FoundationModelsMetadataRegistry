@@ -32,19 +32,6 @@ import FoundationModelsMetadataRegistry
 /// The count of first ranks in which a target counts as found.
 let cutoff = BenchmarkConfiguration.limit
 
-/// Prints `line` at once.
-func log(_ line: String) {
-  print(line)
-  fflush(stdout)
-}
-
-/// The load average of the machine for 1, 5 and 15 minutes.
-func loadAverage() -> [Double] {
-  var loads = [Double](repeating: 0, count: 3)
-  let count = getloadavg(&loads, Int32(loads.count))
-  return count == loads.count ? loads : []
-}
-
 /// The value after `name` in the command line, or `nil`.
 func argument(_ name: String) -> String? {
   let arguments = CommandLine.arguments
@@ -152,12 +139,20 @@ log("embedder: \(embedderRef), items: \(items.count), intents: \(intents.count)"
 // The tokens of the prefixes, and the texts that the model cuts. The counts
 // include the special tokens, so the count of the empty text is subtracted.
 let tokenLimit = try await base.tokenLimit()
-let prefixTexts = ["", prefixes.query, prefixes.document ?? ""]
-let prefixCounts = try await base.tokenCounts(of: prefixTexts)
-let prefixTokens: (query: Int?, document: Int?) =
-  prefixCounts.count == prefixTexts.count
-  ? (prefixCounts[1] - prefixCounts[0], prefixes.document == nil ? nil : prefixCounts[2] - prefixCounts[0])
-  : (nil, nil)
+/// The tokens of `prefix` alone: its count less the count of the empty text,
+/// or `nil` when the model gives no count.
+func prefixTokenCount(_ prefix: String?) async throws -> Int? {
+  guard let prefix else { return nil }
+  let texts = ["", prefix]
+  let counts = try await base.tokenCounts(of: texts)
+  guard counts.count == texts.count, let empty = counts.first, let full = counts.last else {
+    return nil
+  }
+  return full - empty
+}
+let prefixTokens: (query: Int?, document: Int?) = (
+  try await prefixTokenCount(prefixes.query), try await prefixTokenCount(prefixes.document)
+)
 
 /// The count of texts longer than the token limit of the model, or `nil` when
 /// the model gives no limit or no count.

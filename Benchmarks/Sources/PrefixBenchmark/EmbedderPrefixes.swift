@@ -1,3 +1,4 @@
+import BenchmarkSupport
 import FoundationModelsExtras
 
 /// The prefixes of one embedder model: the text before a query and the text
@@ -100,7 +101,15 @@ enum PrefixCondition: String, CaseIterable, Codable, Sendable {
 
   /// The prefix before a document in this condition.
   func documentPrefix(of prefixes: EmbedderPrefixes) -> String {
-    self == .bothPrefixes ? prefixes.document ?? "" : ""
+    guard self == .bothPrefixes else { return "" }
+    guard let document = prefixes.document else {
+      // `conditions(for:)` gives `.bothPrefixes` only for a model with a
+      // document prefix, so this is a defect of the caller.
+      assertionFailure("PrefixCondition.bothPrefixes for a model with no document prefix")
+      log("error: the condition with two prefixes has no document prefix")
+      return ""
+    }
+    return document
   }
 
   /// The conditions that a model can have: the two prefixes only when the model
