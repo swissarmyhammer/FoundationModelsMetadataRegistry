@@ -1,6 +1,16 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9bktsny3bfp12enw7gcmhn5
+  text: |-
+    ### REGRESSION and revert
+    f0b4e98 lost hits in Agents' catalog. Cause: rule (B) (BM25 of rare words only): before the first embed, when the rare words of the query are only in a hidden item, each visible item (common-word match) gets no place in any list → 0 hits. Second defect: under (A) a cosine tie (constant embedding) gives distinct places by catalog order, so an item with no word of the query beats the item with the words. main 0dc87ee reverts the rule (back to 7dcd617's), keeps the flaky-reference fix, tools and results, and adds NoLostHitTests (3 cases) and AgentSearchReproTests (Agents' standalone repro). 496 tests pass.
+    ### Fix forward (branch, on the coordinator's word only)
+    (C) the cosine floor IN PLACE OF (B) (BM25 reads each word again); equal scores share one place; at an equal value the item in more lists first. Conditions: the same table; NoLostHitTests + AgentSearchReproTests green; one run of the search tests of Agents, Rules, Marketplaces, Skills and Kanban against the BRANCH; before/after in plain words (the place of the right item). Also: the old duplication of rareWordIDs and queryTerms (review of 0dc87ee).
+    The local branch paraphrase-gap (78abd12) has (A)+(B)+(C) and must be rebuilt without (B).
+  timestamp: 2026-12-08T19:59:31.518563+00:00
 position_column: todo
 position_ordinal: 8a80
 title: 'The paraphrase rank: from 0.74 to near cosine alone (0.95)'
