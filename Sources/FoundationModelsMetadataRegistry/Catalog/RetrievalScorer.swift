@@ -13,9 +13,12 @@ import Foundation
 ///   arithmetic, over the parts of the query and of the long text. The best pair is the score.
 ///
 /// **The fusion is the rule "best kind".** Each list gives an item its
-/// reciprocal rank, `1 / (RRF.k + rank)`. The short value is the one of the
-/// trigram list. The long value is the mean of the BM25 list and the cosine
-/// list, over the lists in use. The better one is the value of the item. Thus
+/// reciprocal rank, `1 / (RRF.k + rank)`; equal scores share one rank. The short
+/// value is the one of the trigram list. The long value is the mean of the BM25
+/// list and the cosine list, over the lists that rank the item, and the cosine
+/// value alone is a third kind, a floor. The best one is the value of the item,
+/// and at the same value the item with more evidence is first
+/// (`Benchmarks/Results/2026-12-08-fusion-fix`). Thus
 /// an item with no long text, or with no metadata that matches, is not behind
 /// an item that is in more lists. There is no weight and no threshold.
 ///

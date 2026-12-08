@@ -1,0 +1,47 @@
+no prefix | take back my last save in version control without rewriting history | gitRevert | search 5 | cosine 2 | before: travelPackBag, gitStash, fsDeleteFile, musicMakePlaylist
+no prefix | put my half-done edits away for later | gitStash | search 3 | cosine 1 | before: healthDrinkWater, gardenWaterRoots
+no prefix | which directories take up the most storage | fsDiskUsage | search 2 | cosine 1 | before: musicMakePlaylist
+no prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 2 | cosine 1 | before: fsListDirectory
+no prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 2 | cosine 1 | before: musicMakePlaylist
+no prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+no prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+no prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 2 | cosine 1 | before: fsMoveFile
+no prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+no prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+query prefix | take back my last save in version control without rewriting history | gitRevert | search 2 | cosine 1 | before: travelPackBag
+query prefix | put my half-done edits away for later | gitStash | search 3 | cosine 1 | before: gardenWaterRoots, healthDrinkWater
+query prefix | which directories take up the most storage | fsDiskUsage | search 2 | cosine 1 | before: musicMakePlaylist
+query prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 2 | cosine 1 | before: fsListDirectory
+query prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 2 | cosine 1 | before: musicMakePlaylist
+query prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+query prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+query prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 2 | cosine 1 | before: fsMoveFile
+query prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+query prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+query prefix and document prefix | take back my last save in version control without rewriting history | gitRevert | search 4 | cosine 2 | before: travelPackBag, gitStash, musicMakePlaylist
+query prefix and document prefix | put my half-done edits away for later | gitStash | search 3 | cosine 1 | before: healthDrinkWater, gardenWaterRoots
+query prefix and document prefix | which directories take up the most storage | fsDiskUsage | search 2 | cosine 1 | before: musicMakePlaylist
+query prefix and document prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 2 | cosine 1 | before: fsListDirectory
+query prefix and document prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 2 | cosine 1 | before: musicMakePlaylist
+query prefix and document prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+query prefix and document prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+query prefix and document prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 2 | cosine 1 | before: fsMoveFile
+query prefix and document prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+query prefix and document prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+| Kind | Intents | Cosine | Search |
+|---|---:|---:|---:|
+| lexical | 10 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | 10 | 0.950 / 1.00 | 0.653 / 1.00 |
+| multiStep | 10 | 1.000 / 0.95 | 1.000 / 1.00 |
+Query prefix: `"task: search result | query: "`. Document prefix: `""`.
+| Kind | Intents | Cosine | Search |
+|---|---:|---:|---:|
+| lexical | 10 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | 10 | 1.000 / 1.00 | 0.683 / 1.00 |
+| multiStep | 10 | 0.950 / 1.00 | 1.000 / 1.00 |
+Query prefix: `"task: search result | query: "`. Document prefix: `"title: none | text: "`.
+| Kind | Intents | Cosine | Search |
+|---|---:|---:|---:|
+| lexical | 10 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | 10 | 0.950 / 1.00 | 0.658 / 1.00 |
+| multiStep | 10 | 1.000 / 1.00 | 1.000 / 1.00 |
