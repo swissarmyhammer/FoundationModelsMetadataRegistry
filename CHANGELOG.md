@@ -52,6 +52,10 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   cursor of another query, filter or list, throw `PageError.invalidCursor` (`INVALID_CURSOR`),
   the error of each list; `first` below 1 throws `PageError.pageSizeBelowOne`. It needs
   FoundationModelsExtras main 99f06b8 or later (`Page.init` with `total`).
+- `SearchHit.row(noun:)`: the one row of the unified search (`SearchRow` of
+  FoundationModelsExtras 376065e or later): the id, the noun, a title (the `name`, else the
+  first line of the block that is not blank, else the id), the snippet text and the matched
+  keys. Each noun gives the `rows` of its standard search page with it.
 - `SearchHit.matchedKeys`: the metadata keys that made the item a match (each passed test of
   the query or the filter, and each short text that a word of the query finds).
   `SearchPage.total` and `SearchGroupPage.total`: the count of the matches of this page and of
