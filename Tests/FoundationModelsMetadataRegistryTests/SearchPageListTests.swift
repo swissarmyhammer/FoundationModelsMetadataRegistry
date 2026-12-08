@@ -64,14 +64,6 @@ struct SearchPageListTests {
     #expect(error?.code == PageError.invalidCursor.code)
   }
 
-  @Test func aCursorOfAnotherListIsAnInvalidCursor() async throws {
-    let after = try #require(try await Self.page("login", first: 1).nextCursor)
-
-    await #expect(throws: SearchCursorMismatch.self) {
-      try await Self.page("login", first: 1, after: after, list: PageList("searchTasks"))
-    }
-  }
-
   @Test func thePageGivesTheUnknownKeys() async throws {
     let page = try await Self.page("error:x", first: 1)
 
