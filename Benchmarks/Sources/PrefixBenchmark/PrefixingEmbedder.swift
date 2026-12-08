@@ -21,6 +21,9 @@ final class PrefixingEmbedder: PooledEmbedding, Sendable {
 
     /// The texts that the registry embedded as queries, with no prefix.
     var queryTexts: [String] = []
+
+    /// The texts that the registry embedded as documents, with no prefix.
+    var documentTexts: [String] = []
   }
 
   /// The embedder that makes the vectors.
@@ -57,6 +60,11 @@ final class PrefixingEmbedder: PooledEmbedding, Sendable {
     state.withLock { $0.queryTexts }
   }
 
+  /// The texts that the registry embedded as documents, with no prefix.
+  var embeddedDocumentTexts: [String] {
+    state.withLock { $0.documentTexts }
+  }
+
   /// The prefix of the phase now.
   private var currentPrefix: String {
     state.withLock { $0.isQueryPhase ? queryPrefix : documentPrefix }
@@ -64,7 +72,11 @@ final class PrefixingEmbedder: PooledEmbedding, Sendable {
 
   func embed(texts: [String]) async throws -> [[Float]] {
     let prefix = state.withLock { state in
-      if state.isQueryPhase { state.queryTexts += texts }
+      if state.isQueryPhase {
+        state.queryTexts += texts
+      } else {
+        state.documentTexts += texts
+      }
       return state.isQueryPhase ? queryPrefix : documentPrefix
     }
     return try await base.embed(texts: texts.map { prefix + $0 })

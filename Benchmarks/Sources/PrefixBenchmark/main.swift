@@ -93,6 +93,10 @@ struct ConditionResult: Codable {
   /// Whether the registry embedded each intent text with no change, so the
   /// prefix went before the text of the intent.
   let searchEmbeddedTheIntentTexts: Bool
+  /// The count of texts that the registry embedded as documents before the
+  /// first query. At least the count of the items, or the search ranked with
+  /// no vector for some items.
+  let searchEmbeddedDocuments: Int
   /// The count of item texts with the document prefix that are longer than the
   /// token limit, or `nil` when the model gives no limit or no count.
   let itemsOverTokenLimit: Int?
@@ -180,8 +184,13 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   // The full search of the registry, with the same prefixes.
   let embedder = PrefixingEmbedder(
     base: base, documentPrefix: documentPrefix, queryPrefix: queryPrefix)
-  let searcher = MetadataSearcher(items: items, mode: .retrieval, embedder: embedder)
+  // A searcher made with `items:` embeds its catalog only at its first search.
+  // `update(items:)` starts the embed now, so that each item has its vector,
+  // with the document prefix, before the first query.
+  let searcher = MetadataSearcher<BenchmarkItem>(items: [], mode: .retrieval, embedder: embedder)
+  await searcher.update(items: items)
   await searcher.waitForEmbeddings()
+  let embeddedDocumentCount = embedder.embeddedDocumentTexts.count
   embedder.startQueries()
   var searchRanked: [(intent: LabeledIntent, ids: [String])] = []
   for intent in intents {
@@ -196,6 +205,7 @@ for condition in PrefixCondition.conditions(for: prefixes) {
     condition: condition.rawValue, queryPrefix: queryPrefix, documentPrefix: documentPrefix,
     cosine: kindResults(cosineRanked), search: kindResults(searchRanked),
     searchEmbeddedTheIntentTexts: embeddedTheIntentTexts,
+    searchEmbeddedDocuments: embeddedDocumentCount,
     itemsOverTokenLimit: try await countOverLimit(itemTexts),
     intentsOverTokenLimit: try await countOverLimit(intentTexts))
   results.append(result)
@@ -234,7 +244,9 @@ for result in results {
     Query prefix: `\(result.queryPrefix.debugDescription)`. \
     Document prefix: `\(result.documentPrefix.debugDescription)`.
     The search embedded each intent text with no change: \
-    \(result.searchEmbeddedTheIntentTexts ? "yes" : "NO"). Texts longer than the token \
+    \(result.searchEmbeddedTheIntentTexts ? "yes" : "NO"). Texts that the search embedded \
+    as documents before the first query: \(result.searchEmbeddedDocuments) \
+    (items: \(items.count)). Texts longer than the token \
     limit: \(result.itemsOverTokenLimit.map(String.init) ?? "not known") items, \
     \(result.intentsOverTokenLimit.map(String.init) ?? "not known") intents.
 
