@@ -36,6 +36,17 @@ extension SearchQuery {
     return parts.filter { named.isDisjoint(with: Self.keys(of: $0)) }
   }
 
+  /// The first term that asks for the Trash: a term that names `trashed` in
+  /// another form than a plain `not:trashed`, which is the default of each
+  /// catalog. `nil` when no term asks for it.
+  var trashTerm: Term? {
+    zip(expression.terms, expression.termsBelowNot).first { term, isBelowNot in
+      guard term.test.key == SearchMetadata.Key.trashed else { return false }
+      if case .isNotTrue = term.test, !isBelowNot { return false }
+      return true
+    }?.0
+  }
+
   /// The keys that the terms of an expression name.
   private static func keys(of expression: Expression) -> Set<String> {
     Set(

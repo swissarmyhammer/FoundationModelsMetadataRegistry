@@ -151,6 +151,8 @@ A catalog can have a default query, as data. It applies when the query does not 
 
 Each catalog also has the default `not:trashed`: an item in the Trash is not in a search or a list, and `is:trashed` lists the Trash. The registry adds this term, so no noun writes it. A query that names `trashed` turns it off: `is:trashed || not:trashed` gives each item. A change feed (`SearchQuery.matches(_:)`) does not have this default, because it must see the move of an item into the Trash; a list does not show the item after the move.
 
+The Trash is a list, not a search. A package gives only live items to the search index. A searcher that a package makes with its plural (`MetadataSearcher(…, nouns: "skills")`) refuses a `search` or a `searchGroups` whose query or filter asks for the Trash: it throws `SearchQueryError` with `.trashIsAList`, whose message is the corrective of `Trash.searchCorrective(nouns:)` of FoundationModelsExtras, for example "The Trash is a list: use list skills with is:trashed." Each term that names `trashed` asks for the Trash, except a plain `not:trashed`, which is the default. A searcher with no plural does not refuse: its page has `namesTrash`. A list filter (`SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`) is never refused.
+
 The same rule applies to one item with no index: `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` uses the code of the search. No caller applies a default query on its own.
 
 A search can also take a `filter:`: a second query that is only a test, as in `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`. An item that does not pass it is not in the result, and its plain words do not rank. The cursor is tied to the query and to the filter, and `unknownKeys` has the keys of the two.

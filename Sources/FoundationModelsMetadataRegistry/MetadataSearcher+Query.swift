@@ -56,7 +56,8 @@ extension MetadataSearcher {
     visible: (@Sendable (String) -> Bool)? = nil,
     canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchPage<Item> {
-    try await recordedSearch(limit: limit) {
+    let namesTrash = try refuseTrash(query, filter: filter)
+    return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
         query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, visible: visible,
         canSeeTarget: canSeeTarget)
@@ -65,7 +66,8 @@ extension MetadataSearcher {
       let hits = page.flatMap(\.slots).compactMap { ranked.hit($0, snippet: snippet) }
       return SearchAnswer(
         value: SearchPage(
-          hits: hits, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys),
+          hits: hits, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
+          namesTrash: namesTrash),
         tier: ranked.tier,
         signals: ranked.signals, count: hits.count)
     }
@@ -139,7 +141,8 @@ extension MetadataSearcher {
     visible: (@Sendable (String) -> Bool)? = nil,
     canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchGroupPage<Item> {
-    try await recordedSearch(limit: limit) {
+    let namesTrash = try refuseTrash(query, filter: filter)
+    return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
         query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, visible: visible,
         canSeeTarget: canSeeTarget)
@@ -154,10 +157,42 @@ extension MetadataSearcher {
       }
       return SearchAnswer(
         value: SearchGroupPage(
-          groups: results, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys),
+          groups: results, tier: ranked.tier, next: next, unknownKeys: ranked.unknownKeys,
+          namesTrash: namesTrash),
         tier: ranked.tier,
         signals: ranked.signals, count: results.count)
     }
+  }
+
+  // MARK: - The Trash
+
+  /// Refuses a search that asks for the Trash, when this searcher has a
+  /// plural: the Trash is a list, not a search (decision of the user,
+  /// 2026-12-07). A plain `not:trashed` does not ask for it.
+  ///
+  /// - Parameters:
+  ///   - query: the query of the search.
+  ///   - filter: the filter of the search, or `nil`.
+  /// - Returns: whether the query or the filter asks for the Trash, for a
+  ///   searcher with no plural.
+  /// - Throws: `SearchQueryError` with `.trashIsAList` when this searcher has a
+  ///   plural and the query or the filter asks for the Trash. The error has no
+  ///   place in the query: `position` is empty.
+  private func refuseTrash(_ query: SearchQuery, filter: SearchQuery?) throws -> Bool {
+    guard let term = query.trashTerm ?? filter?.trashTerm else { return false }
+    guard let nouns else { return true }
+    throw SearchQueryError(
+      problem: .trashIsAList(corrective: Self.trashSearchCorrective(nouns: nouns)),
+      term: term.text, position: 0..<0)
+  }
+
+  /// The corrective of a search that asks for the Trash.
+  ///
+  /// TODO: replace with `Trash.searchCorrective(nouns:)` of
+  /// FoundationModelsExtras when it is on its main. The text is the text of its
+  /// contract (`docs/SHARED-SURFACES.md`, commit ac8e6e5).
+  private static func trashSearchCorrective(nouns: String) -> String {
+    "The Trash is a list: use list \(nouns) with is:trashed."
   }
 
   // MARK: - The order

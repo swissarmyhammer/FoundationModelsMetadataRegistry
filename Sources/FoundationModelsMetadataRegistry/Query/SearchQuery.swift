@@ -140,6 +140,11 @@ public struct SearchQueryError: Error, Sendable, Hashable {
 
     /// The last day of a range is before its first day.
     case reversedRange
+
+    /// A search asks for the Trash. The Trash is a list, not a search:
+    /// `corrective` is the text of `Trash.searchCorrective(nouns:)` of
+    /// FoundationModelsExtras, with the plural of the searcher.
+    case trashIsAList(corrective: String)
   }
 
   /// The problem.
@@ -163,6 +168,7 @@ extension SearchQueryError: LocalizedError {
     case .missingValue: "'\(term)' has no value."
     case .wrongDate: "'\(term)' has a wrong date. Write a date as YYYY-MM-DD."
     case .reversedRange: "The range of '\(term)' ends before it starts."
+    case .trashIsAList(let corrective): corrective
     }
   }
 }

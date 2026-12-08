@@ -55,6 +55,13 @@ public struct SearchPage<Item: SearchableMetadata>: Sendable {
   /// A caller can use them to say why a search found nothing: `error:x` is a
   /// test of the key `error`, and `"error:x"` searches for the text.
   public let unknownKeys: [String]
+
+  /// Whether the query or the filter asks for the Trash: it names `trashed`
+  /// in another form than a plain `not:trashed`. The Trash is a list, not a
+  /// search, so a caller with no plural for its searcher can show
+  /// `Trash.searchCorrective(nouns:)` itself. A searcher made with `nouns:`
+  /// throws instead.
+  public let namesTrash: Bool
 }
 
 /// The matches of a search that have one parent.
@@ -89,4 +96,11 @@ public struct SearchGroupPage<Item: SearchableMetadata>: Sendable {
   /// A caller can use them to say why a search found nothing: `error:x` is a
   /// test of the key `error`, and `"error:x"` searches for the text.
   public let unknownKeys: [String]
+
+  /// Whether the query or the filter asks for the Trash: it names `trashed`
+  /// in another form than a plain `not:trashed`. The Trash is a list, not a
+  /// search, so a caller with no plural for its searcher can show
+  /// `Trash.searchCorrective(nouns:)` itself. A searcher made with `nouns:`
+  /// throws instead.
+  public let namesTrash: Bool
 }

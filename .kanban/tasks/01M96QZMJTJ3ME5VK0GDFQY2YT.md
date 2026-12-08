@@ -11,6 +11,15 @@ comments:
     - The move of ACPAgent is part of its step 3. The coordinator (swissarmyhammer-92) says when it is on its `main`; then this card starts. Search again for new callers before the removal.
   timestamp: 2026-12-07T17:03:27.860238+00:00
 - actor: claude-code
+  id: 01m99dw1v8eh8sn45ynxyvsjnd
+  text: |-
+    ### Waits for two packages (2026-12-07)
+    - The removal is ready on branch `search-7-remove-old-search` (92448b7): 432 tests pass, review 0 findings. The benchmarks still need one build on the branch before the merge.
+    - ACPAgent: its lane F (card zjbkcwk) writes the port with no removed API; it sends the id when step 3 is on its main.
+    - Multitool: card 01M99DVPYYJ6H6BG244V2A7BGD removes `SessionSearchMatch.score` and `ExternalSessionSearchResult.score` (branch `search-no-score`); it sends the id when that is on its main.
+    - Merge when both ids have come.
+  timestamp: 2026-12-07T23:36:52.328202+00:00
+- actor: claude-code
   id: 01m99n78xs3p1hscz4sw4damaz
   text: 'Multitool done: card 01M99DVPYYJ6H6BG244V2A7BGD is on Multitool main 01a24f9d (the `score` fields are gone). Search 7 now waits only for ACPAgent step 3.'
   timestamp: 2026-12-08T01:45:20.057691+00:00

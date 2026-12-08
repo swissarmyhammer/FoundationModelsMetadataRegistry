@@ -14,6 +14,12 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   list, and pages with `ListPaging.page`. An empty page of a filter gives the
   `unknownKeys` of the filter (`Page.withUnknownKeys(_:)`), with the rule of
   `SearchPage.unknownKeys`.
+- `nouns:` of each `MetadataSearcher` initializer: the plural of the items of the catalog. A
+  searcher with a plural refuses a `search` or a `searchGroups` whose query or filter asks for
+  the Trash: it throws `SearchQueryError` with the new problem `.trashIsAList(corrective:)`.
+  A plain `not:trashed` does not ask for it. `SearchPage.namesTrash` and
+  `SearchGroupPage.namesTrash` report it for a searcher with no plural. A list filter is never
+  refused.
 - Each catalog hides an item in the Trash by default: the registry adds `not:trashed` to
   the default of each catalog, in `search`, `searchGroups` and
   `matches(_:defaultQuery:parent:canSeeTarget:)`. A query that names `trashed` turns it

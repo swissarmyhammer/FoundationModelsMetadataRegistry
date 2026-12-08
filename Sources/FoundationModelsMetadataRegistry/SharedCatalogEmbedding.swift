@@ -174,6 +174,11 @@ extension MetadataSearcher {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - nouns: the plural of the items of this catalog, for example
+  ///     `"skills"`, or `nil`. With a plural, a search whose query or filter
+  ///     asks for the Trash throws `SearchQueryError` with the corrective of
+  ///     `Trash.searchCorrective(nouns:)`. With `nil`, the page reports
+  ///     `namesTrash`.
   ///   - onDiagnostic: called for every diagnostic emitted while searching.
   ///     The shared catalog embed reports `.embedCatchUp` through the
   ///     `onDiagnostic` of `shared`, not through this one. Defaults to
@@ -185,6 +190,7 @@ extension MetadataSearcher {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    nouns: String? = nil,
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
     self.init(
@@ -197,6 +203,7 @@ extension MetadataSearcher {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      nouns: nouns,
       onDiagnostic: onDiagnostic,
     )
   }

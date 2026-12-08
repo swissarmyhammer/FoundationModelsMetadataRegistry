@@ -42,6 +42,11 @@ extension MetadataSearcher where Item: Codable {
   ///   - decision: this searcher's decision tier configuration, or `nil`.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - nouns: the plural of the items of this catalog, for example
+  ///     `"skills"`, or `nil`. With a plural, a search whose query or filter
+  ///     asks for the Trash throws `SearchQueryError` with the corrective of
+  ///     `Trash.searchCorrective(nouns:)`. With `nil`, the page reports
+  ///     `namesTrash`.
   ///   - parents: the metadata of the parents of the items (see
   ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic, also those of the
@@ -54,6 +59,7 @@ extension MetadataSearcher where Item: Codable {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    nouns: String? = nil,
     parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) async {
@@ -70,6 +76,7 @@ extension MetadataSearcher where Item: Codable {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      nouns: nouns,
       parents: parents,
       onDiagnostic: onDiagnostic,
     )

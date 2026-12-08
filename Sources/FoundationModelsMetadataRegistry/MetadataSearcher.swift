@@ -93,6 +93,10 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   /// when the query does not name its key, or `nil`.
   let defaultQuery: SearchQuery?
 
+  /// The plural of the items of this catalog, for the corrective of a search
+  /// that asks for the Trash, or `nil`.
+  let nouns: String?
+
   /// The metadata of the parents of the items (see `update(parents:removing:)`).
   var parents: MetadataParents
 
@@ -182,6 +186,11 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - nouns: the plural of the items of this catalog, for example
+  ///     `"skills"`, or `nil`. With a plural, a search whose query or filter
+  ///     asks for the Trash throws `SearchQueryError` with the corrective of
+  ///     `Trash.searchCorrective(nouns:)`. With `nil`, the page reports
+  ///     `namesTrash`.
   ///   - parents: the metadata of the parents of the items (see
   ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while building
@@ -194,6 +203,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    nouns: String? = nil,
     parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
@@ -205,6 +215,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      nouns: nouns,
       parents: parents,
       onDiagnostic: onDiagnostic,
     )
@@ -244,6 +255,11 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - nouns: the plural of the items of this catalog, for example
+  ///     `"skills"`, or `nil`. With a plural, a search whose query or filter
+  ///     asks for the Trash throws `SearchQueryError` with the corrective of
+  ///     `Trash.searchCorrective(nouns:)`. With `nil`, the page reports
+  ///     `namesTrash`.
   ///   - parents: the metadata of the parents of the items (see
   ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while building
@@ -257,6 +273,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    nouns: String? = nil,
     parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
@@ -268,6 +285,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      nouns: nouns,
       parents: parents,
       onDiagnostic: onDiagnostic,
     )
@@ -301,6 +319,11 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
   ///     (the default) to leave `.decision` unavailable.
   ///   - defaultQuery: the query that applies when a query does not name
   ///     its key (see `QUERY.md`), or `nil`. Example: `not:archived`.
+  ///   - nouns: the plural of the items of this catalog, for example
+  ///     `"skills"`, or `nil`. With a plural, a search whose query or filter
+  ///     asks for the Trash throws `SearchQueryError` with the corrective of
+  ///     `Trash.searchCorrective(nouns:)`. With `nil`, the page reports
+  ///     `namesTrash`.
   ///   - parents: the metadata of the parents of the items (see
   ///     `update(parents:removing:)`). Defaults to none.
   ///   - onDiagnostic: called for every diagnostic emitted while searching.
@@ -313,6 +336,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig? = nil,
     decision: DecisionConfig? = nil,
     defaultQuery: SearchQuery? = nil,
+    nouns: String? = nil,
     parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void = { MetadataDiagnostic.log($0) },
   ) {
@@ -326,6 +350,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
       selection: selection,
       decision: decision,
       defaultQuery: defaultQuery,
+      nouns: nouns,
       parents: parents,
       onDiagnostic: onDiagnostic,
     )
@@ -350,6 +375,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selection: SelectionConfig?,
     decision: DecisionConfig?,
     defaultQuery: SearchQuery?,
+    nouns: String? = nil,
     parents: [MetadataParent] = [],
     onDiagnostic: @escaping @Sendable (MetadataDiagnostic) -> Void,
   ) {
@@ -364,6 +390,7 @@ public actor MetadataSearcher<Item: SearchableMetadata> {
     selectionConfig = selection
     decisionConfig = decision
     self.defaultQuery = defaultQuery
+    self.nouns = nouns
     self.parents = MetadataParents(keys: Item.keysFromParent, parents: parents)
     firstEmbedIsPending = embedsAtFirstSearch
     reloadEmbedLoop = .idle
