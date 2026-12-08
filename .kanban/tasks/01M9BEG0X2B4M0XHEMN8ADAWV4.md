@@ -11,8 +11,17 @@ comments:
     (C) the cosine floor IN PLACE OF (B) (BM25 reads each word again); equal scores share one place; at an equal value the item in more lists first. Conditions: the same table; NoLostHitTests + AgentSearchReproTests green; one run of the search tests of Agents, Rules, Marketplaces, Skills and Kanban against the BRANCH; before/after in plain words (the place of the right item). Also: the old duplication of rareWordIDs and queryTerms (review of 0dc87ee).
     The local branch paraphrase-gap (78abd12) has (A)+(B)+(C) and must be rebuilt without (B).
   timestamp: 2026-12-08T19:59:31.518563+00:00
+- actor: claude-code
+  id: 01m9bnetgmpef1eth9b3gkz4zh
+  text: |-
+    ### commit — changed (fix forward merged)
+    - evidence: main 38ebfe1 (the rule) + 8757b25 (results: Benchmarks/Results/2026-12-08-fusion-fix). 500 tests pass, with NoLostHitTests and AgentSearchReproTests.
+    - Package runs against the branch: Agents 34, Rules 571, Marketplaces 39, Skills 1152, Kanban 34 — none fails.
+    - Paraphrase 0.191/0.20 → 0.653/1.00 (each right item in the first 5: 4 at place 1, 5 at 2-3, gitRevert at 5); lexical and multi-step 1.000.
+    - Card stays OPEN, LOW: the tie key (a BM25- or trigram-first item before a cosine-first target at an equal value) is a later look.
+  timestamp: 2026-12-08T20:27:56.308512+00:00
 position_column: todo
-position_ordinal: 8a80
+position_ordinal: '80'
 title: 'The paraphrase rank: from 0.74 to near cosine alone (0.95)'
 ---
 ## What
