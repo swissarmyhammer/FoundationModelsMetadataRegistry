@@ -6,6 +6,12 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### New
 
+- `SearchableSession`: a `SessionSummary` of FoundationModelsExtras as a catalog item, with one
+  key for each flat filter of a session list (see QUERY.md, "The keys of a session"). It wraps
+  the summary, because a `String` id beside its `ULID` id would make `summary.id` ambiguous in
+  each host. A host maps its pages with `Page.map`.
+- `SearchMetadata.noun(_:id:name:)`: the one form of a reference to another noun: the keys
+  `<noun>.id`, `<noun>.name` and `<noun>`, which matches the name or the id.
 - `SearchQueryError` is a `CodedError` of FoundationModelsExtras with the one code
   `SearchQueryError.code`, `INVALID_QUERY`, and the message of the error.
   A problem with a place in the query gives `start` and `end` in `extensionFields` and the

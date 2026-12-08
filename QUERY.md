@@ -28,6 +28,29 @@ A term of a query reads the metadata of an item. The metadata is general:
 
 An item with no metadata is searched through its text only.
 
+### A reference to another noun
+
+An item that names an item of another noun, for example the agent of a session, gives three keys through the one helper `SearchMetadata.noun(_:id:name:)`: `<noun>.id` (the id), `<noun>.name` (the display name), and `<noun>` (both). So `agent:<text>` matches the name or the id, `agent.id:<text>` only the id, and `agent.name:<text>` only the name. No noun writes its own form of these keys.
+
+### The keys of a session
+
+`SearchableSession` wraps a `SessionSummary` of FoundationModelsExtras. It is the one set of session keys for each package:
+
+| Key | Value |
+|---|---|
+| `id` | The session id. |
+| `name`, `title` | The title, when the session has one. |
+| `agent`, `agent.id`, `agent.name` | The agent of the session (see "A reference to another noun"). |
+| `workingDirectory` | The path of the working folder. |
+| `tags` | The tags. |
+| `kind`, `state`, `origin` | The kind, the work state, and how the session started, for example `kind:subagent`, `state:needsInput`, `origin:tool`. |
+| `parentID`, `startedBy` | The id of the parent session, and of the session that started it. |
+| `created`, `updated` | The start and the last change of the session. |
+| `pinnedAt`, `lastUsedAt` | The time of the pin and of the last use, when they are set. |
+| `trashed` | True when the session is in the Trash (it has a `trashedAt`). The default `not:trashed` hides it. |
+
+The long texts (the slug, the recap and the last summary) are not keys. The host keeps them as the body of its own search item.
+
 ### The metadata of the parent
 
 Many items can be a part of one other item, for example the messages of a session. The session is their parent: the cross reference with the role `parent`. The facts of the session are kept one time, and not on each message.
