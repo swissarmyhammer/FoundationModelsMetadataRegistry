@@ -126,14 +126,34 @@ func ranking(_ scores: [Double?]) -> [Int] {
 }
 
 /// The ranked lists of a query over a catalog.
+/// The rare words of `words`: a word that fewer than one half of the long texts
+/// have. The rule of `RetrievalScorer.isRare(_:in:)` of the registry.
+func rareWords<Words: Sequence<String>>(_ words: Words, in longSets: [Set<String>]) -> [String] {
+  words.filter { word in
+    let frequency = longSets.count { $0.contains(word) }
+    return frequency + frequency < longSets.count
+  }
+}
+
+/// Whether BM25 reads only the rare words of a query (`--rare-bm25`), as the
+/// registry does after card 01M9BC94NGJZNN7DSM8F8059R8: a word is rare when
+/// fewer than one half of the long texts have it; a query with no rare word
+/// gives each word.
+let rareBM25 = CommandLine.arguments.contains("--rare-bm25")
+
 func lists(_ query: String, queryVector: [Float]?, items: [MixedItem], vectors: [String: [Float]])
   -> RankedLists
 {
   let queryTokens = Tokenizer.tokenize(text: query)
   let tokens = items.map { $0.longText.map(Tokenizer.tokenize(text:)) }
-  let long = items.indices.filter { tokens[$0] != nil }
+  let longTokens = tokens.compactMap(\.self)
+  let longSets = longTokens.map(Set.init)
+  // As the registry: only a word that some long text has is a BM25 term.
+  let knownTokens = queryTokens.filter { word in longSets.contains { $0.contains(word) } }
+  let rareTokens = rareWords(knownTokens, in: longSets)
+  let bm25Tokens = rareBM25 && !rareTokens.isEmpty ? rareTokens : queryTokens
   let corpus = BM25Corpus(
-    queryTokens: queryTokens, documents: long.map { (tokens[$0]!.count, Set(tokens[$0]!)) })
+    queryTokens: bm25Tokens, documents: longTokens.map { ($0.count, Set($0)) })
   var result = RankedLists()
   result.dice = items.map { item in
     item.shortFields.map { Trigram.dice(query: query, target: $0) }.max() ?? 0
@@ -150,7 +170,7 @@ func lists(_ query: String, queryVector: [Float]?, items: [MixedItem], vectors: 
       guard let words = tokens[position] else { return nil }
       let frequency = Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +)
       let score = corpus.score(
-        weightedTermFrequency: frequency, documentLength: words.count, queryTokens: queryTokens)
+        weightedTermFrequency: frequency, documentLength: words.count, queryTokens: bm25Tokens)
       return score > 0 ? score : nil
     })
   if let queryVector {
@@ -209,7 +229,17 @@ let probes =
     }
   }
 
-let embedder = PooledEmbedder(ref: "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ")
+/// The embedder: the MLX model of the run of 2026-12-06, or the Core ML model
+/// after `--coreml-embedder`, for example the embedder of the hosts from the
+/// local cache.
+let embedder: PooledEmbedder = {
+  let arguments = CommandLine.arguments
+  if let index = arguments.firstIndex(of: "--coreml-embedder"), index + 1 < arguments.count {
+    return PooledEmbedder(
+      ref: ModelRef(arguments[index + 1]), pool: ModelPool(loader: CoreMLModelLoader()))
+  }
+  return PooledEmbedder(ref: "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ")
+}()
 let texts = Array(Set(catalog.map(\.block) + probes.map(\.text))).sorted()
 let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.embed(texts: texts)))
 
@@ -443,11 +473,36 @@ enum OrderKey: String {
   case rare = "I"
 }
 
-/// One form of the ranking: a trigram rule and an order key.
+/// The long value of an item, from its BM25 value and its cosine value.
+enum LongValue {
+  /// The mean over the long lists in use: the rule of 2026-12-06. A list that
+  /// does not rank the item gives 0.
+  case mean
+  /// The better one of the two values.
+  case better
+  /// The mean over only the lists that rank the item.
+  case rankedMean
+
+  /// The long value.
+  func value(bm25: Double?, cosine: Double?, longLists: Int) -> Double {
+    let ranked = [bm25, cosine].compactMap(\.self)
+    switch self {
+    case .mean:
+      return longLists == 0 ? 0 : ranked.reduce(0, +) / Double(longLists)
+    case .better:
+      return ranked.max() ?? 0
+    case .rankedMean:
+      return ranked.isEmpty ? 0 : ranked.reduce(0, +) / Double(ranked.count)
+    }
+  }
+}
+
+/// One form of the ranking: a trigram rule, an order key and a long value.
 struct Variant {
   let name: String
   let found: Found
   let key: OrderKey
+  var long: LongValue = .mean
 }
 
 let variants = [
@@ -455,6 +510,10 @@ let variants = [
   Variant(name: "S2, N", found: .lastLetter, key: .none),
   Variant(name: "S2, A", found: .lastLetter, key: .each),
   Variant(name: "S2, I", found: .lastLetter, key: .rare),
+  Variant(name: "S2, I, long: the better value", found: .lastLetter, key: .rare, long: .better),
+  Variant(
+    name: "S2, I, long: the mean of the lists that rank it", found: .lastLetter, key: .rare,
+    long: .rankedMean),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.
@@ -473,9 +532,9 @@ func order(
   let cosine = reciprocal(ranked.cosine, count: count)
   let longLists = queryVector == nil ? 1 : 2
   let values = items.indices.map { position in
-    Rule.kindBest.value(
-      short: short[position], dice: ranked.dice[position], bm25: bm25[position],
-      cosine: cosine[position], hasLong: items[position].longText != nil, longLists: longLists)
+    max(
+      short[position] ?? 0,
+      variant.long.value(bm25: bm25[position], cosine: cosine[position], longLists: longLists))
   }
   let queryWords = Set(Tokenizer.tokenize(text: query))
   let itemWords = items.map { item in
@@ -483,8 +542,7 @@ func order(
       .union(item.longText.map(Tokenizer.tokenize(text:)) ?? [])
   }
   let longTexts = items.compactMap { $0.longText.map { Set(Tokenizer.tokenize(text: $0)) } }
-  let rare = queryWords.filter { word in 2 * longTexts.count { $0.contains(word) } < longTexts.count
-  }
+  let rare = Set(rareWords(queryWords, in: longTexts))
   let hasEachWord = itemWords.map { queryWords.isSubset(of: $0) }
   let isFirst = items.indices.map { position -> Int in
     switch variant.key {

@@ -225,6 +225,17 @@ for condition in PrefixCondition.conditions(for: prefixes) {
     searchRanked.append((intent, page.hits.map(\.id)))
   }
   let embeddedTheIntentTexts = Set(embedder.embeddedQueryTexts) == Set(intents.map(\.text))
+  // The place of each paraphrase target in the two rankings, and the items before
+  // it in the search, for a reader of the log.
+  for ((intent, searchIDs), (_, cosineIDs)) in zip(searchRanked, cosineRanked)
+  where intent.kind == .paraphrase {
+    for target in intent.relevantIDs.sorted() {
+      let place = searchIDs.firstIndex(of: target).map { String($0 + 1) } ?? "-"
+      let cosinePlace = cosineIDs.firstIndex(of: target).map { String($0 + 1) } ?? "-"
+      let before = searchIDs.prefix { $0 != target }.prefix(cutoff).joined(separator: ", ")
+      log("\(condition.rawValue) | \(intent.text) | \(target) | search \(place) | cosine \(cosinePlace) | before: \(before)")
+    }
+  }
 
   let result = ConditionResult(
     condition: condition.rawValue, queryPrefix: queryPrefix, documentPrefix: documentPrefix,

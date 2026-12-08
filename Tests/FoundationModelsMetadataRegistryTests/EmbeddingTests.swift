@@ -132,7 +132,16 @@ struct EmbeddingTests {
 
     // First build: only `embeddedItem` exists, and its embed call
     // succeeds -- it now carries a real, reusable embedding.
-    let workingEmbedder = FakeEmbedder(vectorsByText: [query: [1, 0], embeddedItem.block: [1, 0]])
+    // The keyword query below has a real vector: a query vector of zeros has no
+    // meaning, and it made a cosine tie that the catalog order decided. Since the
+    // long value is the mean of the lists that RANK an item, an item that only the
+    // embedding ranks first is worth as much as a keyword first place, so that tie
+    // put `commit`, with no word of the query, first.
+    let keywordQuery = "release health"
+    let workingEmbedder = FakeEmbedder(vectorsByText: [
+      query: [1, 0], embeddedItem.block: [1, 0], keywordQuery: [0.6, 0.8],
+      unembeddedItem.block: [0, 1],
+    ])
     let priorIndex = await MetadataIndex.build(items: [embeddedItem], embedder: workingEmbedder)
     #expect(priorIndex.embedding(forID: "commit") != nil)
 
@@ -158,14 +167,12 @@ struct EmbeddingTests {
     #expect(cosineMatches.first?.id == "commit")
 
     // A keyword query aimed at the item that carried no embedding must
-    // still surface it through BM25 + trigram. The embed above
-    // gave that item a vector through `workingEmbedder`, which maps its
-    // unregistered block to the all-zero vector. That vector gives a real
-    // cosine of `0.0`, which ranks, but below the keyword match.
-    let keywordMatches = try await searcher.matches(intent: "release health", limit: 5)
+    // still surface it: the embed above gave that item its vector through
+    // `workingEmbedder`, and BM25 ranks it by the words of the query.
+    let keywordMatches = try await searcher.matches(intent: keywordQuery, limit: 5)
     let firstKeywordMatch = try #require(keywordMatches.first)
     #expect(firstKeywordMatch.id == "status")
-    #expect(firstKeywordMatch.rankSignals?.cosine == 0.0)
+    #expect(try #require(firstKeywordMatch.rankSignals?.bm25) > 0)
   }
 
   /// Bounded because the gate has no timeout of its own: an update that

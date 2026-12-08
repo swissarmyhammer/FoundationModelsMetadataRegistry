@@ -112,19 +112,38 @@ struct RetrievalScorerReferenceTests {
     let items = index.ids.compactMap { index.item(forID: $0) }
     let queryTokens = Tokenizer.tokenize(text: query)
     let tokens = items.map { Tokenizer.tokenize(text: $0.block) }
+    // BM25 reads the rare words of the query, or each word when none is rare.
+    // As in the scorer, only a word that some long text has counts, each one
+    // time, in the order of the query.
+    let longSets = tokens.filter { !$0.isEmpty }.map(Set.init)
+    var seen: Set<String> = []
+    let knownTokens = queryTokens.filter { word in
+      longSets.contains { $0.contains(word) } && seen.insert(word).inserted
+    }
+    let rareTokens = knownTokens.filter { word in
+      let frequency = longSets.count { $0.contains(word) }
+      return frequency + frequency < longSets.count
+    }
+    let bm25Tokens = rareTokens.isEmpty ? knownTokens : rareTokens
     let corpus = BM25Corpus(
-      queryTokens: queryTokens,
+      queryTokens: bm25Tokens,
       documents: tokens.filter { !$0.isEmpty }.map { ($0.count, Set($0)) })
     let shortMatch = ShortTextMatch(query: query)
     let trigram = items.map { item in
       ([item.id] + item.tags).map(shortMatch.score(of:)).max() ?? 0
     }
-    let bm25 = tokens.map { words in
-      words.isEmpty
-        ? 0
-        : corpus.score(
-          weightedTermFrequency: Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +),
-          documentLength: words.count, queryTokens: queryTokens)
+    // One term at a time, in the order of the query, as the scorer adds them.
+    // `BM25Corpus.score` adds the terms of one call in the order of a `Set`, which
+    // each process seeds at random, so a sum of many terms in one call can differ
+    // in its last bits from run to run, and swap two near-equal ranks.
+    let bm25 = tokens.map { words -> Double in
+      guard !words.isEmpty else { return 0 }
+      let frequency = Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +)
+      return bm25Tokens.reduce(0.0) { sum, token in
+        sum
+          + corpus.score(
+            weightedTermFrequency: frequency, documentLength: words.count, queryTokens: [token])
+      }
     }
     let cosine: [Double?] = items.map { item in
       queryVector.flatMap { vector in
@@ -137,8 +156,11 @@ struct RetrievalScorerReferenceTests {
     var long: [[Double]] = []
     if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
     if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }
+    // The long value is the mean over the lists that rank the item (a place
+    // gives a value above 0).
     let values = items.indices.map { position in
-      max(short[position], long.map { $0[position] }.reduce(0, +) / Double(max(1, long.count)))
+      let ranked = long.map { $0[position] }.filter { $0 > 0 }
+      return max(short[position], ranked.isEmpty ? 0 : ranked.reduce(0, +) / Double(ranked.count))
     }
     // A word is rare when fewer than one half of the long texts have it.
     let longTexts = tokens.filter { !$0.isEmpty }.map(Set.init)
@@ -202,6 +224,20 @@ struct RetrievalScorerReferenceTests {
         index, query: query, queryVector: vector,
         signals: [.bm25, .cosine], limit: 60)
     }
+  }
+
+  /// A word that no long text has is not a BM25 term: with only common words
+  /// besides it, BM25 reads each common word, as the scorer does.
+  @Test
+  func agreesWithTheReferenceForAnUnseenWordBesideCommonWords() {
+    let items = [
+      ParityItem(id: "cat", block: "the cat sleeps"),
+      ParityItem(id: "dog", block: "the dog runs"),
+      ParityItem(id: "bird", block: "the bird sings"),
+    ]
+    let index = MetadataIndex(items: items, onDiagnostic: { _ in })
+    Self.expectParity(
+      index, query: "the qwertyuiop", queryVector: nil, signals: SearchSignal.all, limit: 10)
   }
 
   @Test

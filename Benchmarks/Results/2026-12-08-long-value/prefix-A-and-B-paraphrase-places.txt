@@ -1,0 +1,10 @@
+no prefix | take back my last save in version control without rewriting history | gitRevert | search 4 | cosine 2 | before: gitStash, travelPackBag, fsDeleteFile
+no prefix | put my half-done edits away for later | gitStash | search 1 | cosine 1 | before: 
+no prefix | which directories take up the most storage | fsDiskUsage | search 1 | cosine 1 | before: 
+no prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 2 | cosine 1 | before: fsListDirectory
+no prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 1 | cosine 1 | before: 
+no prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+no prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 8 | cosine 1 | before: musicSetMetronome, musicChordChart, musicMixTracks, musicReadSheet, gitStash
+no prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 2 | cosine 1 | before: fsMoveFile
+no prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+no prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
