@@ -44,6 +44,10 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` and `conjuncts`.
+- `list:` (`PageList` of FoundationModelsExtras) of `search` and `searchGroups`: the identity
+  of the list. A cursor opens only the list that made it. A cursor of another list throws
+  `SearchCursorMismatch`, which is a `CodedError` with the code and the message of
+  `PageError.invalidCursor` (`INVALID_CURSOR`), the same as a list cursor.
 - `defaultQuery:` of a searcher.
 - `filter:` of `search` and `searchGroups`: a query that is only a test.
 - `SearchQuery.unknownKeys(in:parents:canSeeTarget:)`: the unknown keys of a query in a list

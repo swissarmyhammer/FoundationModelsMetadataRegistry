@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 import Testing
 
 @testable import FoundationModelsMetadataRegistry
@@ -31,14 +32,26 @@ struct QuerySearchTests {
     QueryItem("alpha", "no metadata and no date"),
   ]
 
-  /// The ids of a query.
-  static func ids(
-    _ text: String, limit: Int = limit, defaultQuery: String? = nil,
-    visible: (@Sendable (String) -> Bool)? = nil,
-  ) async throws -> [String] {
-    let searcher = MetadataSearcher(
+  /// A searcher with no embedder and no model.
+  ///
+  /// - Parameters:
+  ///   - items: the catalog. Defaults to `items`.
+  ///   - defaultQuery: the default query of the searcher, or `nil`.
+  /// - Returns: the searcher.
+  static func searcher(
+    items: [QueryItem] = items, defaultQuery: String? = nil
+  ) throws -> MetadataSearcher<QueryItem> {
+    MetadataSearcher(
       items: items, mode: .retrieval, defaultQuery: try defaultQuery.map(SearchQuery.gmt),
       onDiagnostic: { _ in })
+  }
+
+  /// The ids of a query.
+  static func ids(
+    _ text: String, items: [QueryItem] = items, limit: Int = limit,
+    defaultQuery: String? = nil, visible: (@Sendable (String) -> Bool)? = nil,
+  ) async throws -> [String] {
+    let searcher = try searcher(items: items, defaultQuery: defaultQuery)
     let page = try await searcher.search(
       query: .gmt(text), limit: limit, snippetLength: nil, visible: visible)
     return page.hits.map(\.id)
@@ -111,17 +124,11 @@ struct QuerySearchTests {
         "m1", "a message", ["updated": "2026-01-02"],
         references: [MetadataReference(noun: "session", id: "s1", role: "parent")]),
     ]
-    let searcher = MetadataSearcher(items: items, mode: .retrieval, onDiagnostic: { _ in })
-    func ids(_ text: String) async throws -> [String] {
-      try await searcher.search(query: .gmt(text), limit: Self.limit, snippetLength: nil)
-        .hits.map(\.id)
-    }
+    #expect(try await Self.ids("@s1", items: items) == ["m1"])
+    #expect(try await Self.ids("^s1", items: items) == ["s1"])
+    #expect(try await Self.ids("@s1 || ^s1", items: items) == ["m1", "s1"])
 
-    #expect(try await ids("@s1") == ["m1"])
-    #expect(try await ids("^s1") == ["s1"])
-    #expect(try await ids("@s1 || ^s1") == ["m1", "s1"])
-
-    let page = try await searcher.searchGroups(
+    let page = try await Self.searcher(items: items).searchGroups(
       query: .gmt("@s1"), limit: Self.limit, hitsPerGroup: Self.limit, snippetLength: nil)
     #expect(page.groups.map(\.parent?.id) == ["s1"])
     #expect(page.groups.map { $0.hits.map(\.id) } == [["m1"]])
@@ -138,7 +145,7 @@ struct QuerySearchTests {
 
   @Test
   func aTermWhoseKeyNoItemHasIsATestAndThePageNamesTheKey() async throws {
-    let searcher = MetadataSearcher(items: Self.items, mode: .retrieval, onDiagnostic: { _ in })
+    let searcher = try Self.searcher()
     func page(_ text: String, visible: (@Sendable (String) -> Bool)? = nil) async throws
       -> SearchPage<QueryItem>
     {
@@ -166,12 +173,9 @@ struct QuerySearchTests {
   ])
   func aSigilIsNeverAPlainWord(text: String, expected: [String]) async throws {
     // No item has a tag or a cross reference, and one item has the word.
-    let searcher = MetadataSearcher(
-      items: [QueryItem("a", "a test of login"), QueryItem("b", "other")], mode: .retrieval,
-      onDiagnostic: { _ in })
+    let items = [QueryItem("a", "a test of login"), QueryItem("b", "other")]
 
-    let page = try await searcher.search(query: .gmt(text), limit: Self.limit, snippetLength: nil)
-    #expect(page.hits.map(\.id) == expected)
+    #expect(try await Self.ids(text, items: items) == expected)
   }
 
   // MARK: - Default query, access and limit
@@ -215,14 +219,16 @@ struct QuerySearchTests {
 
   // MARK: - Pages
 
-  @Test(arguments: ["login", "not:archived", "metadata || #bug"])
-  func thePagesTogetherAreTheWholeResult(text: String) async throws {
-    let searcher = MetadataSearcher(items: Self.items, mode: .retrieval, onDiagnostic: { _ in })
+  /// With a list or with no list, the pages give the whole result one time.
+  @Test(arguments: ["login", "not:archived", "metadata || #bug"], [nil, "board-a"])
+  func thePagesTogetherAreTheWholeResult(text: String, board: String?) async throws {
+    let list = board.map { PageList("searchTasks", parts: [$0]) }
+    let searcher = try Self.searcher()
     var ids: [String] = []
     var cursor: SearchCursor?
     repeat {
       let page = try await searcher.search(
-        query: .gmt(text), limit: 2, snippetLength: nil, cursor: cursor)
+        query: .gmt(text), limit: 2, snippetLength: nil, cursor: cursor, list: list)
       #expect(page.hits.count == 2 || page.next == nil)
       ids += page.hits.map(\.id)
       cursor = try page.next.map { try #require(SearchCursor($0.description)) }
@@ -234,7 +240,7 @@ struct QuerySearchTests {
 
   @Test
   func aCursorOfAnotherSearchIsAnError() async throws {
-    let searcher = MetadataSearcher(items: Self.items, mode: .retrieval, onDiagnostic: { _ in })
+    let searcher = try Self.searcher()
     let cursor = try #require(
       try await searcher.search(query: .gmt("#bug"), limit: 1, snippetLength: nil).next)
 
@@ -246,6 +252,37 @@ struct QuerySearchTests {
         query: .gmt("#bug"), limit: 1, hitsPerGroup: 1, snippetLength: nil, cursor: cursor)
     }
     #expect(SearchCursor("no cursor") == nil)
+  }
+
+  /// A cursor opens only the list that made it, so two boards with the same
+  /// query do not share cursors (the identity of the list, `PageList`).
+  @Test
+  func aCursorOfAnotherListIsAnError() async throws {
+    let searcher = try Self.searcher()
+    let board = PageList("searchTasks", parts: ["board-a"])
+    let cursor = try #require(
+      try await searcher.search(
+        query: .gmt("#bug"), limit: 1, snippetLength: nil, list: board
+      ).next)
+
+    let error = await #expect(throws: SearchCursorMismatch.self) {
+      try await searcher.search(
+        query: .gmt("#bug"), limit: 1, snippetLength: nil, cursor: cursor,
+        list: PageList("searchTasks", parts: ["board-b"]))
+    }
+    await #expect(throws: SearchCursorMismatch.self) {
+      try await searcher.search(query: .gmt("#bug"), limit: 1, snippetLength: nil, cursor: cursor)
+    }
+    await #expect(throws: SearchCursorMismatch.self) {
+      try await searcher.searchGroups(
+        query: .gmt("#bug"), limit: 1, hitsPerGroup: 1, snippetLength: nil, cursor: cursor,
+        list: board)
+    }
+    let next = try await searcher.search(
+      query: .gmt("#bug"), limit: 1, snippetLength: nil, cursor: cursor, list: board)
+    #expect(!next.hits.isEmpty)
+    #expect(error?.code == PageError.invalidCursor.code)
+    #expect(error?.message == PageError.invalidCursor.message)
   }
 
   /// The exact JSON shows that the keys are sorted. A comparison of two texts
@@ -342,9 +379,7 @@ struct QuerySearchTests {
 
   @Test
   func theSearchWithAnIntentKeepsItsOrderAndReadsNoQuery() async throws {
-    let searcher = MetadataSearcher(
-      items: Self.items, mode: .retrieval, defaultQuery: try .gmt("not:archived"),
-      onDiagnostic: { _ in })
+    let searcher = try Self.searcher(defaultQuery: "not:archived")
 
     let matches = try await searcher.matches(intent: "login", limit: Self.limit)
     let page = try await searcher.search(

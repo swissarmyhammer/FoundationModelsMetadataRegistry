@@ -1,8 +1,10 @@
 import CryptoKit
 import Foundation
+import FoundationModelsExtras
+import Logging
 
-/// The place of the next page of a search. It is valid only for the query and
-/// the kind of search that made it.
+/// The place of the next page of a search. It is valid only for the query, the
+/// filter, the kind of search and the list (`PageList`) that made it.
 ///
 /// The text of a cursor (`description`) is opaque. Give it to a client, and
 /// make the cursor again with `init(_:)`.
@@ -50,8 +52,14 @@ public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertib
 
   /// The text of the cursor. Two equal cursors have the same text.
   public var description: String {
-    // A cursor has only text, numbers and bytes, so it always encodes.
-    (try? Self.encoder().encode(self).base64EncodedString()) ?? ""
+    // A cursor has only text, numbers and bytes, so it always encodes. A
+    // failure is a defect: it stops a debug build and is logged.
+    guard let text = try? Self.encoder().encode(self).base64EncodedString() else {
+      assertionFailure("A search cursor did not encode.")
+      RegistryTelemetry.makeLogger().error("A search cursor did not encode; it has no text.")
+      return ""
+    }
+    return text
   }
 
   /// An encoder that gives the same bytes for the same value. With no sorted
@@ -68,22 +76,33 @@ public struct SearchCursor: Sendable, Hashable, Codable, LosslessStringConvertib
   ///   - query: the query.
   ///   - filter: the filter of the search, or `nil`.
   ///   - isGrouped: whether the search groups its matches.
+  ///   - list: the identity of the list of the search, or `nil`.
   /// - Returns: the digest.
   /// - Throws: an error of the encoder.
-  static func fingerprint(of query: SearchQuery, filter: SearchQuery?, isGrouped: Bool) throws
-    -> Data
-  {
+  static func fingerprint(
+    of query: SearchQuery, filter: SearchQuery?, isGrouped: Bool, list: PageList?
+  ) throws -> Data {
     let encoder = encoder()
     var hash = SHA256()
     hash.update(data: try encoder.encode(query))
     hash.update(data: try encoder.encode(filter))
     hash.update(data: try encoder.encode(isGrouped))
+    hash.update(data: try encoder.encode(list?.key))
     return Data(hash.finalize())
   }
 }
 
-/// A cursor of another query, or of another kind of search.
-public struct SearchCursorMismatch: Error, Sendable, Hashable, LocalizedError {
+/// A cursor of another query, another filter, another kind of search, or
+/// another list. It is a `CodedError` with the code of
+/// `PageError.invalidCursor`, so a search cursor and a list cursor give one
+/// code to the caller.
+public struct SearchCursorMismatch: Error, Sendable, Hashable, LocalizedError, CodedError {
   /// The problem.
-  public var errorDescription: String? { "The cursor is not a cursor of this query." }
+  public var errorDescription: String? { message }
+
+  /// The code of `PageError.invalidCursor`: `INVALID_CURSOR`.
+  public var code: String { PageError.invalidCursor.code }
+
+  /// The message of `PageError.invalidCursor`.
+  public var message: String { PageError.invalidCursor.message }
 }
