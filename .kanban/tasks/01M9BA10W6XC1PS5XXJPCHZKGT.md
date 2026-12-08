@@ -20,8 +20,12 @@ comments:
   id: 01m9bcd8j2kqhm5a49mthbb1jy
   text: 'Registry part 1, step 1: main 7dcd617 `SearchQuery.asksForTrash` (public; the rule of the searcher refusal). 488 tests pass; review 0 findings. Left: `SearchHit.row(noun:)` (waits for Extras types), searchPage total (waits for Extras Page.total).'
   timestamp: 2026-12-08T17:49:47.970414+00:00
-position_column: todo
-position_ordinal: '8680'
+- actor: claude-code
+  id: 01m9bm1shk4n9z1a6wtfm1cm8h
+  text: 'Registry part 1 is complete: 7dcd617 `SearchQuery.asksForTrash`; c9c88a9 `searchPage` gives `Page.total` (and PageError.invalidCursor); 1acf5ae `SearchHit.row(noun:)` (Extras SearchRow 376065e). 500 tests pass; review 0 findings. Parts 2-4 belong to the packages (rows + total with their step 3; Multitool root field after M5; TestudoApp sections UI after step 5).'
+  timestamp: 2026-12-08T20:03:20.755803+00:00
+position_column: done
+position_ordinal: e180
 title: 'Design: one search over all nouns for the app (Spotlight sections)'
 ---
 ## What
