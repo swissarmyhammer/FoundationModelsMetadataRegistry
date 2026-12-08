@@ -36,6 +36,13 @@ extension SearchQuery {
     return parts.filter { named.isDisjoint(with: Self.keys(of: $0)) }
   }
 
+  /// Whether the query asks for the Trash: a term names `trashed` in another
+  /// form than a plain `not:trashed`. A searcher made with a plural refuses such
+  /// a search with `.trashIsAList`. A composer that searches many nouns tests it
+  /// one time, before it asks a noun, so that it refuses one time
+  /// (`Trash.searchCorrective(nouns:)`). The rule is the one of the searcher.
+  public var asksForTrash: Bool { trashTerm != nil }
+
   /// The first term that asks for the Trash: a term that names `trashed` in
   /// another form than a plain `not:trashed`, which is the default of each
   /// catalog. `nil` when no term asks for it.

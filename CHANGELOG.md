@@ -26,7 +26,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `nouns:` of each `MetadataSearcher` initializer: the plural of the items of the catalog. A
   searcher with a plural refuses a `search` or a `searchGroups` whose query or filter asks for
   the Trash: it throws `SearchQueryError` with the new problem `.trashIsAList(corrective:)`.
-  A plain `not:trashed` does not ask for it. `SearchPage.namesTrash` and
+  A plain `not:trashed` does not ask for it. `SearchQuery.asksForTrash` gives the same test, for
+  a composer that searches many nouns and refuses one time. `SearchPage.namesTrash` and
   `SearchGroupPage.namesTrash` report it for a searcher with no plural. A list filter is never
   refused.
 - Each catalog hides an item in the Trash by default: the registry adds `not:trashed` to

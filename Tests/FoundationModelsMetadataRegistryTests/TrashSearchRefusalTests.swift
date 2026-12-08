@@ -47,6 +47,7 @@ import Testing
     "!not:trashed",
   ])
   func aSearchThatAsksForTheTrashIsRefused(query: String) async throws {
+    #expect(try SearchQuery.gmt(query).asksForTrash)
     #expect(try await Self.refusal(query) == Self.corrective)
     #expect(try await Self.refusal(query, grouped: true) == Self.corrective)
   }
@@ -58,6 +59,7 @@ import Testing
 
   @Test(arguments: ["note", "not:trashed", "note not:trashed"])
   func notTrashedIsTheDefaultAndIsNotRefused(query: String) async throws {
+    #expect(try !SearchQuery.gmt(query).asksForTrash)
     #expect(try await Self.refusal(query) == nil)
     #expect(try await Self.searcher(nouns: "notes").ids(query) == ["live"])
   }
