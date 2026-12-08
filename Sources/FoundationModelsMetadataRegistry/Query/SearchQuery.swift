@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 
 /// A parsed search query. `QUERY.md` at the root of this package is the one
 /// definition of its syntax.
@@ -159,16 +160,38 @@ public struct SearchQueryError: Error, Sendable, Hashable {
 
 extension SearchQueryError: LocalizedError {
   /// The problem, with the part of the query and a correct form.
+  ///
+  /// The text is one line: the part of the query is a JSON string, so a line
+  /// break or a quote in it is escaped, and the text of a caller cannot start a
+  /// line of an answer.
   public var errorDescription: String? {
-    switch problem {
+    let part = Self.quoted(term)
+    return switch problem {
     case .empty: "The query has no term."
-    case .missingTerm: "A term is missing at '\(term)'."
+    case .missingTerm: "A term is missing at \(part)."
     case .unclosedGroup: "The group that starts at character \(position.lowerBound) has no ')'."
     case .unmatchedClose: "The ')' at character \(position.lowerBound) has no '('."
-    case .missingValue: "'\(term)' has no value."
-    case .wrongDate: "'\(term)' has a wrong date. Write a date as YYYY-MM-DD."
-    case .reversedRange: "The range of '\(term)' ends before it starts."
+    case .missingValue: "\(part) has no value."
+    case .wrongDate: "\(part) has a wrong date. Write a date as YYYY-MM-DD."
+    case .reversedRange: "The range of \(part) ends before it starts."
     case .trashIsAList(let corrective): corrective
     }
+  }
+
+  /// A part of the query as a JSON string: in double quotes, with each quote,
+  /// backslash and control character escaped.
+  ///
+  /// - Parameter text: The part of the query.
+  /// - Returns: The JSON string.
+  static func quoted(_ text: String) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    // A String always encodes; a failure is a defect and stops a debug build.
+    guard let data = try? encoder.encode(text), let json = String(data: data, encoding: .utf8) else {
+      assertionFailure("A part of a query did not encode as JSON.")
+      RegistryTelemetry.makeLogger().error("A part of a query did not encode as JSON; the empty text stands.")
+      return "\"\""
+    }
+    return json
   }
 }

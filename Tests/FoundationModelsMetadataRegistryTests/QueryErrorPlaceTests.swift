@@ -29,6 +29,24 @@ import Testing
         + " The place in the query is \(error.position.lowerBound)..\(error.position.upperBound).")
   }
 
+  /// The part of the query is a JSON string, so a line break or a quote in it
+  /// does not start a line of an answer (the line rule of the `sessions` tool of
+  /// FoundationModelsMultitool).
+  @Test(arguments: ["after:\"2026\n-13\"", "after:\"a \\\" b\""])
+  func theMessageIsOneLineWithTheTermAsAJSONString(text: String) throws {
+    let error = try SearchQueryTests.error(of: text)
+    let message = try #require(error.errorDescription)
+
+    #expect(!message.contains("\n"), "message: \(message)")
+    #expect(message.contains(SearchQueryError.quoted(error.term)), "message: \(message)")
+  }
+
+  @Test func aTermIsQuotedAsAJSONString() {
+    #expect(SearchQueryError.quoted("a\nb") == #""a\nb""#)
+    #expect(SearchQueryError.quoted(#"say "hi""#) == #""say \"hi\"""#)
+    #expect(SearchQueryError.quoted("a/b") == #""a/b""#)
+  }
+
   @Test func anEmptyQueryHasNoPlace() throws {
     let error = try SearchQueryTests.error(of: "   ")
 
