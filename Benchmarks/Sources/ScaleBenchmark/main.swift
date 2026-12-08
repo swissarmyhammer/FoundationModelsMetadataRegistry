@@ -64,7 +64,6 @@ func median(_ values: [Double]) -> Double {
   return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
 }
 
-
 // The child mode: start one searcher from the stored catalog in `folder`,
 // in a fresh process, and print the time of the start, the resident memory,
 // the count of items with a vector, and the count of texts embedded.

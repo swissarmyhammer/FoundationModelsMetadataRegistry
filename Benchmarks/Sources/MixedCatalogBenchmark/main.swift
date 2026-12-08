@@ -423,7 +423,6 @@ print("| query | field | \(Found.allCases.map(\.rawValue).joined(separator: " | 
 print("|---|---|\(String(repeating: "---|", count: Found.allCases.count))")
 for (query, field) in cases {
   let cells = Found.allCases.map { found -> String in
-    let passes = found.passes(queryWords: Tokenizer.tokenize(text: query), field: field)
     return shortScore(found, query, field) > 0 ? "yes" : "no"
   }
   print("| `\(query)` | `\(field)` | \(cells.joined(separator: " | ")) |")

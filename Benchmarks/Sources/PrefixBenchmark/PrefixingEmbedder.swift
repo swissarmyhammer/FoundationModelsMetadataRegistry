@@ -67,7 +67,16 @@ final class PrefixingEmbedder: PooledEmbedding, Sendable {
 
   /// The prefix of the phase now.
   private var currentPrefix: String {
-    state.withLock { $0.isQueryPhase ? queryPrefix : documentPrefix }
+    state.withLock { prefix(for: $0) }
+  }
+
+  /// The one rule of the prefix: the query prefix in the query phase, else the
+  /// document prefix.
+  ///
+  /// - Parameter state: the state of the phase.
+  /// - Returns: the prefix.
+  private func prefix(for state: State) -> String {
+    state.isQueryPhase ? queryPrefix : documentPrefix
   }
 
   func embed(texts: [String]) async throws -> [[Float]] {
@@ -77,7 +86,7 @@ final class PrefixingEmbedder: PooledEmbedding, Sendable {
       } else {
         state.documentTexts += texts
       }
-      return state.isQueryPhase ? queryPrefix : documentPrefix
+      return prefix(for: state)
     }
     return try await base.embed(texts: texts.map { prefix + $0 })
   }
