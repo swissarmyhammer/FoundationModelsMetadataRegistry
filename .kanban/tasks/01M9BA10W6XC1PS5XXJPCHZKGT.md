@@ -16,6 +16,10 @@ comments:
   id: 01m9banhj3ekjwj2ppnhgj60bw
   text: 'Extras agreed part 1: SearchRow, SearchSection, SectionError, SearchResult as Swift structs + one SDL/Graphiti generator, first (after its current lane). The search page total is the shared nullable `Page.total`, on Extras branch page-total, later (golden window with ModelOperationName). Registry: `SearchHit.row(noun:)` waits for the types; searchPage total waits for Page.total; `SearchQuery.asksForTrash` can go now.'
   timestamp: 2026-12-08T17:19:22.179554+00:00
+- actor: claude-code
+  id: 01m9bcd8j2kqhm5a49mthbb1jy
+  text: 'Registry part 1, step 1: main 7dcd617 `SearchQuery.asksForTrash` (public; the rule of the searcher refusal). 488 tests pass; review 0 findings. Left: `SearchHit.row(noun:)` (waits for Extras types), searchPage total (waits for Extras Page.total).'
+  timestamp: 2026-12-08T17:49:47.970414+00:00
 position_column: todo
 position_ordinal: '8680'
 title: 'Design: one search over all nouns for the app (Spotlight sections)'
