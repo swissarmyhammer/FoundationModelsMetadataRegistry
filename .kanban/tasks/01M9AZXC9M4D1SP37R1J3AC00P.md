@@ -10,8 +10,16 @@ comments:
   id: 01m9b2q6t2zm8qdehv0q7fjz6v
   text: 'Extras main c92d66f (now cd1567f) has the public `Page.init(items:nextCursor:cursors:unknownKeys:)`: cursors required, one for each item, a precondition on the counts, unknownKeys default []. Unblocked. Start after Search 7 merges: move the Extras pin to cd1567f or later.'
   timestamp: 2026-12-08T15:00:28.098726+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m9b9apqskjqc0n9z70r7b6hg
+  text: |-
+    ### commit — changed
+    - evidence: main e747f4b feat: searchPage gives a search as the standard Page of Extras; d13c18c (review fix: no duplicate list-cursor test). 488 tests pass on Extras 5779b00 (needs Extras c92d66f or later for the public Page.init).
+    - Form: `searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:) -> Page<SearchHit<Item>>`; `page.map(\.item)` gives Page<Item>. It takes first/after, not PageRequest, because PageRequest throws for a text that is not an Extras PageCursor. A text that is not a search cursor, or a cursor of another query/filter/list: SearchCursorMismatch (INVALID_CURSOR). first below 1: PageError.pageSizeBelowOne. A cursor after each hit, so cursor(afterShowing:) works.
+    - Worktree removed (LOW DISK order).
+  timestamp: 2026-12-08T16:55:58.457999+00:00
+position_column: done
+position_ordinal: dc80
 title: 'searchPage: a search as the standard Page of Extras'
 ---
 ## What
