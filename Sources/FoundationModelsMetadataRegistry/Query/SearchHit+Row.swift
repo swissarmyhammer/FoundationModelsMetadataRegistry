@@ -12,7 +12,9 @@ extension SearchHit {
   ///   no snippet.
   /// - The matched keys are `matchedKeys`.
   ///
-  /// - Parameter noun: the noun of the section, for example `skills`.
+  /// - Parameter noun: the SINGULAR noun of the tool's noun table, for
+  ///   example `skill`, `session` or `mcp server`: the noun of the section, and
+  ///   the word of the `nouns:` argument of the unified search.
   /// - Returns: the row.
   public func row(noun: String) -> SearchRow {
     SearchRow(

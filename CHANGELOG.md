@@ -56,7 +56,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchHit.row(noun:)`: the one row of the unified search (`SearchRow` of
   FoundationModelsExtras 376065e or later): the id, the noun, a title (the `name`, else the
   first line of the block that is not blank, else the id), the snippet text and the matched
-  keys. Each noun gives the `rows` of its standard search page with it.
+  keys. Each noun gives the `rows` of its standard search page with it. The noun is the
+  SINGULAR noun of the tool's noun table (`skill`, `session`, `mcp server`).
 - `SearchHit.matchedKeys`: the metadata keys that made the item a match (each passed test of
   the query or the filter, and each short text that a word of the query finds).
   `SearchPage.total` and `SearchGroupPage.total`: the count of the matches of this page and of

@@ -18,14 +18,14 @@ struct SearchHitRowTests {
   ) async throws -> SearchRow {
     let page = try await QuerySearchTests.searcher(items: items).search(
       query: .gmt(query), limit: QuerySearchTests.limit, snippet: snippet)
-    return try #require(page.hits.first { $0.id == id }).row(noun: "notes")
+    return try #require(page.hits.first { $0.id == id }).row(noun: "note")
   }
 
   @Test func theRowHasTheIdTheNounTheNameAndTheMatchedKeys() async throws {
     let row = try await Self.row("deploy", id: "plan")
 
     #expect(row.id == ToolkitID("plan"))
-    #expect(row.noun == "notes")
+    #expect(row.noun == "note")
     #expect(row.title == "Deploy plan")
     #expect(row.matchedKeys == ["name"])
     #expect(row.snippet == nil)
