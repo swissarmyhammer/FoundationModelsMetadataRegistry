@@ -516,6 +516,12 @@ enum ShortValue {
   /// Candidate 1b: the mean over the trigram list and the cosine list, over the
   /// lists that rank the item.
   case meanWithCosine
+  /// Candidate 1c: the value of the place for a find with a whole word of the
+  /// query as a word of a short field; for each other find, the value of 1b.
+  case wholeWordOrMeanWithCosine
+  /// Candidate 1c-dice: the value of the place for a find with a whole word of
+  /// the query as a word of a short field; for each other find, the Dice value.
+  case wholeWordOrDice
 }
 
 /// What decides at the same value.
@@ -575,6 +581,15 @@ let variants = [
   Variant(
     name: "1b+2a: 1b, and each list one time in the evidence", found: .lastLetter, key: .rare,
     long: .rankedMeanOrCosine, short: .meanWithCosine, tie: .evidenceOnce),
+  Variant(
+    name: "1c: main, short value: place for a whole word, else 1b", found: .lastLetter,
+    key: .rare, long: .rankedMeanOrCosine, short: .wholeWordOrMeanWithCosine, tie: .evidence),
+  Variant(
+    name: "1c+2a: 1c, and each list one time in the evidence", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, short: .wholeWordOrMeanWithCosine, tie: .evidenceOnce),
+  Variant(
+    name: "1c-dice: main, short value: place for a whole word, else Dice", found: .lastLetter,
+    key: .rare, long: .rankedMeanOrCosine, short: .wholeWordOrDice, tie: .evidence),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.
@@ -592,22 +607,35 @@ func order(
   let bm25 = reciprocal(ranked.bm25, count: count)
   let cosine = reciprocal(ranked.cosine, count: count)
   let longLists = queryVector == nil ? 1 : 2
+  let queryWords = Set(Tokenizer.tokenize(text: query))
+  // Candidates 1c and 1c-dice: whether a word of the query is a word of a short field.
+  let hasWholeWord = items.map { item in
+    item.shortFields.contains { !queryWords.isDisjoint(with: Tokenizer.tokenize(text: $0)) }
+  }
   // The values of this program are the values of the registry over `RRF.k`.
   let shortList = items.indices.map { position -> Double? in
     short[position].map { value in
       switch variant.short {
-      case .place, .meanWithCosine: value
+      case .place, .meanWithCosine, .wholeWordOrMeanWithCosine: value
       case .placeTimesDice: value * ranked.dice[position]
       case .dice: ranked.dice[position] / RRF.k
+      case .wholeWordOrDice: hasWholeWord[position] ? value : ranked.dice[position] / RRF.k
       }
     }
   }
-  let shortKind = variant.short == .meanWithCosine ? [shortList, cosine] : [shortList]
-  let shortSum = items.indices.map { position in
-    shortKind.compactMap { $0[position] }.reduce(0, +)
+  // The lists of the short kind of each item.
+  let shortKind = items.indices.map { position -> [Double?] in
+    let withCosine =
+      switch variant.short {
+      case .meanWithCosine: true
+      case .wholeWordOrMeanWithCosine: shortList[position] != nil && !hasWholeWord[position]
+      default: false
+      }
+    return withCosine ? [shortList[position], cosine[position]] : [shortList[position]]
   }
+  let shortSum = shortKind.map { $0.compactMap(\.self).reduce(0, +) }
   let shortValue = items.indices.map { position -> Double in
-    let lists = shortKind.count { $0[position] != nil }
+    let lists = shortKind[position].count { $0 != nil }
     return lists == 0 ? 0 : shortSum[position] / Double(lists)
   }
   let values = items.indices.map { position in
@@ -624,7 +652,6 @@ func order(
     case .cosine: c
     }
   }
-  let queryWords = Set(Tokenizer.tokenize(text: query))
   let itemWords = items.map { item in
     Set(item.shortFields.flatMap(Tokenizer.tokenize(text:)))
       .union(item.longText.map(Tokenizer.tokenize(text:)) ?? [])
