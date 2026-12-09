@@ -40,8 +40,9 @@ public struct RetrievalExplanation: Sendable {
     /// The fused value: the best value of the kinds.
     public let value: Double
 
-    /// The sum of the values of the item over each list. At the same value, the
-    /// item with more evidence is first.
+    /// The sum of the kind sums: the trigram value, plus the BM25 and cosine
+    /// values, plus the cosine value again. So the cosine value counts two
+    /// times. At the same value, the item with more evidence is first.
     public let evidence: Double
 
     /// The value of the short kind (the trigram list), or 0.
@@ -87,8 +88,9 @@ public struct RetrievalExplanation: Sendable {
   /// The terms of the query that some long text has, with their IDF.
   public let terms: [Term]
 
-  /// The rare words of the query: the key that puts an item first. Empty when no
-  /// item is first.
+  /// The rare words of the query: the key that puts an item first, in
+  /// alphabetical order, so that the same query gives the same text in each
+  /// run. Empty when no item is first.
   public let rareWords: [String]
 
   /// Each ranked item, in the fused order.
@@ -161,7 +163,7 @@ extension RetrievalScorer {
         terms: ranking.terms.map {
           RetrievalExplanation.Term(text: lexicon.terms[Int($0.id)], idf: $0.idf)
         },
-        rareWords: (ranking.rareIDs ?? []).map { lexicon.terms[Int($0)] }, rows: rows)
+        rareWords: (ranking.rareIDs ?? []).map { lexicon.terms[Int($0)] }.sorted(), rows: rows)
     }
   }
 }

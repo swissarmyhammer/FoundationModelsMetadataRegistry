@@ -55,6 +55,18 @@ struct RetrievalExplanationTests {
     #expect(row.value == max(row.shortValue, row.longValue, row.meaningValue))
   }
 
+  /// The rare words come from a set, whose order changes from run to run. The
+  /// explanation sorts them, so the same query gives the same text in each run.
+  @Test func theRareWordsAreInAlphabeticalOrder() async throws {
+    let searcher = await Self.searcher()
+
+    let explanation = await searcher.explainRetrieval(
+      query: try .gmt("version chores prepares internal"))
+
+    #expect(explanation.rareWords.count > 1)
+    #expect(explanation.rareWords == explanation.rareWords.sorted())
+  }
+
   @Test func aQueryWithOnlyTestsHasNoRow() async throws {
     let searcher = await Self.searcher()
 
