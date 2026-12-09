@@ -239,7 +239,7 @@ struct SearchQueryTests {
   }
 
   @Test(arguments: [
-    "search and replace", "not found", "now or later", "AND gate", "retry or #bug", "#bug and",
+    "search and replace", "not found", "now or later", "AND gate", "retry or #bug", "#bug and gate",
   ])
   func anOperatorWordBesideAPlainWordIsAPlainWord(text: String) throws {
     let expected = text.split(separator: " ").map { part in
@@ -251,13 +251,13 @@ struct SearchQueryTests {
 
   // MARK: - Errors
 
-  @Test(arguments: ["", "   ", "-", "\"\""])
+  @Test(arguments: ["", "   ", "-", "\"\"", "!", "||", "(", "after:"])
   func aQueryWithNoTermIsAnError(text: String) throws {
     #expect(try Self.error(of: text).problem == .empty)
   }
 
   @Test(arguments: [
-    ("#a &&", "&&", 3), ("|| #a", "||", 0), ("#a || && #b", "&&", 6), ("!", "!", 0),
+    ("#a && || #b", "||", 6), ("|| #a", "||", 0), ("#a || && #b", "&&", 6), ("! || #a", "||", 2),
     ("#a ()", "(", 3),
   ])
   func aMissingTermNamesTheOperator(text: String, term: String, start: Int) throws {
@@ -269,18 +269,40 @@ struct SearchQueryTests {
   }
 
   @Test
-  func aGroupNeedsItsTwoEnds() throws {
-    #expect(
-      try Self.error(of: "#a (#b")
-        == SearchQueryError(problem: .unclosedGroup, term: "(", position: 3..<4))
+  func aCloseNeedsAnOpen() throws {
     #expect(
       try Self.error(of: "#a )")
         == SearchQueryError(problem: .unmatchedClose, term: ")", position: 3..<4))
   }
 
+  /// The end of a text that a person still types (QUERY.md, "The errors").
+  @Test(arguments: [
+    ("retry ||", "retry"), ("retry &&", "retry"), ("retry -", "retry"), ("retry !", "retry"),
+    ("retry after:", "retry"), ("retry (", "retry"), ("retry (#bug", "retry (#bug)"),
+    ("retry ((#bug || #ui", "retry ((#bug || #ui))"), ("retry (#bug ||", "retry (#bug)"),
+    ("#bug or", "#bug"), ("#bug OR", "#bug"), ("#bug not", "#bug"), ("plan -(", "plan"),
+    ("plan ( ||", "plan"), ("plan (#bug || -", "plan (#bug)"),
+  ])
+  func theEndOfATypedTextIsComplete(text: String, same: String) throws {
+    #expect(try SearchQuery(parsing: text, timeZone: Self.zone) == SearchQuery(parsing: same, timeZone: Self.zone))
+  }
+
+  @Test func aWordOrAKeyThatIsNotOfTheSyntaxStaysAWordAtTheEnd() throws {
+    #expect(try Self.parse("plan or") == .and([Self.word("plan"), Self.word("or")]))
+    #expect(try Self.parse("plan error:").terms.map(\.text) == ["plan", "error:"])
+  }
+
+  @Test func anErrorInTheMiddleKeepsItsPlaceWhenAGroupIsOpenAtTheEnd() throws {
+    let error = try Self.error(of: "(a || ) (b")
+
+    #expect(error.problem == .missingTerm)
+    #expect(error.term == "||")
+    #expect(error.position == 3..<5)
+  }
+
   @Test(arguments: ["after:", "before:", "created:", "updated:", "is:", "not:"])
   func aKeyOfTheSyntaxNeedsAValue(term: String) throws {
-    let error = try Self.error(of: "retry \(term)")
+    let error = try Self.error(of: "retry \(term) more")
 
     #expect(error.problem == .missingValue)
     #expect(error.term == term)

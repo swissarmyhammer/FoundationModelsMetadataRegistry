@@ -40,7 +40,7 @@ import Testing
   }
 
   @Test func aBadFilterThrowsTheOneCodeAndItsMessage() throws {
-    let error = try #require(throws: SearchQueryError.self) { try Self.ids(filter: "(red") }
+    let error = try #require(throws: SearchQueryError.self) { try Self.ids(filter: "red ) blue") }
 
     #expect(error.code == "INVALID_QUERY")
     #expect(SearchQueryError.code == "INVALID_QUERY")

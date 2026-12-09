@@ -28,7 +28,7 @@ struct SearchQueryParser {
   static func expression(of text: String, timeZone: TimeZone) throws(SearchQueryError)
     -> SearchQuery.Expression
   {
-    let tokens = resolvingWordOperators(try SearchQueryScanner.tokens(of: text))
+    let tokens = finishingTheEnd(resolvingWordOperators(try SearchQueryScanner.tokens(of: text)))
     guard !tokens.isEmpty else {
       throw SearchQueryError(problem: .empty, term: "", position: 0..<0)
     }
@@ -40,6 +40,47 @@ struct SearchQueryParser {
   private init(tokens: [SearchQueryToken], calendar: Calendar) {
     self.tokens = tokens
     self.calendar = calendar
+  }
+
+  // MARK: - The end of a text that a person types
+
+  /// The tokens of a text that a person still types, made complete at the END
+  /// of the text only (QUERY.md, "The errors"). So a list does not go empty
+  /// only because the person still types.
+  ///
+  /// At the end, these tokens are ignored: an operator with no term after it
+  /// (`plan ||`), a word operator after a structured term (`#bug or`), a `(`
+  /// with nothing after it, and a key of the syntax with no value (`after:`).
+  /// Then each `(` that is still open closes, as an open quote makes a phrase
+  /// to the end. The same tokens in the middle of the text stay an error. The
+  /// work is one pass back from the end and one pass forward, with no
+  /// recursion.
+  ///
+  /// - Parameter tokens: the tokens of the text.
+  /// - Returns: the tokens, made complete at the end.
+  static func finishingTheEnd(_ tokens: [SearchQueryToken]) -> [SearchQueryToken] {
+    var end = tokens.count
+    trim: while end > 0 {
+      switch tokens[end - 1].kind {
+      case .and, .or, .not, .open: end -= 1
+      case .field(let key, let value) where value.isEmpty && SyntaxKey(rawValue: key) != nil: end -= 1
+      case .word where wordOperator(tokens[end - 1]) != nil && end > 1 && endsStructuredTerm(tokens[end - 2]):
+        end -= 1
+      default: break trim
+      }
+    }
+    var finished = Array(tokens[..<end])
+    var openGroups = 0
+    for token in finished {
+      switch token.kind {
+      case .open: openGroups += 1
+      case .close: openGroups -= 1
+      default: break
+      }
+    }
+    let place = finished.last.map { $0.position.upperBound..<$0.position.upperBound } ?? 0..<0
+    finished += repeatElement(SearchQueryToken(kind: .close, source: ")", position: place), count: openGroups)
+    return finished
   }
 
   // MARK: - Word operators
@@ -98,9 +139,6 @@ struct SearchQueryParser {
 
   /// A group that is open, or the whole query.
   private struct Group {
-    /// The `(` of the group, or `nil` for the whole query.
-    let open: SearchQueryToken?
-
     /// Whether an odd number of nots is directly before the group.
     let isNegated: Bool
 
@@ -117,7 +155,7 @@ struct SearchQueryParser {
   /// client writes the query: a deep query must not stop the process.
   private func expression() throws(SearchQueryError) -> SearchQuery.Expression {
     var builder = SearchQuery.Expression.Builder()
-    var groups = [Group(open: nil, isNegated: false)]
+    var groups = [Group(isNegated: false)]
     var isNegated = false
     var needsTerm = true
 
@@ -151,7 +189,7 @@ struct SearchQueryParser {
         isNegated.toggle()
         needsTerm = true
       case .open:
-        groups.append(Group(open: token, isNegated: isNegated))
+        groups.append(Group(isNegated: isNegated))
         isNegated = false
         needsTerm = true
       case .word, .phrase, .sigil, .field:
@@ -162,9 +200,9 @@ struct SearchQueryParser {
       }
     }
 
-    let last = tokens[tokens.count - 1]
-    if needsTerm, last.kind != .open { throw missingTerm(at: last) }
-    if let open = groups[groups.count - 1].open { throw error(.unclosedGroup, at: open) }
+    // `finishingTheEnd(_:)` ends the text with a term or a `)`, and closes
+    // each group, so no term is missing at the end and no group is open.
+    precondition(!needsTerm && groups.count == 1, "SearchQueryParser: the end of the text is not complete")
     endAnd()
     builder.join(groups[0].orParts, as: .or)
     return builder.expression

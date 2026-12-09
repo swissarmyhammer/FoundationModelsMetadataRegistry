@@ -29,7 +29,9 @@ import Testing
     try SearchQuery.gmt(text).matches(review)
   }
 
-  @Test(arguments: ["rev", "REV", "code rev", "bug fix", "par", "zzz || rev", "follow-u", "#bug rev"])
+  @Test(arguments: [
+    "rev", "REV", "code rev", "bug fix", "par", "zzz || rev", "follow-u", "#bug rev", "rev (", "#bug (re",
+  ])
   func theLastPlainWordPassesAsTheStartOfAWord(text: String) throws {
     #expect(try Self.passes(text))
   }

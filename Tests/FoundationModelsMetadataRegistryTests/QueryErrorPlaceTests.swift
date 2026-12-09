@@ -15,7 +15,7 @@ import Testing
     #expect(error.extensionFields == ["start": .number(5), "end": .number(15)])
   }
 
-  @Test(arguments: ["a ) b", "( a", "after:", "a ||", "after:2026-02-01..2026-01-01"])
+  @Test(arguments: ["a ) b", "( ) a", "after: a", "a || && b", "after:2026-02-01..2026-01-01"])
   func eachProblemWithAPlaceGivesIt(text: String) throws {
     let error = try SearchQueryTests.error(of: text)
     let start = try #require(error.extensionFields["start"])

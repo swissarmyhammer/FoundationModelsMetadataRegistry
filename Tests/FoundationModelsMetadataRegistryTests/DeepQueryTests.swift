@@ -63,14 +63,23 @@ import Testing
       query: query, limit: 1, hitsPerGroup: 1, snippetLength: nil)
   }
 
-  @Test func openGroupsWithNoEndAreAnError() async {
+  /// Open groups with nothing after them are ignored at the end of a text
+  /// (QUERY.md, "The errors"), so the text has no term.
+  @Test func openGroupsWithNothingAfterThemAreNoTerm() async {
     await #expect(processExitsWith: .success) {
       do {
         _ = try SearchQuery.gmt(DeepQueryTests.repeated("("))
         preconditionFailure("the query has no term")
       } catch let error as SearchQueryError {
-        precondition(error.problem == .unclosedGroup)
+        precondition(error.problem == .empty)
       }
+    }
+  }
+
+  /// Each group that is still open at the end closes, also very many.
+  @Test func deepGroupsThatTheEndCloses() async {
+    await #expect(processExitsWith: .success) {
+      try await DeepQueryTests.use(DeepQueryTests.repeated("(") + "#bug", isMatch: true)
     }
   }
 

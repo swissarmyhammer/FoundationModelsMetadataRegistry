@@ -127,7 +127,9 @@ public struct SearchQueryError: Error, Sendable, Hashable {
     /// No term follows an operator or a `(`, or no term is before an operator.
     case missingTerm
 
-    /// A `(` has no `)`.
+    /// A `(` has no `)`. The parser no longer gives it. Each `(` that is open
+    /// at the end of a text closes (QUERY.md, "The errors"). The case stays,
+    /// so a client that reads it still builds.
     case unclosedGroup
 
     /// A `)` has no `(`.

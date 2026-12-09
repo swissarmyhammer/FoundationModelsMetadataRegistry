@@ -153,7 +153,16 @@ A name that no item refers to is not an error. `@x` then matches no item, and `-
 
 ## The errors
 
-A query that does not parse gives an error with the problem, the term and its position. The problems are: no term in the query, no term beside an operator, a `(` with no `)`, a `)` with no `(`, a key of the syntax with no value (`after:`), a wrong date, and a range that ends before it starts.
+A query that does not parse gives an error with the problem, the term and its position. The problems are: no term in the query, no term beside an operator, a `)` with no `(`, a key of the syntax with no value (`after:`), a wrong date, and a range that ends before it starts.
+
+The END of a text is different, because a person still types it (the rule "Match as you type"; the decision of the coordinator, 2026-12-09). At the end only, and for each query:
+
+- An operator with no term after it is ignored: `plan ||`, `plan &&` and `plan -` are `plan`.
+- A word operator after a structured term is ignored: `#bug or` is `#bug`. After a plain word, `or` is a word, as in the middle: `plan or` has two words.
+- A key of the syntax with no value is ignored: `plan after:` is `plan`. Another key with no value is a plain word, as in the middle: `plan error:` has the word `error:`.
+- A `(` with nothing after it is ignored, and each `(` that is still open at the end closes: `plan (#bug` is `plan (#bug)`. This is the rule of an open quote, which makes a phrase to the end.
+- The same text in the middle of the query is still an error: `(plan || ) x` and `after: plan` give the errors above. So the error `a ( with no )` no longer occurs.
+- A text with nothing left, for example `||`, gives "no term in the query".
 
 A word can have the parentheses that it opens, so `main()` is one word.
 

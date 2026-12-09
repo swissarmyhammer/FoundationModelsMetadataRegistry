@@ -53,6 +53,12 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   of each term, also in an "or" and below a "not", for example `@name` becomes `@id1 || @id2`.
   The result is equal to the expression of the builders, and the work is one pass with no
   recursion.
+- The end of a text that a person types (QUERY.md, "The errors"). At the end of a query only,
+  these are ignored: an operator with no term after it, a word operator after a structured term,
+  a `(` with nothing after it, and a key of the syntax with no value. Each open `(` closes. The
+  same text in the middle is still an error. So `(x` and `x ||` now parse, and the parser no
+  longer throws `.unclosedGroup`. A test of another package that expects an error for such a
+  text must use an error in the middle.
 - Match as you type (QUERY.md): when a query tests one item (`SearchQuery.matches`: a list
   filter, a change feed, a history), the last term, when it is a plain word and no "not"
   contains it, also passes as the start of a word: `rev` finds `review`. Each other word, a
