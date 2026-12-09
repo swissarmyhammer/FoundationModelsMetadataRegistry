@@ -572,6 +572,9 @@ let variants = [
   Variant(
     name: "2b: main, the cosine value at a tie", found: .lastLetter, key: .rare,
     long: .rankedMeanOrCosine, tie: .cosine),
+  Variant(
+    name: "1b+2a: 1b, and each list one time in the evidence", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, short: .meanWithCosine, tie: .evidenceOnce),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.
