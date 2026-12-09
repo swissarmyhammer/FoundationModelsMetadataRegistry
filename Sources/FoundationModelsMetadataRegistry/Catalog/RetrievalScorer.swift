@@ -63,7 +63,7 @@ enum RetrievalScorer {
   }
 
   /// One term of a query that some long text has, with its IDF.
-  private struct QueryTerm: Sendable {
+  struct QueryTerm: Sendable {
     /// The term id.
     let id: UInt32
 
@@ -114,9 +114,79 @@ enum RetrievalScorer {
     limit: Int,
     candidates: [Int]? = nil,
   ) -> (positions: [ScoredPosition], count: Int) {
-    let count = candidates?.count ?? index.count
-    guard limit > 0, count > 0 else { return ([], 0) }
+    guard limit > 0, (candidates?.count ?? index.count) > 0 else { return ([], 0) }
+    return withRanking(
+      in: index, query: query, queryVectors: queryVectors, signals: signals,
+      candidates: candidates
+    ) { ranking in
+      let positions = ranking.fused.order.prefix(limit).map { position in
+        ScoredPosition(
+          position: candidates?[position] ?? position,
+          score: ranking.fused.scores[position],
+          signals: ranking.signals(at: position),
+        )
+      }
+      return (positions, ranking.fused.order.count)
+    }
+  }
 
+  /// The values of one rank of `rankedMatches`, which `body` reads. The
+  /// buffers live only during `body`.
+  struct Ranking {
+    /// The count of ranked candidates.
+    let count: Int
+
+    /// The terms of the query that some long text has.
+    let terms: [QueryTerm]
+
+    /// The mean length of a long text.
+    let averageLength: Double
+
+    /// The ids of the rare words of the query, or `nil` when no entry is first.
+    let rareIDs: [UInt32]?
+
+    /// The rule of the trigram signal for the query.
+    let shortMatch: ShortTextMatch
+
+    /// The raw BM25 score of each candidate.
+    let bm25: UnsafeMutableBufferPointer<Double>
+
+    /// The raw trigram score of each candidate.
+    let trigram: UnsafeMutableBufferPointer<Double>
+
+    /// The raw cosine score of each candidate.
+    let cosine: UnsafeMutableBufferPointer<Double>
+
+    /// Whether each candidate has each rare word of the query.
+    let hasRareWords: UnsafeMutableBufferPointer<Bool>
+
+    /// The rankings of each kind: short (trigram), long (BM25 and cosine), and
+    /// meaning (cosine).
+    let kinds: [[[Place]]]
+
+    /// The fused value, the evidence and the order of the candidates.
+    let fused: (scores: [Double], evidence: [Double], order: [Int])
+
+    /// The raw score of each signal of the candidate at `position`.
+    func signals(at position: Int) -> Signals {
+      Signals(bm25: bm25[position], trigram: trigram[position], cosine: cosine[position])
+    }
+  }
+
+  /// Ranks `index` for `query` and gives the values of the rank to `body`.
+  ///
+  /// - Parameters: the parameters of `topMatches`, with no limit.
+  ///   - body: reads the values of the rank.
+  /// - Returns: the value of `body`.
+  static func withRanking<Item, Result>(
+    in index: MetadataIndex<Item>,
+    query: String,
+    queryVectors: PreparedQueryVectors?,
+    signals: Set<SearchSignal>,
+    candidates: [Int]?,
+    _ body: (Ranking) -> Result,
+  ) -> Result {
+    let count = candidates?.count ?? index.count
     let terms = queryTerms(query, in: index)
     let averageLength =
       Double(index.lexicon.totalLength) / Double(max(1, index.lexicon.documentCount))
@@ -190,22 +260,19 @@ enum RetrievalScorer {
       ? [ranking(count: count) { hasCosine[$0] ? cosine[$0] : nil }] : []
     // The cosine list is also a kind of its own: a weak BM25 place does not
     // lower an item below its cosine value (card 01M9BEG0X2B4M0XHEMN8ADAWV4).
-    let fused = fuse(kinds: [short, words + meaning, meaning], count: count) { hasRareWords[$0] }
-    let positions = fused.order.prefix(limit).map { position in
-      ScoredPosition(
-        position: candidates?[position] ?? position,
-        score: fused.scores[position],
-        signals: Signals(
-          bm25: bm25[position], trigram: trigram[position], cosine: cosine[position]),
-      )
-    }
-    return (positions, fused.order.count)
+    let kinds = [short, words + meaning, meaning]
+    let fused = fuse(kinds: kinds, count: count) { hasRareWords[$0] }
+    return body(
+      Ranking(
+        count: count, terms: terms, averageLength: averageLength, rareIDs: rareIDs,
+        shortMatch: shortMatch, bm25: bm25, trigram: trigram, cosine: cosine,
+        hasRareWords: hasRareWords, kinds: kinds, fused: fused))
   }
 
   /// The ids of the rare words of `query` (see `RetrievalScorer`), or `nil` when
   /// no entry is first: the query has no rare word, or the lexicon does not have
   /// one of them.
-  private static func rareWordIDs<Item>(_ query: String, in index: MetadataIndex<Item>)
+  static func rareWordIDs<Item>(_ query: String, in index: MetadataIndex<Item>)
     -> [UInt32]?
   {
     let documentCount = index.lexicon.documentCount
@@ -223,7 +290,7 @@ enum RetrievalScorer {
   ///
   /// A term that no entry contains scores nothing in any entry, so it is
   /// left out.
-  private static func queryTerms<Item>(_ query: String, in index: MetadataIndex<Item>)
+  static func queryTerms<Item>(_ query: String, in index: MetadataIndex<Item>)
     -> [QueryTerm]
   {
     let documentCount = Double(index.lexicon.documentCount)
@@ -237,7 +304,7 @@ enum RetrievalScorer {
   }
 
   /// The BM25 score of one entry, as `BM25Corpus.score` computes it.
-  private static func bm25Score(
+  static func bm25Score(
     _ words: UnsafeBufferPointer<UInt32>,
     terms: [QueryTerm],
     averageLength: Double,
@@ -371,25 +438,15 @@ enum RetrievalScorer {
   ///   positions: by `isFirst`, then descending value, then descending
   ///   evidence, then ascending position.
   private static func fuse(kinds: [[[Place]]], count: Int, isFirst: (Int) -> Bool)
-    -> (scores: [Double], order: [Int])
+    -> (scores: [Double], evidence: [Double], order: [Int])
   {
     var best = [Double](repeating: 0.0, count: count)
     var evidence = [Double](repeating: 0.0, count: count)
     for rankings in kinds {
-      var sum = [Double](repeating: 0.0, count: count)
-      // The count of the lists of the kind that rank each position.
-      var lists = [Int](repeating: 0, count: count)
-      for ranking in rankings {
-        for place in ranking {
-          // `RRF.k` times the reciprocal rank, so that the first place gives 1.
-          let value = RRF.k / (RRF.k + Double(place.rank))
-          sum[place.position] += value
-          lists[place.position] += 1
-        }
-      }
-      for position in 0..<count where lists[position] > 0 {
-        best[position] = max(best[position], sum[position] / Double(lists[position]))
-        evidence[position] += sum[position]
+      let kind = kindValue(rankings, count: count)
+      for position in 0..<count where kind.lists[position] > 0 {
+        best[position] = max(best[position], kind.sum[position] / Double(kind.lists[position]))
+        evidence[position] += kind.sum[position]
       }
     }
     var order = (0..<count).filter { best[$0] > 0.0 }
@@ -398,6 +455,27 @@ enum RetrievalScorer {
       if best[$0] != best[$1] { return best[$0] > best[$1] }
       return evidence[$0] != evidence[$1] ? evidence[$0] > evidence[$1] : $0 < $1
     }
-    return (best, order)
+    return (best, evidence, order)
+  }
+
+  /// The values of one kind: for each position, the sum of its values over the
+  /// lists of the kind, and the count of the lists of the kind that rank it.
+  /// The value of the kind is the sum over the count.
+  ///
+  /// - Parameters:
+  ///   - rankings: the rankings of the kind.
+  ///   - count: the count of positions.
+  /// - Returns: the sum and the count of lists of each position.
+  static func kindValue(_ rankings: [[Place]], count: Int) -> (sum: [Double], lists: [Int]) {
+    var sum = [Double](repeating: 0.0, count: count)
+    var lists = [Int](repeating: 0, count: count)
+    for ranking in rankings {
+      for place in ranking {
+        // `RRF.k` times the reciprocal rank, so that the first place gives 1.
+        sum[place.position] += RRF.k / (RRF.k + Double(place.rank))
+        lists[place.position] += 1
+      }
+    }
+    return (sum, lists)
   }
 }
