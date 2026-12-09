@@ -115,8 +115,8 @@ comments:
     - Kept: the permanent query sets (typo, common word, A, B, C) and main's numbers (diag/8adawv4 b517fd4, 40b8ddf), explainRetrieval SPI, EmbeddingMonotonyTests (pass on main). Plan: merge these measurement parts only, after an independent review of the benchmark code.
     - Next card: 43pw642 (plurals).
   timestamp: 2026-12-09T21:22:14.291470+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: e480
 title: 'The paraphrase rank: from 0.74 to near cosine alone (0.95)'
 ---
 ## What
