@@ -54,6 +54,89 @@ import Testing
     #expect(try expression.replacingTerms(with: upper) == Self.parsed("A || !(B C)"))
   }
 
+  /// The expression of a term with the text `x`: `a || b`; each other term
+  /// stays.
+  static func xIsAOrB(_ term: SearchQuery.Term) -> Expression {
+    term.text == "x" ? .or([a, b]) : .term(term)
+  }
+
+  @Test(arguments: [
+    ("x", "a || b"), ("!x", "!(a || b)"), ("c || x", "c || a || b"), ("c x", "c (a || b)"),
+    ("!(c || x)", "!(c || a || b)"), ("c || !x", "c || !(a || b)"), ("c", "c"),
+  ])
+  func anExpressionTakesThePlaceOfATerm(text: String, expected: String) throws {
+    #expect(try Self.parsed(text).replacingTerms(with: Self.xIsAOrB) == Self.parsed(expected))
+  }
+
+  @Test func aReplacementJoinsAndCancelsAsTheBuildersDo() throws {
+    let (a, b) = (Self.a, Self.b)
+    let notA: (SearchQuery.Term) -> Expression = { $0.text == "x" ? .not(a) : .term($0) }
+    let andAB: (SearchQuery.Term) -> Expression = { $0.text == "x" ? .and([a, b]) : .term($0) }
+    let always: (SearchQuery.Term) -> Expression = { $0.text == "x" ? .and([]) : .term($0) }
+
+    #expect(try Self.parsed("!x").replacingTerms(with: notA) == a)
+    #expect(try Self.parsed("c x").replacingTerms(with: andAB) == .and([Self.c, a, b]))
+    #expect(try Self.parsed("c x").replacingTerms(with: always) == Self.c)
+    #expect(try Self.parsed("c || x").replacingTerms(with: always) == .or([Self.c, .and([])]))
+  }
+
+  @Test func aReplacementOfEachTermWithItselfKeepsTheExpression() throws {
+    let expression = try Self.parsed("a || !(b c) -d !(!e f)")
+
+    #expect(expression.replacingTerms { .term($0) } == expression)
+  }
+
+  @Test func theReplacementIsCalledOneTimeForEachTermInTheOrderOfTheTerms() throws {
+    let expression = try Self.parsed("a || !(b c) -d")
+    var calls: [String] = []
+
+    _ = expression.replacingTerms { term in
+      calls.append(term.text)
+      return .term(term)
+    }
+
+    #expect(calls == expression.terms.map(\.text))
+  }
+
+  @Test func aDecodedExpressionThatIsNotReducedGivesTheExpressionOfTheBuilders() throws {
+    let decoded = try JSONDecoder().decode(
+      Expression.self,
+      from: JSONEncoder().encode([
+        Expression.Step.term(SearchQuery.Term(text: "c", test: .word)),
+        .term(SearchQuery.Term(text: "x", test: .word)), .not, .not, .or(parts: 2),
+      ]))
+
+    #expect(decoded.replacingTerms(with: Self.xIsAOrB) == .or([Self.c, Self.a, Self.b]))
+  }
+
+  @Test func aJoinWithNoPartInTheExpressionStays() {
+    var called = false
+
+    #expect(Expression.or([.and([]), Self.word("x")]).replacingTerms(with: Self.xIsAOrB) == .or([.and([]), Self.a, Self.b]))
+    #expect(Expression.and([]).replacingTerms { called = true; return .term($0) } == .and([]))
+    #expect(!called)
+  }
+
+  @Test func aReplacementOfAnOrWithNoPartGoesInAnOrAndStaysInAnAnd() throws {
+    let never: (SearchQuery.Term) -> Expression = { $0.text == "x" ? .or([]) : .term($0) }
+
+    #expect(try Self.parsed("c || x").replacingTerms(with: never) == Self.c)
+    #expect(try Self.parsed("c x").replacingTerms(with: never) == .and([Self.c, .or([])]))
+  }
+
+  @Test func aJoinBelowANotStaysBelowIt() throws {
+    let andAB: (SearchQuery.Term) -> Expression = { $0.text == "x" ? .and([Self.a, Self.b]) : .term($0) }
+
+    #expect(try Self.parsed("!x").replacingTerms(with: andAB) == .not(.and([Self.a, Self.b])))
+    #expect(try Self.parsed("c !x").replacingTerms(with: andAB) == .and([Self.c, .not(.and([Self.a, Self.b]))]))
+  }
+
+  @Test func theErrorOfAReplacementIsThrown() throws {
+    struct Refused: Error {}
+
+    #expect(throws: Refused.self) { try Self.parsed("a b").replacingTerms { _ in throw Refused() } }
+  }
+
   @Test(arguments: [
     ("a", ["a"]), ("a b", ["a", "b"]), ("a || b", ["a || b"]),
     ("a (b || c) !(b c)", ["a", "b || c", "!(b c)"]),

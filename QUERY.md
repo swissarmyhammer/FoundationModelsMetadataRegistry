@@ -148,7 +148,7 @@ A name that no item refers to is not an error. `@x` then matches no item, and `-
 - A query with no plain word outside each "or" and each "not" gives each item that passes. The items that the ranking does not find come last, the newest `updated` first. So `login || #bug` also gives a bug with no word `login`.
 - A date can also be a text in the metadata: a day in the form `YYYY-MM-DD`, or an ISO 8601 time.
 - The terms apply inside the search, before the limit cuts the matches. So a page is full when enough items pass, and no caller filters after the search.
-- A query has no limit of depth or of length. A client writes the query, so a deep one must not stop the process: the parsed query is a flat list, and no step that reads it is recursive. A package that reads the terms uses `SearchQuery.Expression.terms`, and writes no recursive function.
+- A query has no limit of depth or of length. A client writes the query, so a deep one must not stop the process: the parsed query is a flat list, and no step that reads it is recursive. A host that changes the terms of a query, for example a name into the ids of its items, uses `SearchQuery.Expression.replacingTerms(with:)` with a closure: one pass, with no recursion. A package that reads the terms uses `SearchQuery.Expression.terms`, and writes no recursive function.
 - The same expression can test one item with no index and no ranking. A change feed and a history use this. Each plain word is then a test of the text, and a term whose key the item does not have is a miss.
 
 ## The errors

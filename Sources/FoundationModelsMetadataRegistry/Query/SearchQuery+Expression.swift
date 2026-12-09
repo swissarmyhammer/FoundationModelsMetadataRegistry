@@ -103,6 +103,45 @@ extension SearchQuery {
       return Self(steps: steps)
     }
 
+    /// Puts an expression in the place of each term. This is also correct for
+    /// a term in an "or" and for a term below a "not". Example: a host changes
+    /// `@name` into `@id1 || @id2` when two items have that name, and
+    /// `!@name` becomes `!(@id1 || @id2)`.
+    ///
+    /// The result is the same as the expression that the public builders
+    /// (`and`, `or`, `not`) make: an "or" in an "or" is one "or", and two "not"
+    /// cancel. The work is one pass over the steps, with no recursion, so a
+    /// deep expression is safe.
+    ///
+    /// - Parameter replacement: gives the expression for a term. Give
+    ///   `.term(term)` to keep a term. It is called one time for each term, in
+    ///   the order of `terms`. After an error, it is not called again.
+    /// - Returns: the expression.
+    /// - Throws: the error of `replacement`.
+    public func replacingTerms(with replacement: (Term) throws -> Self) rethrows -> Self {
+      let parents = parents
+      var builder = Builder()
+      // The count of the parts that each join of `steps` has in the result so far.
+      var partCounts = [Int](repeating: 0, count: steps.count)
+      for (index, step) in steps.enumerated() {
+        switch step {
+        case .term(let term): builder.steps += try replacement(term).steps
+        case .not: builder.negate()
+        case .and: builder.join(partCounts[index], as: .and)
+        case .or: builder.join(partCounts[index], as: .or)
+        }
+        // The expression of this step is complete and at the end of the
+        // builder. A join takes its parts now, as `and(_:)` and `or(_:)` do.
+        guard let parent = parents[index] else { continue }
+        switch steps[parent] {
+        case .and: partCounts[parent] += builder.takeParts(of: .and)
+        case .or: partCounts[parent] += builder.takeParts(of: .or)
+        case .not, .term: break
+        }
+      }
+      return builder.expression
+    }
+
     /// The parts that must all pass: the parts of the top "and", or this
     /// expression.
     public var conjuncts: [Self] {

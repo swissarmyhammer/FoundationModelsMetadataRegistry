@@ -1,0 +1,1 @@
+{"id":"01M9CH54PES2X4HM72Z3MM94QS","timestamp":"2026-12-09T04:31:59.182744Z","op":"create","item_id":"01M9CH54PE534XRS5Z31N68D56","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 0075ca\n+tag_name: search\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 0075ca\n-tag_name: search\n","transaction_id":null}

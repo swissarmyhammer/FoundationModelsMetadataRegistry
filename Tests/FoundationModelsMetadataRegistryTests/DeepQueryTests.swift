@@ -42,6 +42,7 @@ import Testing
     precondition(decoded == query)
     let expression = query.expression
     precondition(expression.replacingTerms(with: expression.terms) == expression)
+    precondition(expression.replacingTerms { .term($0) } == expression)
     precondition(expression.termsBelowNot.count == expression.terms.count)
     precondition(SearchQuery.Expression.and(expression.conjuncts) == expression)
     precondition(SearchQuery.Expression.not(.not(expression)) == expression)
@@ -106,6 +107,24 @@ import Testing
       try await DeepQueryTests.use(
         DeepQueryTests.repeated("(a:x || a:b (") + "#bug" + DeepQueryTests.repeated("))"),
         isMatch: true)
+    }
+  }
+
+  /// A deep expression whose terms become an "or": the result is the
+  /// expression of the changed text, with no recursion.
+  @Test func aDeepReplacementOfTermsWithAnOr() async {
+    await #expect(processExitsWith: .success) {
+      let expression = try SearchQuery.gmt(
+        DeepQueryTests.repeated("(a:x || a:b (") + "#bug" + DeepQueryTests.repeated("))")
+      ).expression
+      let changed = try SearchQuery.gmt(
+        DeepQueryTests.repeated("(a:x || a:y || a:b (") + "#bug" + DeepQueryTests.repeated("))")
+      ).expression
+      let y = try SearchQuery.gmt("a:y").expression
+      let replaced = expression.replacingTerms { term in
+        term.test == .field(key: "a", value: "x") ? .or([.term(term), y]) : .term(term)
+      }
+      precondition(replaced == changed)
     }
   }
 
