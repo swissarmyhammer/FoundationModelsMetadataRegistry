@@ -14,7 +14,8 @@
 //
 // For each kind of intent with a target, it gives the mean reciprocal rank and
 // the part of the targets in the first 5. An off-topic intent has no target, so
-// it is not in the result.
+// it is not in the result. The typo set and the common-word probes
+// (`BenchmarkProbes`) have rows of their own, for each kind.
 //
 //     swift run -c release --package-path Benchmarks PrefixBenchmark \
 //       --output <folder> [--embedder <model ref>] [--signals bm25,trigram,cosine]
@@ -79,12 +80,55 @@ func cosineOrder(of query: [Float], ids: [String], vectors: [[Float]]) -> [Strin
   return sorted.map(\.id)
 }
 
-/// The result of one ranking for one kind of intent.
+/// The result of one ranking for one row of queries (`Query.row`).
 struct KindResult: Codable {
   let kind: String
+  /// The catalog of the queries (`CatalogVariant`).
+  let catalog: String
   let intentCount: Int
+  /// The mean reciprocal rank of the first target.
   let meanReciprocalRank: Double
+  /// The part of the targets in the first `recallAt` places (named for the first
+  /// 5, the cut of each row before the sets of a shared value).
   let partOfTargetsInFirst5: Double
+  /// The cut of the recall: `cutoff`, or "domain size" for set B1.
+  let recallAt: String
+}
+
+/// A catalog of the run: the labeled catalog, or one of its variants.
+enum CatalogVariant: String, CaseIterable, Codable {
+  /// The labeled catalog (`BenchmarkCatalog`).
+  case plain = "plain"
+  /// Set B: each item also has the metadata value of its domain, under the key
+  /// `BenchmarkProbes.domainKey`, a short text.
+  case domain = "domain value"
+  /// Set C: no item has a long text (`renderBody` gives `nil`), so only the
+  /// trigram signal reads the catalog.
+  case noLongText = "no long text"
+}
+
+/// One item of a catalog variant: a labeled item with the change of the variant.
+struct VariantItem: SearchableMetadata {
+  /// The labeled item.
+  let item: BenchmarkItem
+
+  /// The variant.
+  let variant: CatalogVariant
+
+  var id: String { item.id }
+
+  func renderBlock() -> String {
+    item.block
+  }
+
+  var searchMetadata: SearchMetadata {
+    variant == .domain
+      ? SearchMetadata([BenchmarkProbes.domainKey: .text(item.domain.rawValue)]) : SearchMetadata()
+  }
+
+  func renderBody(from block: String) -> String? {
+    variant == .noLongText ? nil : block
+  }
 }
 
 /// The result of one condition.
@@ -104,26 +148,55 @@ struct ConditionResult: Codable {
   /// The count of item texts with the document prefix that are longer than the
   /// token limit, or `nil` when the model gives no limit or no count.
   let itemsOverTokenLimit: Int?
-  /// The count of intent texts with the query prefix that are longer than the
-  /// token limit, or `nil` when the model gives no limit or no count.
+  /// The count of query texts (the intents and the derived queries) with the
+  /// query prefix that are longer than the token limit, or `nil` when the model
+  /// gives no limit or no count.
   let intentsOverTokenLimit: Int?
 }
 
-/// The results of each kind of intent, from the ranked ids of each intent.
-func kindResults(_ ranked: [(intent: LabeledIntent, ids: [String])]) -> [KindResult] {
-  LabeledIntent.Kind.allCases.compactMap { kind in
-    let rows = ranked.filter { $0.intent.kind == kind && !$0.intent.relevantIDs.isEmpty }
-    guard !rows.isEmpty else { return nil }
+/// One query of the run: a labeled intent, the row of the table that it counts
+/// in, and the catalog that it searches.
+struct Query {
+  /// The name of the row of the table.
+  let row: String
+
+  /// The intent: its text, its targets and its kind.
+  let intent: LabeledIntent
+
+  /// The catalog that the query searches.
+  var catalog: CatalogVariant = .plain
+
+  /// Whether the recall cut is the count of the targets (set B1), not `cutoff`.
+  var recallAtTargetCount = false
+
+  /// Whether the log has the place of each target: each query but a lexical
+  /// intent of the plain catalog, as before the derived sets.
+  var isLogged: Bool { row != LabeledIntent.Kind.lexical.rawValue || catalog != .plain }
+}
+
+/// The results of each row (`Query.row`), from the ranked ids of each query, in
+/// the order of the sets and then of the kinds.
+func kindResults(_ ranked: [(query: Query, ids: [String])]) -> [KindResult] {
+  let rows = ranked.map(\.query.row).reduce(into: [String]()) {
+    if !$0.contains($1) { $0.append($1) }
+  }
+  return rows.compactMap { row in
+    let rows = ranked.filter { $0.query.row == row && !$0.query.intent.relevantIDs.isEmpty }
+    guard let first = rows.first else { return nil }
     let reciprocal = rows.map {
-      RankingMetrics.reciprocalRank(ranked: $0.ids, relevant: $0.intent.relevantIDs)
+      RankingMetrics.reciprocalRank(ranked: $0.ids, relevant: $0.query.intent.relevantIDs)
     }
     let found = rows.map {
-      RankingMetrics.recall(at: cutoff, ranked: $0.ids, relevant: $0.intent.relevantIDs)
+      let relevant = $0.query.intent.relevantIDs
+      return RankingMetrics.recall(
+        at: $0.query.recallAtTargetCount ? relevant.count : cutoff, ranked: $0.ids,
+        relevant: relevant)
     }
     return KindResult(
-      kind: kind.rawValue, intentCount: rows.count,
+      kind: row, catalog: first.query.catalog.rawValue, intentCount: rows.count,
       meanReciprocalRank: RankingMetrics.mean(reciprocal) ?? 0,
-      partOfTargetsInFirst5: RankingMetrics.mean(found) ?? 0)
+      partOfTargetsInFirst5: RankingMetrics.mean(found) ?? 0,
+      recallAt: first.query.recallAtTargetCount ? "domain size" : String(cutoff))
   }
 }
 
@@ -141,8 +214,47 @@ let loadAtStart = loadAverage()
 let startDate = Date()
 let items = BenchmarkCatalog.items
 let intents = BenchmarkIntents.all
+/// The labeled intents, then the derived sets of `BenchmarkProbes`: the typo set,
+/// the common-word probes, the inflected forms (A), a shared metadata value (B)
+/// and a partial last word (C).
+let queries: [Query] = {
+  /// The queries of a set, one row for each kind.
+  func byKind(_ set: String, _ intents: [LabeledIntent], catalog: CatalogVariant = .plain)
+    -> [Query]
+  {
+    intents.map {
+      Query(
+        row: set.isEmpty ? $0.kind.rawValue : "\(set), \($0.kind.rawValue)", intent: $0,
+        catalog: catalog)
+    }
+  }
+  let partial = [CatalogVariant.plain, .noLongText].flatMap { catalog in
+    BenchmarkProbes.partialQueries.sorted { ($0.source, $0.lettersCut) < ($1.source, $1.lettersCut) }
+      .map {
+        Query(
+          row: "C partial, \($0.source), cut \($0.lettersCut)\(catalog == .plain ? "" : ", no long text")",
+          intent: $0.intent, catalog: catalog)
+      }
+  }
+  return byKind("", intents)
+    + byKind("typo", BenchmarkProbes.typoIntents)
+    + byKind("common word", BenchmarkProbes.commonWordIntents)
+    + BenchmarkProbes.pluralIntents.map { Query(row: "A1 plural of an id word", intent: $0) }
+    + BenchmarkProbes.pluralLexicalIntents.map { Query(row: "A2 plural, lexical", intent: $0) }
+    + BenchmarkProbes.domainIntents.map {
+      Query(
+        row: "B1 domain value alone", intent: $0, catalog: .domain, recallAtTargetCount: true)
+    }
+    + byKind("B2 domain catalog", intents.filter { !$0.relevantIDs.isEmpty }, catalog: .domain)
+    + BenchmarkProbes.domainAndRareWordIntents.map {
+      Query(row: "B3 domain value and rare word", intent: $0, catalog: .domain)
+    }
+    + partial
+}()
 let base = prefixes.embedder(ref: embedderRef)
-log("embedder: \(embedderRef), items: \(items.count), intents: \(intents.count)")
+log(
+  "embedder: \(embedderRef), items: \(items.count), intents: \(intents.count), queries: \(queries.count), common words: \(BenchmarkProbes.commonWords)"
+)
 
 // The tokens of the prefixes, and the texts that the model cuts. The counts
 // include the special tokens, so the count of the empty text is subtracted.
@@ -198,42 +310,80 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   // The cosine ranking: the vectors of the items and of the intents, with the
   // prefixes of the condition.
   let itemTexts = items.map { documentPrefix + $0.renderBlock() }
-  let intentTexts = intents.map { queryPrefix + $0.text }
+  let queryTexts = Array(Set(queries.map(\.intent.text))).sorted()
+  let intentTexts = queryTexts.map { queryPrefix + $0 }
   let itemVectors = try await base.embed(texts: itemTexts)
-  let intentVectors = try await base.embed(texts: intentTexts)
-  let cosineRanked: [(intent: LabeledIntent, ids: [String])] = zip(intents, intentVectors).map {
-    (intent: $0, ids: cosineOrder(of: $1, ids: items.map(\.id), vectors: itemVectors))
+  let queryVectors = Dictionary(
+    uniqueKeysWithValues: zip(queryTexts, try await base.embed(texts: intentTexts)))
+  // The cosine order reads the blocks of the plain catalog. No variant changes a
+  // block, and the variant with no long text has no vector: its cosine cell is "-".
+  let cosineRanked: [(query: Query, ids: [String])] = queries.map {
+    (
+      query: $0,
+      ids: cosineOrder(of: queryVectors[$0.intent.text]!, ids: items.map(\.id), vectors: itemVectors)
+    )
   }
 
-  // The full search of the registry, with the same prefixes.
-  let embedder = PrefixingEmbedder(
-    base: base, documentPrefix: documentPrefix, queryPrefix: queryPrefix)
-  // A searcher made with `items:` embeds its catalog only at its first search.
-  // `update(items:)` starts the embed now, so that each item has its vector,
-  // with the document prefix, before the first query.
-  let searcher = MetadataSearcher<BenchmarkItem>(
-    items: [], mode: .retrieval, signals: searchSignals, embedder: embedder)
-  await searcher.update(items: items)
-  await searcher.waitForEmbeddings()
-  let embeddedDocumentCount = embedder.embeddedDocumentTexts.count
-  embedder.startQueries()
-  var searchRanked: [(intent: LabeledIntent, ids: [String])] = []
-  for intent in intents {
-    let page = try await searcher.search(
-      query: SearchQuery(parsing: intent.text, timeZone: .gmt), limit: items.count,
-      snippetLength: nil)
-    searchRanked.append((intent, page.hits.map(\.id)))
+  // The full search of the registry, with the same prefixes, on each catalog.
+  var searchRanked: [(query: Query, ids: [String])] = []
+  var embeddedDocumentCount = 0
+  var embeddedTheIntentTexts = true
+  for catalog in CatalogVariant.allCases {
+    let own = queries.filter { $0.catalog == catalog }
+    let embedder = PrefixingEmbedder(
+      base: base, documentPrefix: documentPrefix, queryPrefix: queryPrefix)
+    // A searcher made with `items:` embeds its catalog only at its first search.
+    // `update(items:)` starts the embed now, so that each item has its vector,
+    // with the document prefix, before the first query.
+    let searcher = MetadataSearcher<VariantItem>(
+      items: [], mode: .retrieval, signals: searchSignals, embedder: embedder)
+    await searcher.update(items: items.map { VariantItem(item: $0, variant: catalog) })
+    await searcher.waitForEmbeddings()
+    if catalog == .plain { embeddedDocumentCount = embedder.embeddedDocumentTexts.count }
+    embedder.startQueries()
+    for query in own {
+      let page = try await searcher.search(
+        query: SearchQuery(parsing: query.intent.text, timeZone: .gmt), limit: items.count,
+        snippetLength: nil)
+      searchRanked.append((query, page.hits.map(\.id)))
+    }
+    // With no long text, no item has a vector, so the search may embed no query.
+    if catalog != .noLongText {
+      embeddedTheIntentTexts =
+        embeddedTheIntentTexts
+        && Set(embedder.embeddedQueryTexts) == Set(own.map(\.intent.text))
+    }
   }
-  let embeddedTheIntentTexts = Set(embedder.embeddedQueryTexts) == Set(intents.map(\.text))
-  // The place of each paraphrase and multi-step target in the two rankings, and the
-  // items before it in the search, for a reader of the log.
-  for ((intent, searchIDs), (_, cosineIDs)) in zip(searchRanked, cosineRanked)
-  where intent.kind == .paraphrase || intent.kind == .multiStep {
+  // The order of `searchRanked` is by catalog; put it in the order of `queries`.
+  let rankOf = Dictionary(
+    searchRanked.map { ("\($0.query.catalog.rawValue)|\($0.query.row)|\($0.query.intent.text)", $0.ids) },
+    uniquingKeysWith: { first, _ in first })
+  searchRanked = queries.map {
+    ($0, rankOf["\($0.catalog.rawValue)|\($0.row)|\($0.intent.text)"]!)
+  }
+  // The search order of each labeled intent on the plain catalog, for set B2.
+  let plainOrder = Dictionary(
+    searchRanked.filter { $0.query.catalog == .plain }.map { ($0.query.intent.text, $0.ids) },
+    uniquingKeysWith: { first, _ in first })
+  // The place of each target in the two rankings, and the items before it in the
+  // search, for a reader of the log: each paraphrase and multi-step target, and
+  // each target of a derived query. A query of set B2 also has the place on the
+  // plain catalog.
+  for ((query, searchIDs), (_, cosineIDs)) in zip(searchRanked, cosineRanked)
+  where query.isLogged {
+    let intent = query.intent
     for target in intent.relevantIDs.sorted() {
       let place = searchIDs.firstIndex(of: target).map { String($0 + 1) } ?? "-"
-      let cosinePlace = cosineIDs.firstIndex(of: target).map { String($0 + 1) } ?? "-"
+      let cosinePlace =
+        query.catalog == .noLongText
+        ? "-" : cosineIDs.firstIndex(of: target).map { String($0 + 1) } ?? "-"
       let before = searchIDs.prefix { $0 != target }.prefix(cutoff).joined(separator: ", ")
-      log("\(condition.rawValue) | \(intent.text) | \(target) | search \(place) | cosine \(cosinePlace) | before: \(before)")
+      let catalog = query.catalog == .plain ? "" : " [\(query.catalog.rawValue)]"
+      let plain =
+        query.row.hasPrefix("B2")
+        ? " | plain \(plainOrder[intent.text]?.firstIndex(of: target).map { String($0 + 1) } ?? "-")"
+        : ""
+      log("\(condition.rawValue)\(catalog) | \(intent.text) | \(target) | search \(place)\(plain) | cosine \(cosinePlace) | before: \(before)")
     }
   }
 
@@ -268,9 +418,17 @@ var markdown = """
   prefix: \(prefixTokens.document.map(String.init) ?? "none").
   Catalog: \(items.count) items, \(intents.count) intents (`BenchmarkSupport`). An off-topic \
   intent has no target, so it is not in the tables.
+  Derived queries (`BenchmarkProbes`): \(BenchmarkProbes.typoIntents.count) in the typo set \
+  (rows "typo, <kind>"), \(BenchmarkProbes.commonWordIntents.count) common-word probes \
+  (rows "common word, <kind>"), with the common words \
+  \(BenchmarkProbes.commonWords.map { "`\($0)`" }.joined(separator: ", ")); sets A, B and C \
+  (rows "A...", "B...", "C..."). A row of the catalog "domain value" searches the items \
+  with the metadata value of their domain; a row of the catalog "no long text" searches \
+  the items with no long text (its cosine cell is "-").
   Load average (1 / 5 / 15 min): start \(loadText(loadAtStart)), end \(loadText(loadAtEnd)).
 
-  Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff).
+  Each cell is: mean reciprocal rank of the first target / part of the targets in the first \
+  "Recall at" places (\(cutoff), or the count of the items of the domain for row B1).
 
   """
 for result in results {
@@ -280,21 +438,26 @@ for result in results {
 
     Query prefix: `\(result.queryPrefix.debugDescription)`. \
     Document prefix: `\(result.documentPrefix.debugDescription)`.
-    The search embedded each intent text with no change: \
+    The search embedded each query text with no change: \
     \(result.searchEmbeddedTheIntentTexts ? "yes" : "NO"). Texts that the search embedded \
     as documents before the first query: \(result.searchEmbeddedDocuments) \
     (items: \(items.count)). Texts longer than the token \
     limit: \(result.itemsOverTokenLimit.map(String.init) ?? "not known") items, \
-    \(result.intentsOverTokenLimit.map(String.init) ?? "not known") intents.
+    \(result.intentsOverTokenLimit.map(String.init) ?? "not known") queries.
 
-    | Kind | Intents | Cosine | Search |
-    |---|---:|---:|---:|
+    | Kind | Catalog | Queries | Recall at | Cosine | Search |
+    |---|---|---:|---:|---:|---:|
 
     """
   for (cosineRow, searchRow) in zip(result.cosine, result.search) {
+    let cosineCell =
+      cosineRow.catalog == CatalogVariant.noLongText.rawValue
+      ? "-"
+      : String(
+        format: "%.3f / %.2f", cosineRow.meanReciprocalRank, cosineRow.partOfTargetsInFirst5)
     markdown += String(
-      format: "| %@ | %d | %.3f / %.2f | %.3f / %.2f |\n", cosineRow.kind, cosineRow.intentCount,
-      cosineRow.meanReciprocalRank, cosineRow.partOfTargetsInFirst5, searchRow.meanReciprocalRank,
+      format: "| %@ | %@ | %d | %@ | %@ | %.3f / %.2f |\n", searchRow.kind, searchRow.catalog,
+      searchRow.intentCount, searchRow.recallAt, cosineCell, searchRow.meanReciprocalRank,
       searchRow.partOfTargetsInFirst5)
   }
 }

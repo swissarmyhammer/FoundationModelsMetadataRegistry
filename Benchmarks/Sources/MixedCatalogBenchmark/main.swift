@@ -9,7 +9,8 @@
 // The catalog is the labeled catalog of the ranking benchmark. One half of
 // the items loses its long text, and in a second round the other half, so each
 // item is measured in the two kinds. The queries are the labeled intents, the
-// name of each item, and the name of each item with one letter absent.
+// name of each item, the name of each item with one letter absent, and the two
+// derived sets of `BenchmarkProbes`: the typo set and the common-word probes.
 
 import BenchmarkSupport
 import Foundation
@@ -107,9 +108,10 @@ enum Rule: String, CaseIterable {
   }
 }
 
-/// The words of an id: `gitCherryPick` gives `git cherry pick`.
+/// The words of an id: `gitCherryPick` gives `git cherry pick`
+/// (`BenchmarkProbes.name(of:)`).
 func name(of id: String) -> String {
-  Tokenizer.tokenize(text: id).joined(separator: " ")
+  BenchmarkProbes.name(of: id)
 }
 
 /// The text with no character at its middle.
@@ -193,28 +195,25 @@ let catalog = BenchmarkCatalog.items
 
 /// The words of the long text of each item that the fewest long texts have, in
 /// the order of the text when the counts are equal.
-let rareWords: [[String]] = {
-  let words = catalog.map { item in
-    Tokenizer.tokenize(text: item.block).reduce(into: [String]()) {
-      if !$0.contains($1) { $0.append($1) }
-    }
-  }
-  let frequency = Dictionary(words.joined().map { ($0, 1) }, uniquingKeysWith: +)
-  return words.map { words in
-    words.enumerated().sorted {
-      (frequency[$0.element, default: 0], $0.offset) < (
-        frequency[$1.element, default: 0], $1.offset
-      )
-    }.map(\.element)
-  }
-}()
+let rareWords: [[String]] = BenchmarkProbes.wordsByRarity(of: catalog.map(\.block))
 
 /// The kinds of query that only an item with its long text can answer.
 let longTextKinds = ["one word of the text", "two words of the text"]
 
+/// The kinds of query of `BenchmarkProbes`: the typo set and the common-word probes.
+let derivedKinds = ["typo", "common word"]
+
 /// The columns over more than one kind of query. `longTextKinds` were made for the
-/// defect of "best kind" that FoundationModelsRules found, so they are apart.
-let totals = ["all other queries", "all words of the text"]
+/// defect of "best kind" that FoundationModelsRules found, so they are apart. The
+/// derived kinds (`derivedKinds`) are apart too, so "all other queries" has the
+/// same probes as before them.
+let totals = ["all other queries", "all words of the text"] + derivedKinds
+
+/// The column of `totals` that a kind of query counts in.
+func total(of kind: String) -> String {
+  if longTextKinds.contains(kind) { return totals[1] }
+  return derivedKinds.contains(kind) ? kind : totals[0]
+}
 let probes =
   BenchmarkIntents.all.flatMap { intent in
     intent.relevantIDs.sorted().map {
@@ -226,6 +225,12 @@ let probes =
   + longTextKinds.enumerated().flatMap { index, kind in
     zip(catalog, rareWords).map { item, words in
       Probe(kind: kind, text: words.prefix(index + 1).joined(separator: " "), target: item.id)
+    }
+  }
+  + zip(derivedKinds, [BenchmarkProbes.typoIntents, BenchmarkProbes.commonWordIntents]).flatMap {
+    kind, intents in
+    intents.flatMap { intent in
+      intent.relevantIDs.sorted().map { Probe(kind: kind, text: intent.text, target: $0) }
     }
   }
 
@@ -306,14 +311,16 @@ for (catalogName, rounds) in catalogs {
               > (keys[$1].before, values[$1], keys[$1].after, $0)
           }
           let hasEachWord = order.map { ranked.wordCounts[$0] == ranked.queryWordCount }
-          if let last = hasEachWord.lastIndex(of: true), hasEachWord[..<last].contains(false) {
+          // The derived kinds do not count here, so the count has the probes of before.
+          if let last = hasEachWord.lastIndex(of: true), hasEachWord[..<last].contains(false),
+            !derivedKinds.contains(probe.kind)
+          {
             wrongOrders += 1
           }
           let kind = items[target].longText == nil ? "short" : "long"
           let rank = order.firstIndex(of: target)
           ranks["\(probe.kind), \(kind)", default: []].append(rank)
-          let total = longTextKinds.contains(probe.kind) ? totals[1] : totals[0]
-          ranks[total, default: []].append(rank)
+          ranks[total(of: probe.kind), default: []].append(rank)
         }
       }
       let cells = (columns + totals).map { column -> String in
@@ -727,8 +734,8 @@ print("\n### The order key, with the trigram rule: the labeled catalog\n")
 print(
   "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
 )
-print("| catalog | embedder | form | all other queries | all words of the text | wrong orders |")
-print("|---|---|---|---|---|---:|")
+print("| catalog | embedder | form | \(totals.joined(separator: " | ")) | wrong orders |")
+print("|---|---|---|\(String(repeating: "---|", count: totals.count))---:|")
 for (catalogName, rounds) in catalogs {
   for usesCosine in [false, true] {
     for variant in variants {
@@ -746,9 +753,9 @@ for (catalogName, rounds) in catalogs {
           let result = order(
             probe.text, items: items, variant: variant,
             queryVector: usesCosine ? allVectors[probe.text] : nil, vectors: allVectors)
-          if isWrong(result) { wrong += 1 }
-          let total = longTextKinds.contains(probe.kind) ? totals[1] : totals[0]
-          ranks[total, default: []].append(result.order.firstIndex(of: target))
+          // The derived kinds do not count here, so the count has the probes of before.
+          if isWrong(result), !derivedKinds.contains(probe.kind) { wrong += 1 }
+          ranks[total(of: probe.kind), default: []].append(result.order.firstIndex(of: target))
         }
       }
       let cells = totals.map { column -> String in
