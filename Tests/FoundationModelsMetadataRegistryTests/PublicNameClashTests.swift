@@ -29,6 +29,7 @@ import Testing
   /// Each public top-level type of the registry, by its name, named with no
   /// module.
   static let namedTypes: [String: Any.Type] = [
+    "CatalogName": CatalogName.self,
     "CatalogPersistence": CatalogPersistence.self,
     "DecisionConfig": DecisionConfig.self,
     "DecisionTierUnavailable": DecisionTierUnavailable.self,

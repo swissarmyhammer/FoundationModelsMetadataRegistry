@@ -46,13 +46,18 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` (one new term for each term) and `conjuncts`.
-- Match as you type (QUERY.md): in a list filter (`SearchQuery.matches`), the last term, when it
-  is a plain word and no "not" contains it, also passes as the start of a word: `rev` finds
-  `review`. Each other word, a negated word and a word in a phrase stay whole words.
+- `CatalogName`: the one name rule of a catalog item that a person writes (a rule, an agent, a
+  skill), from the Agent Skills specification: 1 to 64 of `a`-`z`, `0`-`9` and `-`, with no
+  leading, trailing or doubled `-`. Rules, Agents and each client use it.
 - `SearchQuery.Expression.replacingTerms(with:)` with a closure: puts an expression in the place
   of each term, also in an "or" and below a "not", for example `@name` becomes `@id1 || @id2`.
   The result is equal to the expression of the builders, and the work is one pass with no
   recursion.
+- Match as you type (QUERY.md): when a query tests one item (`SearchQuery.matches`: a list
+  filter, a change feed, a history), the last term, when it is a plain word and no "not"
+  contains it, also passes as the start of a word: `rev` finds `review`. Each other word, a
+  negated word, a word in a phrase, a structured last term (`rev #bug`), a term of the default
+  query, and the id of the item stay whole words.
 - `searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:)`: the one form of
   the standard `search` field of each noun. It gives a `Page<SearchHit<Item>>` of
   FoundationModelsExtras with a search cursor after each hit, so `Page.cursor(afterShowing:)`
