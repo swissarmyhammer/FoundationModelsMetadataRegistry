@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModelsExtras
-import FoundationModelsMetadataRegistry
+// The SPI types of a measurement are public types too, so they are named here.
+@_spi(Measurement) import FoundationModelsMetadataRegistry
 import FoundationModelsRanker
 import Testing
 
@@ -40,6 +41,7 @@ import Testing
     "MetadataScalar": MetadataScalar.self,
     "MetadataSearcher": MetadataSearcher<Item>.self,
     "MetadataValue": MetadataValue.self,
+    "RetrievalExplanation": RetrievalExplanation.self,
     "SearchableMetadata": (any SearchableMetadata).self,
     "SearchableSession": SearchableSession.self,
     "SearchCursor": SearchCursor.self,

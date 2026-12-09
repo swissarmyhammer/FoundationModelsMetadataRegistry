@@ -20,7 +20,30 @@ comments:
     - Paraphrase 0.191/0.20 → 0.653/1.00 (each right item in the first 5: 4 at place 1, 5 at 2-3, gitRevert at 5); lexical and multi-step 1.000.
     - Card stays OPEN, LOW: the tie key (a BM25- or trigram-first item before a cosine-first target at an equal value) is a later look.
   timestamp: 2026-12-08T20:27:56.308512+00:00
-position_column: todo
+- actor: claude-code
+  id: 01m9e43tjhed02ashpw7tbbja5
+  text: |-
+    ### Named limit of the measured candidates (step 2)
+    - The one multi-step row that drops: "find the old report and move it to the archive folder", query prefix. Cosine alone puts `fsCopyFile` 1 and `fsMoveFile` 2 (prefix-places.txt, column "cosine 2", in main and in each candidate). Main puts `fsMoveFile` first only because the lexical signals (BM25 "move", the trigram text `fsMoveFile`) lift it.
+    - 1a, 1a-dice, 1b, 2b and 1b+2a lower the trigram value for each find, so they follow the cosine order here. 2a does not lower it, and it does not fix paraphrase.
+    - Limit: a rule that lowers the trigram value for each find (as each measured candidate does) cannot keep both. This is NOT a limit of each fusion rule: a rule that keeps a trigram match of a whole query word ("move" in `fsMoveFile`) and lowers only a one-edit find (cause 1c: "back" → `Pack`, "later" → `Water`) can act on the wrong finds only. It is not measured.
+    - Data: Benchmarks/Results/2026-12-09-paraphrase-candidates/*/prefix-places.txt lines 45-46; README.md "The multi-step loss" and the notes at the end.
+  timestamp: 2026-12-09T19:22:33.425315+00:00
+- actor: claude-code
+  id: 01m9e48fvdczmkeg2fn0tcjk9n
+  text: |-
+    ### review — findings (independent reviewer, read-only)
+    diag/8adawv4 (SPI + withRanking refactor): the ranking path is the same as main bit for bit (guard, body, fusion order, sort key, prefix cut, paging). No public leak. Open:
+    - [ ] RetrievalExplanation.swift `explanation`: `rareWords` order comes from a `Set` and changes between runs. Fix: sort (or keep query order) in `explanation` only.
+    - [ ] RetrievalExplanation.swift `Row.evidence` doc says "each list"; fuse counts cosine twice. Fix the doc.
+    cand/8adawv4-1b-2a: math is clean (no divide by zero, no NaN, the reference test matches bit for bit). Open:
+    - [ ] NOT MONOTONIC: an embedding can lower an item. Query "deploy": `deploy` (trigram 0, cosine place 40) falls below `deploy-tool` (trigram 1, no embedding). Rank depends on which items are embedded, also while the first embed runs. Must be fixed or accepted with a test before any merge.
+    - [ ] `explanation` reads `kinds[0].first` as the trigram list; with 1b and trigram off it shows the cosine place as trigram. Keep the three lists as own fields.
+    - [ ] Docs/comments describe the old rule ("measurement only", `Ranking.kinds`).
+    - [ ] `fuse` evidence: a fourth pass and two allocations per search; build it in the existing loop.
+    - next: report the monotonic finding to the coordinator; 1c measurement adds a monotonic test.
+  timestamp: 2026-12-09T19:25:06.285274+00:00
+position_column: doing
 position_ordinal: '80'
 title: 'The paraphrase rank: from 0.74 to near cosine alone (0.95)'
 ---

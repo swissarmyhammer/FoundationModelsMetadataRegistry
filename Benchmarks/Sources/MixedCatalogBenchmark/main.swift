@@ -4,35 +4,36 @@
 // The trigram signal reads only the short fields, and BM25 and the embedding
 // read only the long text. Thus an item with no long text is in one ranked
 // list, and the other items are in up to three. This program compares rules
-// that fuse these lists with no weight.
+// that fuse these lists with no weight, and it measures the rule of main.
 //
-// The catalog is the labeled catalog of the ranking benchmark. One half of
-// the items loses its long text, and in a second round the other half, so each
-// item is measured in the two kinds. The queries are the labeled intents, the
-// name of each item, and the name of each item with one letter absent.
+// The catalog and the queries are those of `MixedCatalog` in `BenchmarkSupport`:
+// the labeled catalog of the ranking benchmark. One half of the items loses its
+// long text, and in a second round the other half, so each item is measured in
+// the two kinds. The queries are the labeled intents, the name of each item, the
+// name of each item with one letter absent, the rarest words of the long text of
+// each item, and the two derived sets of `BenchmarkProbes`: the typo set and the
+// common-word probes.
+//
+// The rule of main is `MainRuleCopy` of `BenchmarkSupport`. Before the tables, the
+// program compares its order with the order of `MetadataSearcher` for each query
+// and each round, and writes the result.
+//
+//     swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+//       [--host-embedder | --coreml-embedder <model ref>] [--rare-bm25]
+//
+// With no embedder option, the embedder is the MLX model of the run of 2026-12-06.
+// `--host-embedder` loads the embedder of the hosts, `BenchmarkEmbedder.hostModelRef`,
+// from the local cache.
 
 import BenchmarkSupport
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 
-/// One item of a mixed catalog.
-struct MixedItem {
-  let id: String
-  let shortFields: [String]
-  let longText: String?
-}
-
-/// One query with the item that it must find.
-struct Probe {
-  let kind: String
-  let text: String
-  let target: String
-}
-
-/// The three ranked lists of one query. Each list has catalog positions.
+/// The ranked lists of one query. Each list has the score of each catalog
+/// position, or `nil` when the list does not rank it.
 struct RankedLists {
-  var trigram: [Int] = []
+  var trigram: [Double?] = []
   /// The Dice coefficient of the best short field of each item.
   var dice: [Double] = []
   /// The count of the distinct words of the query that each item has, in a short
@@ -40,12 +41,13 @@ struct RankedLists {
   var wordCounts: [Int] = []
   /// The count of the distinct words of the query.
   var queryWordCount = 0
-  var bm25: [Int] = []
-  var cosine: [Int] = []
+  var bm25: [Double?] = []
+  var cosine: [Double?] = []
 }
 
-/// A rule that gives each item its fused value from the reciprocal ranks of
-/// its lists. A value is `nil` when the item is not in the list.
+/// A rule that gives each item its fused value from the values of the places of
+/// its lists. A value is `nil` when the item is not in the list. These are the
+/// rules of the measurement of 2026-12-06; the rule of main is `MainRuleCopy`.
 enum Rule: String, CaseIterable {
   /// The sum of the three lists: the rule before decision #18.
   case sum = "sum of the lists"
@@ -107,27 +109,14 @@ enum Rule: String, CaseIterable {
   }
 }
 
-/// The words of an id: `gitCherryPick` gives `git cherry pick`.
-func name(of id: String) -> String {
-  Tokenizer.tokenize(text: id).joined(separator: " ")
-}
-
-/// The text with no character at its middle.
-func misspelled(_ text: String) -> String {
-  var characters = Array(text)
-  characters.remove(at: characters.count / 2)
-  return String(characters)
-}
-
-/// The positions with a score, the best one first, then in catalog order.
+/// The positions with a score, the first place first: the order of
+/// `MainRuleCopy.places(_:)`.
 func ranking(_ scores: [Double?]) -> [Int] {
-  scores.indices.filter { scores[$0] != nil }
-    .sorted { (scores[$0]!, $1) > (scores[$1]!, $0) }
+  MainRuleCopy.places(scores).map(\.position)
 }
 
-/// The ranked lists of a query over a catalog.
 /// The rare words of `words`: a word that fewer than one half of the long texts
-/// have. The rule of `RetrievalScorer.isRare(_:in:)` of the registry.
+/// have. The line of `RetrievalScorer.rareWordIDs(_:in:)` of the registry.
 func rareWords<Words: Sequence<String>>(_ words: Words, in longSets: [Set<String>]) -> [String] {
   words.filter { word in
     let frequency = longSets.count { $0.contains(word) }
@@ -135,12 +124,14 @@ func rareWords<Words: Sequence<String>>(_ words: Words, in longSets: [Set<String
   }
 }
 
-/// Whether BM25 reads only the rare words of a query (`--rare-bm25`), as the
-/// registry does after card 01M9BC94NGJZNN7DSM8F8059R8: a word is rare when
-/// fewer than one half of the long texts have it; a query with no rare word
-/// gives each word.
+/// Whether BM25 reads only the rare words of a query (`--rare-bm25`), the form of
+/// card 01M9BC94NGJZNN7DSM8F8059R8 (`Results/2026-12-08-long-value`): a word is rare
+/// when fewer than one half of the long texts have it; a query with no rare word
+/// gives each word. Only the table of the rules of 2026-12-06 reads it. The rule of
+/// main (`MainRuleCopy`) gives BM25 each word.
 let rareBM25 = CommandLine.arguments.contains("--rare-bm25")
 
+/// The ranked lists of a query over a catalog, for the rules of 2026-12-06.
 func lists(_ query: String, queryVector: [Float]?, items: [MixedItem], vectors: [String: [Float]])
   -> RankedLists
 {
@@ -158,87 +149,73 @@ func lists(_ query: String, queryVector: [Float]?, items: [MixedItem], vectors: 
   result.dice = items.map { item in
     item.shortFields.map { Trigram.dice(query: query, target: $0) }.max() ?? 0
   }
-  result.trigram = ranking(result.dice.map { $0 > 0 ? $0 : nil })
+  result.trigram = result.dice.map { $0 > 0 ? $0 : nil }
   let queryWords = Set(queryTokens)
   result.queryWordCount = queryWords.count
   result.wordCounts = items.indices.map { position in
     let short = items[position].shortFields.flatMap(Tokenizer.tokenize(text:))
     return queryWords.intersection(short + (tokens[position] ?? [])).count
   }
-  result.bm25 = ranking(
-    items.indices.map { position in
-      guard let words = tokens[position] else { return nil }
-      let frequency = Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +)
-      let score = corpus.score(
-        weightedTermFrequency: frequency, documentLength: words.count, queryTokens: bm25Tokens)
-      return score > 0 ? score : nil
-    })
+  result.bm25 = items.indices.map { position in
+    guard let words = tokens[position] else { return nil }
+    let frequency = Dictionary(words.map { ($0, 1.0) }, uniquingKeysWith: +)
+    let score = corpus.score(
+      weightedTermFrequency: frequency, documentLength: words.count, queryTokens: bm25Tokens)
+    return score > 0 ? score : nil
+  }
   if let queryVector {
-    result.cosine = ranking(
-      items.map { item in
-        item.longText.map { CosineScoring.cosineSimilarity(queryVector, vectors[$0]!) }
-      })
+    result.cosine = items.map { item in
+      item.longText.map { CosineScoring.cosineSimilarity(queryVector, vectors[$0]!) }
+    }
   }
   return result
 }
 
-/// The reciprocal rank that RRF gives each item of a list.
-func reciprocal(_ list: [Int], count: Int) -> [Double?] {
-  var values = [Double?](repeating: nil, count: count)
-  for (rank, position) in list.enumerated() { values[position] = 1 / (RRF.k + Double(rank)) }
-  return values
+/// The value of the place of each item in a list (`MainRuleCopy.placeValues(_:)`),
+/// or `nil` when the list does not rank it; a list with no score gives `nil` to
+/// each of `count` items.
+func placeValues(_ scores: [Double?], count: Int) -> [Double?] {
+  scores.isEmpty ? [Double?](repeating: nil, count: count) : MainRuleCopy.placeValues(scores)
 }
 
 let catalog = BenchmarkCatalog.items
-
-/// The words of the long text of each item that the fewest long texts have, in
-/// the order of the text when the counts are equal.
-let rareWords: [[String]] = {
-  let words = catalog.map { item in
-    Tokenizer.tokenize(text: item.block).reduce(into: [String]()) {
-      if !$0.contains($1) { $0.append($1) }
-    }
-  }
-  let frequency = Dictionary(words.joined().map { ($0, 1) }, uniquingKeysWith: +)
-  return words.map { words in
-    words.enumerated().sorted {
-      (frequency[$0.element, default: 0], $0.offset) < (
-        frequency[$1.element, default: 0], $1.offset
-      )
-    }.map(\.element)
-  }
-}()
-
-/// The kinds of query that only an item with its long text can answer.
-let longTextKinds = ["one word of the text", "two words of the text"]
+let probes = MixedCatalog.probes
+let longTextKinds = MixedCatalog.longTextKinds
+let derivedKinds = MixedCatalog.derivedKinds
 
 /// The columns over more than one kind of query. `longTextKinds` were made for the
-/// defect of "best kind" that FoundationModelsRules found, so they are apart.
-let totals = ["all other queries", "all words of the text"]
-let probes =
-  BenchmarkIntents.all.flatMap { intent in
-    intent.relevantIDs.sorted().map {
-      Probe(kind: intent.kind.rawValue, text: intent.text, target: $0)
-    }
-  }
-  + catalog.map { Probe(kind: "name", text: name(of: $0.id), target: $0.id) }
-  + catalog.map { Probe(kind: "misspelled name", text: misspelled(name(of: $0.id)), target: $0.id) }
-  + longTextKinds.enumerated().flatMap { index, kind in
-    zip(catalog, rareWords).map { item, words in
-      Probe(kind: kind, text: words.prefix(index + 1).joined(separator: " "), target: item.id)
-    }
-  }
+/// defect of "best kind" that FoundationModelsRules found, so they are apart. The
+/// derived kinds (`derivedKinds`) are apart too, so "all other queries" has the
+/// same probes as before them.
+let totals = ["all other queries", "all words of the text"] + derivedKinds
 
-/// The embedder: the MLX model of the run of 2026-12-06, or the Core ML model
-/// after `--coreml-embedder`, for example the embedder of the hosts from the
-/// local cache.
-let embedder: PooledEmbedder = {
+/// The column of `totals` that a kind of query counts in.
+func total(of kind: String) -> String {
+  if longTextKinds.contains(kind) { return totals[1] }
+  return derivedKinds.contains(kind) ? kind : totals[0]
+}
+
+/// The embedder, and its name for the report: the MLX model of the run of
+/// 2026-12-06; the embedder of the hosts after `--host-embedder`; or the Core ML
+/// model after `--coreml-embedder`, from the local cache.
+let (embedder, embedderName): (PooledEmbedder, String) = {
   let arguments = CommandLine.arguments
-  if let index = arguments.firstIndex(of: "--coreml-embedder"), index + 1 < arguments.count {
-    return PooledEmbedder(
-      ref: ModelRef(arguments[index + 1]), pool: ModelPool(loader: CoreMLModelLoader()))
+  if arguments.contains("--host-embedder") {
+    return (
+      PooledEmbedder(
+        ref: ModelRef(BenchmarkEmbedder.hostModelRef), pool: ModelPool(loader: CoreMLModelLoader())),
+      BenchmarkEmbedder.hostModelRef
+    )
   }
-  return PooledEmbedder(ref: "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ")
+  if let index = arguments.firstIndex(of: "--coreml-embedder"), index + 1 < arguments.count {
+    return (
+      PooledEmbedder(
+        ref: ModelRef(arguments[index + 1]), pool: ModelPool(loader: CoreMLModelLoader())),
+      arguments[index + 1]
+    )
+  }
+  let mlxRef = "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ"
+  return (PooledEmbedder(ref: ModelRef(mlxRef)), mlxRef)
 }()
 let texts = Array(Set(catalog.map(\.block) + probes.map(\.text))).sorted()
 let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.embed(texts: texts)))
@@ -246,17 +223,57 @@ let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.emb
 let kinds = probes.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 let cutoff = BenchmarkConfiguration.limit
 
-/// A catalog of the measurement: for each round, whether the item at a position
-/// has its long text.
-let catalogs: [(name: String, rounds: [(Int) -> Bool])] = [
-  ("one half of the items has a long text", [{ $0 % 2 != 0 }, { $0 % 2 != 1 }]),
-  ("each item has a long text", [{ _ in true }]),
-]
+// MARK: - The header and the check of the copy
 
-for (catalogName, rounds) in catalogs {
+print(
+  """
+  # Mixed catalog benchmark
+
+  Embedder: `\(embedderName)`. Catalog: \(catalog.count) items (`BenchmarkCatalog`). \
+  Queries: \(probes.count) probes (`MixedCatalog.probes`).
+
+  One probe is one query with one target. An intent with two targets gives two probes. The \
+  mean reciprocal rank (MRR) of a cell is the mean over its probes of `1 / place` of the \
+  target of the probe (0 when the target is not ranked). The part in the first \(cutoff) is \
+  the part of the probes whose target is in the first \(cutoff) places. (`PrefixBenchmark` \
+  has another MRR: one value for each intent, from its first target.)
+
+  The rule "main" is `MainRuleCopy` (`BenchmarkSupport`), the copy of the rule of main \
+  (c4bcd92). Its order against the order of `MetadataSearcher` on the same catalog, for \
+  each distinct query text and each round:
+
+  """)
+var checkLines: [String] = []
+for layout in MixedCatalog.layouts {
+  for (round, hasLongText) in layout.rounds.enumerated() {
+    let items = MixedCatalog.items(hasLongText: hasLongText)
+    let queries = probes.map(\.text)
+    for (name, searchEmbedder) in [("no embedder", nil), ("embedder", embedder)]
+      as [(String, PooledEmbedder?)]
+    {
+      let differences = try await MixedCatalogCheck.differences(
+        items: items, queries: queries, embedder: searchEmbedder, vectors: vectors)
+      let count = Set(queries).count
+      checkLines.append(
+        "- \(layout.name), round \(round + 1), \(name): the same order for \(count - differences.count) of \(count) queries."
+      )
+      for difference in differences {
+        checkLines.append(
+          "  - `\(difference.query)`: copy \(difference.copy.prefix(cutoff).joined(separator: ", ")); registry \(difference.registry.prefix(cutoff).joined(separator: ", "))"
+        )
+      }
+    }
+  }
+}
+print(checkLines.joined(separator: "\n"))
+
+// MARK: - The rules of 2026-12-06
+
+for layout in MixedCatalog.layouts {
+  let rounds = layout.rounds
   for usesCosine in [false, true] {
     print(
-      "\n### \(catalogName): \(usesCosine ? "BM25, embedding and trigram" : "BM25 and trigram, no embedder")\n"
+      "\n### \(layout.name): \(usesCosine ? "BM25, embedding and trigram" : "BM25 and trigram, no embedder")\n"
     )
     print("Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff).\n")
     let columns =
@@ -274,20 +291,16 @@ for (catalogName, rounds) in catalogs {
       // The queries with an item that has each word behind an item that does not.
       var wrongOrders = 0
       for hasLongText in rounds {
-        let items = catalog.enumerated().map { position, item in
-          MixedItem(
-            id: item.id, shortFields: [item.id, name(of: item.id), item.domain.rawValue],
-            longText: hasLongText(position) ? item.block : nil)
-        }
+        let items = MixedCatalog.items(hasLongText: hasLongText)
         for probe in probes {
           let target = items.firstIndex { $0.id == probe.target }!
           if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
           let ranked = lists(
             probe.text, queryVector: usesCosine ? vectors[probe.text] : nil, items: items,
             vectors: vectors)
-          let short = reciprocal(ranked.trigram, count: items.count)
-          let bm25 = reciprocal(ranked.bm25, count: items.count)
-          let cosine = reciprocal(ranked.cosine, count: items.count)
+          let short = placeValues(ranked.trigram, count: items.count)
+          let bm25 = placeValues(ranked.bm25, count: items.count)
+          let cosine = placeValues(ranked.cosine, count: items.count)
           let values = items.indices.map { position in
             rule.value(
               short: short[position], dice: ranked.dice[position], bm25: bm25[position],
@@ -306,14 +319,16 @@ for (catalogName, rounds) in catalogs {
               > (keys[$1].before, values[$1], keys[$1].after, $0)
           }
           let hasEachWord = order.map { ranked.wordCounts[$0] == ranked.queryWordCount }
-          if let last = hasEachWord.lastIndex(of: true), hasEachWord[..<last].contains(false) {
+          // The derived kinds do not count here, so the count has the probes of before.
+          if let last = hasEachWord.lastIndex(of: true), hasEachWord[..<last].contains(false),
+            !derivedKinds.contains(probe.kind)
+          {
             wrongOrders += 1
           }
           let kind = items[target].longText == nil ? "short" : "long"
           let rank = order.firstIndex(of: target)
           ranks["\(probe.kind), \(kind)", default: []].append(rank)
-          let total = longTextKinds.contains(probe.kind) ? totals[1] : totals[0]
-          ranks[total, default: []].append(rank)
+          ranks[total(of: probe.kind), default: []].append(rank)
         }
       }
       let cells = (columns + totals).map { column -> String in
@@ -345,13 +360,13 @@ enum Found: String, CaseIterable {
   /// are equal.
   case wordWithTrigram = "the query word, or one edit, with a shared trigram"
   /// As `wordWithTrigram`, and a word of the field that is inside a longer query
-  /// word is not found.
-  case wordNotInside = "as before, and not a field inside the query word"
-  /// As `wordNotInside`, but the query word with no last letter is found: a plural
-  /// finds its word.
-  case lastLetter = "as before, but the query word with no last letter is found"
+  /// word is not found: the rule of main (`ShortTextMatch`, `MainRuleCopy.isFound`).
+  case wordNotInside = "as before, and not a field inside the query word (main)"
 
   func passes(queryWords: [String], field: String) -> Bool {
+    if self == .wordNotInside {
+      return MainRuleCopy.isFound(queryWords: queryWords, tokens: Tokenizer.tokenize(text: field))
+    }
     let words = Tokenizer.tokenize(text: field)
     let trigrams = Set(Tokenizer.charTrigrams(text: words.joined(separator: " ")))
     return queryWords.contains { word in
@@ -363,16 +378,13 @@ enum Found: String, CaseIterable {
       case .eachTrigram: shared > 0 && shared == own.count
       case .word:
         (words + zip(words, words.dropFirst()).map { $0 + $1 }).contains {
-          $0.contains(word) || isOneEdit(word, $0)
+          $0.contains(word) || MainRuleCopy.isOneEdit(word, $0)
         }
-      case .wordWithTrigram, .wordNotInside, .lastLetter:
+      case .wordWithTrigram, .wordNotInside:
         (words + zip(words, words.dropFirst()).map { $0 + $1 }).contains {
           if $0 == word { return true }
           guard !own.isDisjoint(with: Tokenizer.charTrigrams(text: $0)) else { return false }
-          return $0.contains(word)
-            || isOneEdit(word, $0)
-              && (self == .wordWithTrigram || !word.contains($0)
-                || self == .lastLetter && word.hasPrefix($0))
+          return $0.contains(word) || MainRuleCopy.isOneEdit(word, $0)
         }
       }
     }
@@ -383,6 +395,7 @@ enum Found: String, CaseIterable {
 /// A found field with no trigram, of fewer than three letters, has the Dice
 /// coefficient of the words in place of the trigrams.
 func shortScore(_ found: Found, _ query: String, _ field: String) -> Double {
+  if found == .wordNotInside { return MainRuleCopy.shortValue(query: query, text: field) }
   let queryWords = Tokenizer.tokenize(text: query)
   guard found.passes(queryWords: queryWords, field: field) else { return 0 }
   let dice = Trigram.dice(query: query, target: field)
@@ -391,27 +404,13 @@ func shortScore(_ found: Found, _ query: String, _ field: String) -> Double {
   return 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
 }
 
-/// Whether one edit of Damerau (an absent, added or wrong letter, or two swapped
-/// letters) makes one word from the other.
-func isOneEdit(_ first: String, _ second: String) -> Bool {
-  let (a, b) = (Array(first), Array(second))
-  guard abs(a.count - b.count) <= 1 else { return false }
-  let start = zip(a, b).prefix { $0 == $1 }.count
-  let (x, y) = (a[start...], b[start...])
-  if x.count != y.count {
-    return x.count > y.count ? x.dropFirst().elementsEqual(y) : y.dropFirst().elementsEqual(x)
-  }
-  if x.dropFirst().elementsEqual(y.dropFirst()) { return true }
-  return x.count >= 2 && x.prefix(2).reversed().elementsEqual(y.prefix(2))
-    && x.dropFirst(2).elementsEqual(y.dropFirst(2))
-}
-
 print("\n### When a short field is found: trigram alone, over the short fields\n")
 print("Each cell is: mean reciprocal rank / part of the targets that are found / items found.\n")
 // A license on each item, as a catalog of skills has it.
 let licensed = catalog.map {
   MixedItem(
-    id: $0.id, shortFields: [$0.id, name(of: $0.id), $0.domain.rawValue, "MIT"], longText: nil)
+    id: $0.id, shortFields: [$0.id, BenchmarkProbes.name(of: $0.id), $0.domain.rawValue, "MIT"],
+    longText: nil)
 }
 print("| rule | \(kinds.joined(separator: " | ")) |")
 print("|---|\(String(repeating: "---|", count: kinds.count))")
@@ -458,117 +457,10 @@ for (query, field) in cases {
   print("| `\(query)` | `\(field)` | \(cells.joined(separator: " | ")) |")
 }
 
-// MARK: - The order key, with the trigram rule
-
-/// What puts some items first, before the rule "best kind".
-enum OrderKey: String {
-  /// Nothing: only "best kind".
-  case none = "N"
-  /// The items with each word of the query.
-  case each = "A"
-  /// The items with each rare word of the query. A word is rare when fewer than
-  /// one half of the long texts have it: then its weight of Robertson and Sparck
-  /// Jones, `log((N - n + 0.5) / (n + 0.5))`, the IDF of the first BM25, is above
-  /// zero. A query with no rare word puts no item first.
-  case rare = "I"
-}
-
-/// The long value of an item, from its BM25 value and its cosine value.
-enum LongValue {
-  /// The mean over the long lists in use: the rule of 2026-12-06. A list that
-  /// does not rank the item gives 0.
-  case mean
-  /// The better one of the two values.
-  case better
-  /// The mean over only the lists that rank the item.
-  case rankedMean
-  /// The better one of `rankedMean` and the cosine value: a weak BM25 place
-  /// does not lower an item below its cosine value (the rule of card
-  /// 01M9BEG0X2B4M0XHEMN8ADAWV4).
-  case rankedMeanOrCosine
-
-  /// The long value.
-  func value(bm25: Double?, cosine: Double?, longLists: Int) -> Double {
-    let ranked = [bm25, cosine].compactMap(\.self)
-    switch self {
-    case .mean:
-      return longLists == 0 ? 0 : ranked.reduce(0, +) / Double(longLists)
-    case .better:
-      return ranked.max() ?? 0
-    case .rankedMean:
-      return ranked.isEmpty ? 0 : ranked.reduce(0, +) / Double(ranked.count)
-    case .rankedMeanOrCosine:
-      let mean = LongValue.rankedMean.value(bm25: bm25, cosine: cosine, longLists: longLists)
-      return max(mean, cosine ?? 0)
-    }
-  }
-}
-
-/// One form of the ranking: a trigram rule, an order key and a long value.
-struct Variant {
-  let name: String
-  let found: Found
-  let key: OrderKey
-  var long: LongValue = .mean
-}
-
-let variants = [
-  Variant(name: "main now: one trigram, A", found: .oneTrigram, key: .each),
-  Variant(name: "S2, N", found: .lastLetter, key: .none),
-  Variant(name: "S2, A", found: .lastLetter, key: .each),
-  Variant(name: "S2, I", found: .lastLetter, key: .rare),
-  Variant(name: "S2, I, long: the better value", found: .lastLetter, key: .rare, long: .better),
-  Variant(
-    name: "S2, I, long: the mean of the lists that rank it", found: .lastLetter, key: .rare,
-    long: .rankedMean),
-  Variant(
-    name: "S2, I, long: the mean of the lists that rank it, or cosine", found: .lastLetter,
-    key: .rare, long: .rankedMeanOrCosine),
-]
-
-/// The order of a catalog for a query, and whether each item has each word.
-func order(
-  _ query: String, items: [MixedItem], variant: Variant, queryVector: [Float]?,
-  vectors: [String: [Float]]
-) -> (order: [Int], hasEachWord: [Bool]) {
-  var ranked = lists(query, queryVector: queryVector, items: items, vectors: vectors)
-  ranked.dice = items.map { item in
-    item.shortFields.map { shortScore(variant.found, query, $0) }.max() ?? 0
-  }
-  ranked.trigram = ranking(ranked.dice.map { $0 > 0 ? $0 : nil })
-  let count = items.count
-  let short = reciprocal(ranked.trigram, count: count)
-  let bm25 = reciprocal(ranked.bm25, count: count)
-  let cosine = reciprocal(ranked.cosine, count: count)
-  let longLists = queryVector == nil ? 1 : 2
-  let values = items.indices.map { position in
-    max(
-      short[position] ?? 0,
-      variant.long.value(bm25: bm25[position], cosine: cosine[position], longLists: longLists))
-  }
-  let queryWords = Set(Tokenizer.tokenize(text: query))
-  let itemWords = items.map { item in
-    Set(item.shortFields.flatMap(Tokenizer.tokenize(text:)))
-      .union(item.longText.map(Tokenizer.tokenize(text:)) ?? [])
-  }
-  let longTexts = items.compactMap { $0.longText.map { Set(Tokenizer.tokenize(text: $0)) } }
-  let rare = Set(rareWords(queryWords, in: longTexts))
-  let hasEachWord = itemWords.map { queryWords.isSubset(of: $0) }
-  let isFirst = items.indices.map { position -> Int in
-    switch variant.key {
-    case .none: 0
-    case .each: hasEachWord[position] ? 1 : 0
-    case .rare: !rare.isEmpty && rare.isSubset(of: itemWords[position]) ? 1 : 0
-    }
-  }
-  let order = items.indices.filter { values[$0] > 0 }.sorted {
-    (isFirst[$0], values[$0], $1) > (isFirst[$1], values[$1], $0)
-  }
-  return (order, hasEachWord)
-}
+// MARK: - The rule of main
 
 /// Whether an item with each word is behind an item without.
-func isWrong(_ result: (order: [Int], hasEachWord: [Bool])) -> Bool {
+func isWrong(_ result: MainRuleCopy.Result) -> Bool {
   let flags = result.order.map { result.hasEachWord[$0] }
   guard let last = flags.lastIndex(of: true) else { return false }
   return flags[..<last].contains(false)
@@ -618,67 +510,60 @@ let allVectors = vectors.merging(
   zip(extraTexts, try await embedder.embed(texts: extraTexts)).map { ($0, $1) },
   uniquingKeysWith: { first, _ in first })
 
-print("\n### The order key, with the trigram rule: the labeled catalog\n")
+/// The name of the rule of main in the tables.
+let mainName = "main"
+
+print("\n### The rule of main: the labeled catalog\n")
 print(
   "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
 )
-print("| catalog | embedder | form | all other queries | all words of the text | wrong orders |")
-print("|---|---|---|---|---|---:|")
-for (catalogName, rounds) in catalogs {
+print("| catalog | embedder | form | \(totals.joined(separator: " | ")) | wrong orders |")
+print("|---|---|---|\(String(repeating: "---|", count: totals.count))---:|")
+for layout in MixedCatalog.layouts {
   for usesCosine in [false, true] {
-    for variant in variants {
-      var ranks: [String: [Int?]] = [:]
-      var wrong = 0
-      for hasLongText in rounds {
-        let items = catalog.enumerated().map { position, item in
-          MixedItem(
-            id: item.id, shortFields: [item.id, name(of: item.id), item.domain.rawValue],
-            longText: hasLongText(position) ? item.block : nil)
-        }
-        for probe in probes {
-          let target = items.firstIndex { $0.id == probe.target }!
-          if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
-          let result = order(
-            probe.text, items: items, variant: variant,
-            queryVector: usesCosine ? allVectors[probe.text] : nil, vectors: allVectors)
-          if isWrong(result) { wrong += 1 }
-          let total = longTextKinds.contains(probe.kind) ? totals[1] : totals[0]
-          ranks[total, default: []].append(result.order.firstIndex(of: target))
-        }
+    var ranks: [String: [Int?]] = [:]
+    var wrong = 0
+    for hasLongText in layout.rounds {
+      let items = MixedCatalog.items(hasLongText: hasLongText)
+      for probe in probes {
+        let target = items.firstIndex { $0.id == probe.target }!
+        if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
+        let result = MainRuleCopy.order(
+          probe.text, items: items, queryVector: usesCosine ? allVectors[probe.text] : nil,
+          vectors: allVectors)
+        // The derived kinds do not count here, so the count has the probes of before.
+        if isWrong(result), !derivedKinds.contains(probe.kind) { wrong += 1 }
+        ranks[total(of: probe.kind), default: []].append(result.order.firstIndex(of: target))
       }
-      let cells = totals.map { column -> String in
-        let values = ranks[column] ?? []
-        let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
-        let found = values.count { ($0 ?? .max) < cutoff }
-        return String(
-          format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
-      }
-      print(
-        "| \(catalogName) | \(usesCosine ? "yes" : "no") | \(variant.name) | \(cells.joined(separator: " | ")) | \(wrong) |"
-      )
     }
+    let cells = totals.map { column -> String in
+      let values = ranks[column] ?? []
+      let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
+      let found = values.count { ($0 ?? .max) < cutoff }
+      return String(
+        format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
+    }
+    print(
+      "| \(layout.name) | \(usesCosine ? "yes" : "no") | \(mainName) | \(cells.joined(separator: " | ")) | \(wrong) |"
+    )
   }
 }
 
-print("\n### The order key, with the trigram rule: the cases\n")
+print("\n### The rule of main: the cases\n")
 print(
   "Each cell is: the place of the right item (1 is first, - is not found); the first item when it is not first; the count of items found.\n"
 )
-let caseHeader = [false, true].flatMap { cosine in
-  variants.map { "\($0.name)\(cosine ? ", embedder" : "")" }
-}
+let caseHeader = [false, true].map { cosine in "\(mainName)\(cosine ? ", embedder" : "")" }
 print("| case | query | right item | \(caseHeader.joined(separator: " | ")) |")
 print("|---|---|---|\(String(repeating: "---|", count: caseHeader.count))")
 var caseTotals = [Double](repeating: 0, count: caseHeader.count)
 var caseWrong = [Int](repeating: 0, count: caseHeader.count)
 for item in cases2 {
   var cells: [String] = []
-  for (column, (cosine, variant)) in [false, true].flatMap({ c in variants.map { (c, $0) } })
-    .enumerated()
-  {
-    let result = order(
-      item.query, items: item.items, variant: variant,
-      queryVector: cosine ? allVectors[item.query] : nil, vectors: allVectors)
+  for (column, cosine) in [false, true].enumerated() {
+    let result = MainRuleCopy.order(
+      item.query, items: item.items, queryVector: cosine ? allVectors[item.query] : nil,
+      vectors: allVectors)
     if isWrong(result) { caseWrong[column] += 1 }
     let rank = result.order.firstIndex { item.items[$0].id == item.target }
     caseTotals[column] += rank.map { 1 / Double($0 + 1) } ?? 0

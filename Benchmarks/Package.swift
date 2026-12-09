@@ -25,6 +25,10 @@ private let mixedRunnerTargetName = "MixedCatalogBenchmark"
 /// prefix of an embedder.
 private let prefixRunnerTargetName = "PrefixBenchmark"
 
+/// The name of the executable that writes the facts of the paraphrase rank: the
+/// signals of each item before each paraphrase target.
+private let paraphraseExplainTargetName = "ParaphraseExplain"
+
 /// The name of the FoundationModelsExtras package, and of its core product:
 /// `ModelPool`, `HubModelLoader`, `PooledEmbedder`, `PooledModel` and the
 /// `PooledEmbedding` protocol.
@@ -86,7 +90,10 @@ let package = Package(
     .target(
       name: supportTargetName,
       dependencies: [
-        .product(name: registryPackageName, package: registryPackageName)
+        .product(name: registryPackageName, package: registryPackageName),
+        // `PooledEmbedding`, for the check of `MainRuleCopy` against the registry.
+        // The registry product already links this core product.
+        .product(name: extrasPackageName, package: extrasPackageName),
       ],
     ),
     .executableTarget(
@@ -137,6 +144,20 @@ let package = Package(
     //       --embedder <model ref> --output <folder>
     .executableTarget(
       name: prefixRunnerTargetName,
+      dependencies: [
+        .target(name: supportTargetName),
+        .product(name: registryPackageName, package: registryPackageName),
+        .product(name: extrasPackageName, package: extrasPackageName),
+      ],
+    ),
+    // The diagnosis of the paraphrase rank (card 01M9BEG0X2B4M0XHEMN8ADAWV4). It
+    // reads the measurement door of the registry and loads the embedder of the
+    // hosts.
+    //
+    //     swift run -c release --package-path Benchmarks ParaphraseExplain \
+    //       --output <file>
+    .executableTarget(
+      name: paraphraseExplainTargetName,
       dependencies: [
         .target(name: supportTargetName),
         .product(name: registryPackageName, package: registryPackageName),

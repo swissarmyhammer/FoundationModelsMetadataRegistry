@@ -1,0 +1,10 @@
+/tmp/sah-build swift test on cand/8adawv4-1d (507aa6b; the same tree as the commit, run before it)
+✔ Suite EmbeddingMonotonyTests passed after 0.106 seconds.
+✔ Suite ShortTextPlaceRuleTests passed after 0.106 seconds.
+✔ Suite "Agents search repro" passed after 0.106 seconds.
+✔ Suite ShortTextMatchTests passed after 0.106 seconds.
+✔ Suite TrigramPlaceScenarioTests passed after 0.107 seconds.
+✔ Suite NoLostHitTests passed after 0.110 seconds.
+✔ Suite RetrievalScorerReferenceTests passed after 2.866 seconds.
+✔ Test run with 540 tests in 63 suites passed after 19.131 seconds.
+swift test exit: 0

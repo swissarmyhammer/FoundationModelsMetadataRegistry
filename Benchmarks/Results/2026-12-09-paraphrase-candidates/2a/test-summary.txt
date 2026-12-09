@@ -1,0 +1,8 @@
+◇ Suite "Agents search repro" started.
+◇ Suite NoLostHitTests started.
+◇ Suite RetrievalScorerReferenceTests started.
+✔ Suite "Agents search repro" passed after 0.133 seconds.
+✔ Suite NoLostHitTests passed after 0.137 seconds.
+✔ Suite RetrievalScorerReferenceTests passed after 2.793 seconds.
+✔ Test run with 527 tests in 59 suites passed after 17.207 seconds.
+swift test exit: 0

@@ -1,0 +1,90 @@
+no prefix | take back my last save in version control without rewriting history | gitRevert | search 4 | cosine 2 | before: gitStash, travelPackBag, fsDeleteFile
+no prefix | put my half-done edits away for later | gitStash | search 1 | cosine 1 | before: 
+no prefix | which directories take up the most storage | fsDiskUsage | search 1 | cosine 1 | before: 
+no prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 1 | cosine 1 | before: 
+no prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 1 | cosine 1 | before: 
+no prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+no prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+no prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 1 | cosine 1 | before: 
+no prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+no prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+no prefix | commit my work and tag it as a release | gitCommit | search 2 | cosine 3 | before: gitTag
+no prefix | commit my work and tag it as a release | gitTag | search 1 | cosine 1 | before: 
+no prefix | make a branch, then merge it back into main when done | gitBranch | search 1 | cosine 1 | before: 
+no prefix | make a branch, then merge it back into main when done | gitMerge | search 2 | cosine 2 | before: gitBranch
+no prefix | find the old report and move it to the archive folder | fsFindFile | search 4 | cosine 6 | before: fsMoveFile, fsCopyFile, fsCompressFolder
+no prefix | find the old report and move it to the archive folder | fsMoveFile | search 1 | cosine 1 | before: 
+no prefix | preheat the oven and knead the bread dough | cookKneadDough | search 2 | cosine 2 | before: cookPreheatOven
+no prefix | preheat the oven and knead the bread dough | cookPreheatOven | search 1 | cosine 1 | before: 
+no prefix | test the soil and then sow the seeds | gardenSowSeeds | search 2 | cosine 2 | before: gardenTestSoil
+no prefix | test the soil and then sow the seeds | gardenTestSoil | search 1 | cosine 1 | before: 
+no prefix | record a vocal and then mix the tracks | musicMixTracks | search 2 | cosine 2 | before: musicRecordVocal
+no prefix | record a vocal and then mix the tracks | musicRecordVocal | search 1 | cosine 1 | before: 
+no prefix | plan a budget and move some money into savings | financeMonthlyBudget | search 1 | cosine 1 | before: 
+no prefix | plan a budget and move some money into savings | financeTransferMoney | search 2 | cosine 2 | before: financeMonthlyBudget
+no prefix | book a flight and a hotel room for the trip | travelBookFlight | search 1 | cosine 1 | before: 
+no prefix | book a flight and a hotel room for the trip | travelReserveHotel | search 3 | cosine 5 | before: travelBookFlight, travelPackBag
+no prefix | weigh myself and log my blood pressure each morning | healthBloodPressure | search 2 | cosine 2 | before: healthWeighIn
+no prefix | weigh myself and log my blood pressure each morning | healthWeighIn | search 1 | cosine 1 | before: 
+no prefix | get euros for the trip and pack my carry-on bag | travelExchangeCurrency | search 2 | cosine 2 | before: travelPackBag
+no prefix | get euros for the trip and pack my carry-on bag | travelPackBag | search 1 | cosine 1 | before: 
+query prefix | take back my last save in version control without rewriting history | gitRevert | search 1 | cosine 1 | before: 
+query prefix | put my half-done edits away for later | gitStash | search 1 | cosine 1 | before: 
+query prefix | which directories take up the most storage | fsDiskUsage | search 1 | cosine 1 | before: 
+query prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 1 | cosine 1 | before: 
+query prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 1 | cosine 1 | before: 
+query prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+query prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+query prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 1 | cosine 1 | before: 
+query prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+query prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+query prefix | commit my work and tag it as a release | gitCommit | search 2 | cosine 2 | before: gitTag
+query prefix | commit my work and tag it as a release | gitTag | search 1 | cosine 1 | before: 
+query prefix | make a branch, then merge it back into main when done | gitBranch | search 2 | cosine 2 | before: gitMerge
+query prefix | make a branch, then merge it back into main when done | gitMerge | search 1 | cosine 1 | before: 
+query prefix | find the old report and move it to the archive folder | fsFindFile | search 4 | cosine 4 | before: fsCopyFile, fsMoveFile, fsCompressFolder
+query prefix | find the old report and move it to the archive folder | fsMoveFile | search 2 | cosine 2 | before: fsCopyFile
+query prefix | preheat the oven and knead the bread dough | cookKneadDough | search 2 | cosine 2 | before: cookPreheatOven
+query prefix | preheat the oven and knead the bread dough | cookPreheatOven | search 1 | cosine 1 | before: 
+query prefix | test the soil and then sow the seeds | gardenSowSeeds | search 2 | cosine 2 | before: gardenTestSoil
+query prefix | test the soil and then sow the seeds | gardenTestSoil | search 1 | cosine 1 | before: 
+query prefix | record a vocal and then mix the tracks | musicMixTracks | search 2 | cosine 2 | before: musicRecordVocal
+query prefix | record a vocal and then mix the tracks | musicRecordVocal | search 1 | cosine 1 | before: 
+query prefix | plan a budget and move some money into savings | financeMonthlyBudget | search 1 | cosine 1 | before: 
+query prefix | plan a budget and move some money into savings | financeTransferMoney | search 2 | cosine 2 | before: financeMonthlyBudget
+query prefix | book a flight and a hotel room for the trip | travelBookFlight | search 1 | cosine 1 | before: 
+query prefix | book a flight and a hotel room for the trip | travelReserveHotel | search 3 | cosine 3 | before: travelBookFlight, travelPackBag
+query prefix | weigh myself and log my blood pressure each morning | healthBloodPressure | search 1 | cosine 1 | before: 
+query prefix | weigh myself and log my blood pressure each morning | healthWeighIn | search 2 | cosine 2 | before: healthBloodPressure
+query prefix | get euros for the trip and pack my carry-on bag | travelExchangeCurrency | search 2 | cosine 2 | before: travelPackBag
+query prefix | get euros for the trip and pack my carry-on bag | travelPackBag | search 1 | cosine 1 | before: 
+query prefix and document prefix | take back my last save in version control without rewriting history | gitRevert | search 3 | cosine 2 | before: gitStash, travelPackBag
+query prefix and document prefix | put my half-done edits away for later | gitStash | search 1 | cosine 1 | before: 
+query prefix and document prefix | which directories take up the most storage | fsDiskUsage | search 1 | cosine 1 | before: 
+query prefix and document prefix | squeeze a whole directory down to one small bundle for emailing | fsCompressFolder | search 1 | cosine 1 | before: 
+query prefix and document prefix | how do I make spaghetti noodles soft | cookBoilPasta | search 1 | cosine 1 | before: 
+query prefix and document prefix | cut off the withered limb on my apple sapling | gardenPruneBranch | search 1 | cosine 1 | before: 
+query prefix and document prefix | my acoustic sounds sour, fix it so the notes ring true | musicTuneGuitar | search 1 | cosine 1 | before: 
+query prefix and document prefix | move cash from everyday spending to my rainy day fund | financeTransferMoney | search 1 | cosine 1 | before: 
+query prefix and document prefix | I need a new travel document before going abroad | travelRenewPassport | search 1 | cosine 1 | before: 
+query prefix and document prefix | remind me to stay hydrated | healthDrinkWater | search 1 | cosine 1 | before: 
+query prefix and document prefix | commit my work and tag it as a release | gitCommit | search 2 | cosine 2 | before: gitTag
+query prefix and document prefix | commit my work and tag it as a release | gitTag | search 1 | cosine 1 | before: 
+query prefix and document prefix | make a branch, then merge it back into main when done | gitBranch | search 2 | cosine 2 | before: gitMerge
+query prefix and document prefix | make a branch, then merge it back into main when done | gitMerge | search 1 | cosine 1 | before: 
+query prefix and document prefix | find the old report and move it to the archive folder | fsFindFile | search 4 | cosine 5 | before: fsMoveFile, fsCopyFile, fsCompressFolder
+query prefix and document prefix | find the old report and move it to the archive folder | fsMoveFile | search 1 | cosine 1 | before: 
+query prefix and document prefix | preheat the oven and knead the bread dough | cookKneadDough | search 1 | cosine 1 | before: 
+query prefix and document prefix | preheat the oven and knead the bread dough | cookPreheatOven | search 2 | cosine 2 | before: cookKneadDough
+query prefix and document prefix | test the soil and then sow the seeds | gardenSowSeeds | search 1 | cosine 1 | before: 
+query prefix and document prefix | test the soil and then sow the seeds | gardenTestSoil | search 2 | cosine 2 | before: gardenSowSeeds
+query prefix and document prefix | record a vocal and then mix the tracks | musicMixTracks | search 2 | cosine 2 | before: musicRecordVocal
+query prefix and document prefix | record a vocal and then mix the tracks | musicRecordVocal | search 1 | cosine 1 | before: 
+query prefix and document prefix | plan a budget and move some money into savings | financeMonthlyBudget | search 1 | cosine 1 | before: 
+query prefix and document prefix | plan a budget and move some money into savings | financeTransferMoney | search 2 | cosine 2 | before: financeMonthlyBudget
+query prefix and document prefix | book a flight and a hotel room for the trip | travelBookFlight | search 1 | cosine 1 | before: 
+query prefix and document prefix | book a flight and a hotel room for the trip | travelReserveHotel | search 2 | cosine 2 | before: travelBookFlight
+query prefix and document prefix | weigh myself and log my blood pressure each morning | healthBloodPressure | search 1 | cosine 1 | before: 
+query prefix and document prefix | weigh myself and log my blood pressure each morning | healthWeighIn | search 2 | cosine 2 | before: healthBloodPressure
+query prefix and document prefix | get euros for the trip and pack my carry-on bag | travelExchangeCurrency | search 2 | cosine 2 | before: travelPackBag
+query prefix and document prefix | get euros for the trip and pack my carry-on bag | travelPackBag | search 1 | cosine 1 | before: 
