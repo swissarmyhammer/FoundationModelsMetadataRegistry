@@ -1,0 +1,24 @@
+The new product tests of cand/8adawv4-1d (507aa6b), run with no commit on two other commits.
+main (c4bcd92): TrigramPlaceScenarioTests.swift and EmbeddingMonotonyTests.swift (its catalog) copied in.
+  ShortTextMatchTests and ShortTextPlaceRuleTests do not compile there: main has no match(of:).
+1c-dice (645923d): TrigramPlaceScenarioTests.swift and ShortTextMatchTests.swift copied in.
+  ShortTextPlaceRuleTests does not compile there: 1c-dice has no PlaceRule.
+
+== main: /tmp/sah-build swift test --filter ...
+✘ Test aOneEditFindOfAKnownWordIsBehindTheMeaning() recorded an issue at TrigramPlaceScenarioTests.swift:76:5: Expectation failed: undo < pack
+↳ order: ["soon", "travel-pack-bag", "undo", "note-0", "note-1", "note-2"]
+✘ Test aCommonWholeWordDoesNotKeepThePlace() recorded an issue at TrigramPlaceScenarioTests.swift:56:5: Expectation failed: pack.score == pack.trigram
+↳ rank: [(id: "the-pack", score: 1.0, trigram: 0.3333333333333333), (id: "x-start", score: 1.0, trigram: 0.0), (id: "x-weather", score: 0.9836065573770492, trigram: 0.10526315789473684), (id: "x-code", score: 0.9836065573770492, trigram: 0.0)]
+✔ Test aOneEditFindWithAnEmbeddingStaysOverAWeakerFindWithNone() passed after 0.006 seconds.
+✔ Test aTypoOfANamePutsItsItemOverTheFillers() passed after 0.007 seconds.
+✔ Test anExactNameWithAnEmbeddingStaysOverANearNameWithNone() passed after 0.007 seconds.
+
+== 1c: /tmp/sah-build swift test --filter ...
+✔ Test aShortEqualWordIsAWholeWord() passed after 0.001 seconds.
+✔ Test aJoinedPairIsNotAWholeWord() passed after 0.001 seconds.
+✔ Test aOneEditFindOfAKnownWordIsBehindTheMeaning() passed after 0.002 seconds.
+✘ Test aCommonWholeWordDoesNotKeepThePlace() recorded an issue at TrigramPlaceScenarioTests.swift:56:5: Expectation failed: pack.score == pack.trigram
+↳ rank: [(id: "the-pack", score: 1.0, trigram: 0.3333333333333333), (id: "x-start", score: 1.0, trigram: 0.0), (id: "x-code", score: 0.9836065573770492, trigram: 0.0), (id: "x-weather", score: 0.967741935483871, trigram: 0.10526315789473684)]
+✘ Test aTypoOfANamePutsItsItemOverTheFillers() recorded an issue at TrigramPlaceScenarioTests.swift:38:5: Expectation failed: order.first == "deploy"
+↳ order: ["filler-0", "filler-1", "filler-2", "filler-3", "filler-4"]
+↳ order.first == "deploy" → false

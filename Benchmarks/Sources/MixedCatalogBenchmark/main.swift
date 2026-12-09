@@ -529,6 +529,10 @@ enum ShortValue {
   /// Candidate 1c-dice: the value of the place for a find with a whole word of
   /// the query as a word of a short field; for each other find, the Dice value.
   case wholeWordOrDice
+  /// Candidate 1d: the value of the place for a find with a RARE whole word of the
+  /// query, or for a find of a query word that no item of the catalog has (a typo);
+  /// for each other find, the Dice value.
+  case rareWholeWordOrTypoOrDice
 }
 
 /// What decides at the same value.
@@ -597,6 +601,10 @@ let variants = [
   Variant(
     name: "1c-dice: main, short value: place for a whole word, else Dice", found: .lastLetter,
     key: .rare, long: .rankedMeanOrCosine, short: .wholeWordOrDice, tie: .evidence),
+  Variant(
+    name: "1d: main, short value: place for a rare whole word or a typo, else Dice",
+    found: .lastLetter, key: .rare, long: .rankedMeanOrCosine, short: .rareWholeWordOrTypoOrDice,
+    tie: .evidence),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.
@@ -619,6 +627,22 @@ func order(
   let hasWholeWord = items.map { item in
     item.shortFields.contains { !queryWords.isDisjoint(with: Tokenizer.tokenize(text: $0)) }
   }
+  // Candidate 1d: a rare word of the query is a word of a short field, or a word of
+  // the query that no item has (in a short field or in the long text) finds a field.
+  let catalogWords = Set(
+    items.flatMap { item in
+      item.shortFields.flatMap(Tokenizer.tokenize(text:))
+        + (item.longText.map(Tokenizer.tokenize(text:)) ?? [])
+    })
+  let longSetsOfItems = items.compactMap { $0.longText.map { Set(Tokenizer.tokenize(text: $0)) } }
+  let rareQueryWords = Set(rareWords(queryWords, in: longSetsOfItems))
+  let unknownWords = queryWords.subtracting(catalogWords)
+  let keepsPlace = items.map { item in
+    item.shortFields.contains { field in
+      !rareQueryWords.isDisjoint(with: Tokenizer.tokenize(text: field))
+        || unknownWords.contains { variant.found.passes(queryWords: [$0], field: field) }
+    }
+  }
   // The values of this program are the values of the registry over `RRF.k`.
   let shortList = items.indices.map { position -> Double? in
     short[position].map { value in
@@ -627,6 +651,8 @@ func order(
       case .placeTimesDice: value * ranked.dice[position]
       case .dice: ranked.dice[position] / RRF.k
       case .wholeWordOrDice: hasWholeWord[position] ? value : ranked.dice[position] / RRF.k
+      case .rareWholeWordOrTypoOrDice:
+        keepsPlace[position] ? value : ranked.dice[position] / RRF.k
       }
     }
   }
