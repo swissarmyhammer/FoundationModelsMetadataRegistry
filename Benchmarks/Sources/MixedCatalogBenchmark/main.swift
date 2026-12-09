@@ -504,12 +504,42 @@ enum LongValue {
   }
 }
 
+/// The short value of an item (the candidates of card 01M9BEG0X2B4M0XHEMN8ADAWV4,
+/// `Results/2026-12-09-paraphrase-candidates`).
+enum ShortValue {
+  /// The value of the place in the trigram list.
+  case place
+  /// Candidate 1a: the value of the place times the Dice value.
+  case placeTimesDice
+  /// Candidate 1a, the other form: the Dice value alone.
+  case dice
+  /// Candidate 1b: the mean over the trigram list and the cosine list, over the
+  /// lists that rank the item.
+  case meanWithCosine
+}
+
+/// What decides at the same value.
+enum TieKey {
+  /// Nothing: the catalog order.
+  case none
+  /// The evidence of the registry: the sum of the values of each kind. The
+  /// cosine list is in the long kind and in the meaning kind, so it counts two
+  /// times (three times with `ShortValue.meanWithCosine`).
+  case evidence
+  /// Candidate 2a: the sum of the values of each list, each list one time.
+  case evidenceOnce
+  /// Candidate 2b: the cosine value.
+  case cosine
+}
+
 /// One form of the ranking: a trigram rule, an order key and a long value.
 struct Variant {
   let name: String
   let found: Found
   let key: OrderKey
   var long: LongValue = .mean
+  var short: ShortValue = .place
+  var tie: TieKey = .none
 }
 
 let variants = [
@@ -524,6 +554,24 @@ let variants = [
   Variant(
     name: "S2, I, long: the mean of the lists that rank it, or cosine", found: .lastLetter,
     key: .rare, long: .rankedMeanOrCosine),
+  Variant(
+    name: "main: as before, and the evidence at a tie", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, tie: .evidence),
+  Variant(
+    name: "1a: main, short value: place times Dice", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, short: .placeTimesDice, tie: .evidence),
+  Variant(
+    name: "1a-dice: main, short value: Dice", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, short: .dice, tie: .evidence),
+  Variant(
+    name: "1b: main, short value: mean of trigram and cosine", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, short: .meanWithCosine, tie: .evidence),
+  Variant(
+    name: "2a: main, each list one time in the evidence", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, tie: .evidenceOnce),
+  Variant(
+    name: "2b: main, the cosine value at a tie", found: .lastLetter, key: .rare,
+    long: .rankedMeanOrCosine, tie: .cosine),
 ]
 
 /// The order of a catalog for a query, and whether each item has each word.
@@ -541,10 +589,37 @@ func order(
   let bm25 = reciprocal(ranked.bm25, count: count)
   let cosine = reciprocal(ranked.cosine, count: count)
   let longLists = queryVector == nil ? 1 : 2
+  // The values of this program are the values of the registry over `RRF.k`.
+  let shortList = items.indices.map { position -> Double? in
+    short[position].map { value in
+      switch variant.short {
+      case .place, .meanWithCosine: value
+      case .placeTimesDice: value * ranked.dice[position]
+      case .dice: ranked.dice[position] / RRF.k
+      }
+    }
+  }
+  let shortKind = variant.short == .meanWithCosine ? [shortList, cosine] : [shortList]
+  let shortSum = items.indices.map { position in
+    shortKind.compactMap { $0[position] }.reduce(0, +)
+  }
+  let shortValue = items.indices.map { position -> Double in
+    let lists = shortKind.count { $0[position] != nil }
+    return lists == 0 ? 0 : shortSum[position] / Double(lists)
+  }
   let values = items.indices.map { position in
     max(
-      short[position] ?? 0,
+      shortValue[position],
       variant.long.value(bm25: bm25[position], cosine: cosine[position], longLists: longLists))
+  }
+  let ties = items.indices.map { position -> Double in
+    let (b, c) = (bm25[position] ?? 0, cosine[position] ?? 0)
+    return switch variant.tie {
+    case .none: 0
+    case .evidence: shortSum[position] + b + c + (variant.long == .rankedMeanOrCosine ? c : 0)
+    case .evidenceOnce: (shortList[position] ?? 0) + b + c
+    case .cosine: c
+    }
   }
   let queryWords = Set(Tokenizer.tokenize(text: query))
   let itemWords = items.map { item in
@@ -562,7 +637,7 @@ func order(
     }
   }
   let order = items.indices.filter { values[$0] > 0 }.sorted {
-    (isFirst[$0], values[$0], $1) > (isFirst[$1], values[$1], $0)
+    (isFirst[$0], values[$0], ties[$0], $1) > (isFirst[$1], values[$1], ties[$1], $0)
   }
   return (order, hasEachWord)
 }
