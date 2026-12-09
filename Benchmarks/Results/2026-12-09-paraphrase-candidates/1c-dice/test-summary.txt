@@ -1,0 +1,10 @@
+◇ Suite RetrievalScorerReferenceTests started.
+◇ Suite NoLostHitTests started.
+◇ Suite "Agents search repro" started.
+◇ Suite EmbeddingMonotonyTests started.
+✔ Suite "Agents search repro" passed after 0.123 seconds.
+✔ Suite EmbeddingMonotonyTests passed after 0.124 seconds.
+✔ Suite NoLostHitTests passed after 0.126 seconds.
+✔ Suite RetrievalScorerReferenceTests passed after 2.979 seconds.
+✔ Test run with 529 tests in 60 suites passed after 16.941 seconds.
+swift test exit: 0

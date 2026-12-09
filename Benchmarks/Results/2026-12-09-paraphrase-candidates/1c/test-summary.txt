@@ -1,0 +1,12 @@
+◇ Suite NoLostHitTests started.
+◇ Suite "Agents search repro" started.
+◇ Suite RetrievalScorerReferenceTests started.
+◇ Suite EmbeddingMonotonyTests started.
+✘ Test aOneEditFindWithAnEmbeddingStaysOverAWeakerFindWithNone() recorded an issue at EmbeddingMonotonyTests.swift:62:5: Expectation failed: strong < weak
+✘ Test aOneEditFindWithAnEmbeddingStaysOverAWeakerFindWithNone() failed after 0.145 seconds with 1 issue.
+✔ Suite "Agents search repro" passed after 0.164 seconds.
+✘ Suite EmbeddingMonotonyTests failed after 0.165 seconds with 1 issue.
+✔ Suite NoLostHitTests passed after 0.171 seconds.
+✔ Suite RetrievalScorerReferenceTests passed after 3.327 seconds.
+✘ Test run with 529 tests in 60 suites failed after 18.737 seconds with 1 issue.
+swift test exit: 1

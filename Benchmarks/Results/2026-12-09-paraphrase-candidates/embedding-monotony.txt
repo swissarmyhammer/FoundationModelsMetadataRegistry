@@ -1,0 +1,15 @@
+EmbeddingMonotonyTests (from cand/8adawv4-1c 3605e9d), run with no commit on two other commits:
+/tmp/sah-build swift test --filter EmbeddingMonotonyTests
+
+== 7a8f480 (main)
+◇ Test run started.
+✔ Test anExactNameWithAnEmbeddingStaysOverANearNameWithNone() passed after 0.004 seconds.
+✔ Test aOneEditFindWithAnEmbeddingStaysOverAWeakerFindWithNone() passed after 0.004 seconds.
+✔ Test run with 2 tests in 1 suite passed after 0.004 seconds.
+
+== fa12fe9 (1b+2a)
+◇ Test run started.
+✘ Test anExactNameWithAnEmbeddingStaysOverANearNameWithNone() recorded an issue at EmbeddingMonotonyTests.swift:52:5: Expectation failed: exact < near
+↳ order: ["deploy-tool", "deploy", "filler-0", "filler-1", "filler-2"]
+✘ Test aOneEditFindWithAnEmbeddingStaysOverAWeakerFindWithNone() recorded an issue at EmbeddingMonotonyTests.swift:62:5: Expectation failed: strong < weak
+↳ order: ["filler-0", "deploy-tool", "filler-1", "filler-2", "filler-3"]
