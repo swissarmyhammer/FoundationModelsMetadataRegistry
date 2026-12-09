@@ -9,12 +9,20 @@ struct SearchTextTest {
   /// The tokens of the term. Empty for a term such as `:)`.
   let tokens: [String]
 
+  /// Whether the last token of the term also passes as the start of a token of
+  /// the text: the word that a person types now (`SearchQuery.typedWordPlace`).
+  private let lastTokenIsStart: Bool
+
   /// Makes the test of a term.
   ///
-  /// - Parameter text: the text of the term.
-  init(_ text: String) {
+  /// - Parameters:
+  ///   - text: the text of the term.
+  ///   - lastTokenIsStart: whether the last token of the term also passes as the
+  ///     start of a token of the text. Defaults to `false`.
+  init(_ text: String, lastTokenIsStart: Bool = false) {
     self.text = text
     tokens = Tokenizer.tokenize(text: text)
+    self.lastTokenIsStart = lastTokenIsStart
   }
 
   /// Whether an item passes. Each short text and the long text is a text of its
@@ -30,9 +38,16 @@ struct SearchTextTest {
 
   /// Whether a text has the term. A term with no token is compared as it is.
   private func isIn(_ source: String) -> Bool {
-    tokens.isEmpty
-      ? source.range(of: text, options: .caseInsensitive) != nil
-      : Tokenizer.tokenize(text: source).contains(tokens)
+    guard !tokens.isEmpty else { return source.range(of: text, options: .caseInsensitive) != nil }
+    let words = Tokenizer.tokenize(text: source)
+    guard lastTokenIsStart, let last = tokens.last else { return words.contains(tokens) }
+    let head = tokens.dropLast()
+    guard words.count >= tokens.count else { return false }
+    for start in 0...(words.count - tokens.count) {
+      let end = start + head.count
+      if words[start..<end].elementsEqual(head), words[end].hasPrefix(last) { return true }
+    }
+    return false
   }
 }
 
@@ -41,7 +56,11 @@ extension SearchQuery {
   /// change feed and a history use this.
   ///
   /// Each term is a test: the text of the item must have each plain word that
-  /// is not excluded. A term whose key the item does not have is a miss.
+  /// is not excluded, as a whole word. The last term, when it is a plain word
+  /// and no "not" contains it, also passes as the start of a word of the name
+  /// or the text, not of the id (QUERY.md, "Match as you type"). So a change
+  /// feed agrees with the list that it follows. A term whose key the item does
+  /// not have is a miss.
   ///
   /// No default applies, also not the default that hides the Trash: a change
   /// feed must see that an item went into the Trash. For a list, use
@@ -59,7 +78,8 @@ extension SearchQuery {
   /// The default query applies as in a `MetadataSearcher` that has it: each of
   /// its terms applies on its own, when this query does not name its key. An
   /// item in the Trash is hidden, as in each catalog, when this query does not
-  /// name `trashed`. The rest is the same as in `matches(_:)`.
+  /// name `trashed`. The rest is the same as in `matches(_:)`, also the start
+  /// match of the last plain word (QUERY.md, "Match as you type").
   ///
   /// - Parameters:
   ///   - item: the item.
@@ -84,8 +104,8 @@ extension SearchQuery {
     _ item: Item, defaultQuery: SearchQuery?, parent: SearchMetadata? = nil,
     canSeeTarget: TargetVisibility? = nil, hidesTrash: Bool,
   ) -> Bool {
-    let filter = Evaluator(
-      .and(applicableParts(of: defaultQuery, hidesTrash: hidesTrash) + [expression]))
+    let parts = applicableParts(of: defaultQuery, hidesTrash: hidesTrash)
+    let filter = Evaluator(.and(parts + [expression]))
     let facts = SearchFacts(of: item, parent: parent, canSeeTarget: canSeeTarget)
     let metadata = facts.metadata
     let tester = SearchMetadataTester(timeZone: timeZone)
@@ -95,10 +115,36 @@ extension SearchQuery {
     if let byMetadata { return byMetadata }
     let shortTexts = metadata.shortTexts(id: item.id)
     let longText = item.textForWords(from: item.renderBlock())
-    return filter.value {
-      tester.value(of: $0.test, for: facts)
-        ?? SearchTextTest($0.text).passes(shortTexts: shortTexts, longText: longText)
+    let typedPlace = typedWordPlace(after: parts)
+    return filter.value { place, term in
+      if let value = tester.value(of: term.test, for: facts) { return value }
+      guard place == typedPlace else {
+        return SearchTextTest(term.text).passes(shortTexts: shortTexts, longText: longText)
+      }
+      // The id is a whole word also for the typed word: a person does not type
+      // an id, and the start of a ULID (`01`) is the start of each ULID.
+      return SearchTextTest(term.text).passes(shortTexts: [item.id], longText: "")
+        || SearchTextTest(term.text, lastTokenIsStart: true)
+        .passes(shortTexts: metadata.shortTextsWithNoID, longText: longText)
     } ?? false
+  }
+
+  /// The place in the terms of a list filter of the word that a person types
+  /// now: the last term of this query, when it is a plain word and no "not"
+  /// contains it. In a list filter that word also passes as the start of a
+  /// word, so `rev` finds `review` while the person types (QUERY.md, "Match as
+  /// you type"). Each other word is a whole word.
+  ///
+  /// - Parameter parts: the parts of the default query that come before this
+  ///   query in the filter.
+  /// - Returns: the place in the terms of the filter, or `nil` for no such word.
+  func typedWordPlace(after parts: [Expression]) -> Int? {
+    let terms = expression.terms
+    guard let last = terms.last, last.test == .word, expression.termsBelowNot.last == false else {
+      return nil
+    }
+    let before = parts.reduce(0) { $0 + $1.terms.count }
+    return before + terms.count - 1
   }
 
   /// The metadata keys that this query names and no item of a list has, in the

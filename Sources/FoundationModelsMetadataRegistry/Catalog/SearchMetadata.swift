@@ -296,7 +296,13 @@ extension SearchMetadata {
   /// - Parameter id: the id of the item.
   /// - Returns: the texts, in the same order each time.
   func shortTexts(id: String) -> [String] {
-    [id] + shortTextKeys.flatMap { texts(forKey: $0) }
+    [id] + shortTextsWithNoID
+  }
+
+  /// The short texts of the metadata, with no id: the name, the aliases, the
+  /// tags and each other short text, in the order of `shortTexts(id:)`.
+  var shortTextsWithNoID: [String] {
+    shortTextKeys.flatMap { texts(forKey: $0) }
   }
 
   /// The keys of the short texts that a query finds, with the rule of the

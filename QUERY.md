@@ -149,7 +149,7 @@ A name that no item refers to is not an error. `@x` then matches no item, and `-
 - A date can also be a text in the metadata: a day in the form `YYYY-MM-DD`, or an ISO 8601 time.
 - The terms apply inside the search, before the limit cuts the matches. So a page is full when enough items pass, and no caller filters after the search.
 - A query has no limit of depth or of length. A client writes the query, so a deep one must not stop the process: the parsed query is a flat list, and no step that reads it is recursive. A host that changes the terms of a query, for example a name into the ids of its items, uses `SearchQuery.Expression.replacingTerms(with:)` with a closure: one pass, with no recursion. A package that reads the terms uses `SearchQuery.Expression.terms`, and writes no recursive function.
-- The same expression can test one item with no index and no ranking. A change feed and a history use this. Each plain word is then a test of the text, and a term whose key the item does not have is a miss.
+- The same expression can test one item with no index and no ranking. A change feed and a history use this. Each plain word is then a test of the text, and a term whose key the item does not have is a miss. The last plain word also passes as the start of a word (see "Match as you type").
 
 ## The errors
 
@@ -160,6 +160,19 @@ A word can have the parentheses that it opens, so `main()` is one word.
 ## A list with a filter
 
 Each list of each noun takes a `filter`: a query that is only a test. The one function for it is `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:canSeeTarget:)`. It parses the filter, keeps each item that passes `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` (so an item in the Trash shows only for a filter that names `trashed`), puts the filter into the identity of the list (`filter=<text>`, trimmed at the ends; no filter and a blank filter are one list), and gives the page through `ListPaging.page` of FoundationModelsExtras. An empty page of a filter gives the `unknownKeys` of the filter: each key that the filter names and no item of the list has, with the same rule as the `unknownKeys` of a search. A page with items gives none. A filter that does not parse gives `SearchQueryError`, a `CodedError` with the one code `INVALID_QUERY`. A problem with a place in the query gives the place at the end of the message (" The place in the query is <start>..<end>.") and as `start` and `end` in `extensionFields`: `start` is the first character and `end` is the character after the last, counted from 0. An empty query and a search that asks for the Trash have no place. No noun writes its own code or its own parse of a filter.
+
+### Match as you type
+
+A person types a list filter in a box, and the list follows each key. So when the query tests one item (`SearchQuery.matches`: a list filter, and also a change feed and a history, so that a feed agrees with its list), the last term of the query, when it is a plain word and no "not" contains it, also passes as the start of a word: `rev` finds `review`, and `bug fix` finds `bug fixes`. This is the decision of the user (2026-12-09).
+
+- Each other word is a whole word: `rev fix` needs the whole word `rev`.
+- The last word in an "or" is also the last term: `zzz || rev` finds `review`.
+- A negated last word is a whole word: `-rev` excludes only the word `rev`, not `review`.
+- A word in a phrase is a whole word, also the last one: `"code rev"` needs `code rev`.
+- `#tag`, `key:value`, `@x` and each other structured term stay exact. A last term that is not a plain word gives no start match: in `rev #bug`, `rev` is a whole word.
+- The start match reads the name, the other short texts and the long text of the item. The id stays a whole word: a person does not type an id, and `01` is the start of each ULID.
+- A term of the default query of a catalog never gets the start match.
+- The search does not use this rule. It ranks with its own signals: in the search, a part of a word finds a short text (see "Short metadata and long text").
 
 ## What is not in the query
 

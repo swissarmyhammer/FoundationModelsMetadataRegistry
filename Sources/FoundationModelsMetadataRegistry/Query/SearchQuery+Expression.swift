@@ -316,6 +316,10 @@ extension SearchQuery {
     /// Whether each step is the first part of its parent.
     private let isFirstPart: [Bool]
 
+    /// The place of each term step in `Expression.terms`, and `nil` for a
+    /// step that is not a term.
+    private let termPlaces: [Int?]
+
     /// Makes the evaluator of an expression.
     init(_ expression: Expression) {
       steps = expression.steps
@@ -325,6 +329,12 @@ extension SearchQuery {
         guard let parent, !seen[parent] else { return false }
         seen[parent] = true
         return true
+      }
+      var place = 0
+      termPlaces = steps.map { step in
+        guard case .term = step else { return nil }
+        defer { place += 1 }
+        return place
       }
     }
 
@@ -336,6 +346,16 @@ extension SearchQuery {
     /// - Parameter test: the value of a term, or `nil` when it is not known.
     /// - Returns: the value, or `nil` when it depends on a term with no value.
     func value(_ test: (Term) -> Bool?) -> Bool? {
+      value { _, term in test(term) }
+    }
+
+    /// The value of the expression, when the value of some terms is not known,
+    /// with the place of each term in `Expression.terms`.
+    ///
+    /// - Parameter test: the value of a term at a place, or `nil` when it is not
+    ///   known.
+    /// - Returns: the value, or `nil` when it depends on a term with no value.
+    func value(_ test: (_ place: Int, _ term: Term) -> Bool?) -> Bool? {
       // The value so far of each join that has a part already: the value that
       // does not decide it, or `nil` when a part is not known.
       var open: [Bool?] = []
@@ -343,7 +363,11 @@ extension SearchQuery {
       var index = 0
       while index < steps.count {
         switch steps[index] {
-        case .term(let term): value = test(term)
+        case .term(let term):
+          guard let place = termPlaces[index] else {
+            preconditionFailure("SearchQuery.Evaluator: a term step has no place")
+          }
+          value = test(place, term)
         case .not: value = value.map { !$0 }
         case .and(parts: 0): value = true
         case .or(parts: 0): value = false

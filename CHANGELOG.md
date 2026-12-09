@@ -46,6 +46,9 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` (one new term for each term) and `conjuncts`.
+- Match as you type (QUERY.md): in a list filter (`SearchQuery.matches`), the last term, when it
+  is a plain word and no "not" contains it, also passes as the start of a word: `rev` finds
+  `review`. Each other word, a negated word and a word in a phrase stay whole words.
 - `SearchQuery.Expression.replacingTerms(with:)` with a closure: puts an expression in the place
   of each term, also in an "or" and below a "not", for example `@name` becomes `@id1 || @id2`.
   The result is equal to the expression of the builders, and the work is one pass with no
