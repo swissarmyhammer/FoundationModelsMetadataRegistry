@@ -90,7 +90,10 @@ let package = Package(
     .target(
       name: supportTargetName,
       dependencies: [
-        .product(name: registryPackageName, package: registryPackageName)
+        .product(name: registryPackageName, package: registryPackageName),
+        // `PooledEmbedding`, for the check of `MainRuleCopy` against the registry.
+        // The registry product already links this core product.
+        .product(name: extrasPackageName, package: extrasPackageName),
       ],
     ),
     .executableTarget(

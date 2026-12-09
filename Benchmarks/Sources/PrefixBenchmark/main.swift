@@ -13,9 +13,12 @@
 //   not change.
 //
 // For each kind of intent with a target, it gives the mean reciprocal rank and
-// the part of the targets in the first 5. An off-topic intent has no target, so
-// it is not in the result. The typo set and the common-word probes
-// (`BenchmarkProbes`) have rows of their own, for each kind.
+// the part of the targets in the first 5 (row B1: in the first "domain size"). The
+// mean reciprocal rank has one value for each query: `1 / place` of its target
+// with the best place (`RankingMetrics.reciprocalRank`). An off-topic intent has
+// no target, so it is not in the result. The derived sets of `BenchmarkProbes`
+// (the typo set, the common-word probes and the sets A, B and C) have rows of
+// their own.
 //
 //     swift run -c release --package-path Benchmarks PrefixBenchmark \
 //       --output <folder> [--embedder <model ref>] [--signals bm25,trigram,cosine]
@@ -86,13 +89,28 @@ struct KindResult: Codable {
   /// The catalog of the queries (`CatalogVariant`).
   let catalog: String
   let intentCount: Int
-  /// The mean reciprocal rank of the first target.
-  let meanReciprocalRank: Double
-  /// The part of the targets in the first `recallAt` places (named for the first
-  /// 5, the cut of each row before the sets of a shared value).
-  let partOfTargetsInFirst5: Double
-  /// The cut of the recall: `cutoff`, or "domain size" for set B1.
+  /// The mean over the queries of the reciprocal rank of the first target
+  /// (`RankingMetrics.reciprocalRank`): one value for each query, from the target
+  /// with the best place. `nil` for a cosine row of the catalog with no long text,
+  /// which has no vector.
+  let meanReciprocalRank: Double?
+  /// The mean over the queries of the part of the targets in the first `recallAt`
+  /// places (`RankingMetrics.recall`). `nil` as `meanReciprocalRank`.
+  let recall: Double?
+  /// The cut of `recall`: `cutoff`, or "domain size" for set B1.
   let recallAt: String
+
+  /// Writes each key, and `null` for a value that is `nil`, so that a reader of the
+  /// JSON sees that the row has no value (the markdown shows "-").
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(catalog, forKey: .catalog)
+    try container.encode(intentCount, forKey: .intentCount)
+    try container.encode(meanReciprocalRank, forKey: .meanReciprocalRank)
+    try container.encode(recall, forKey: .recall)
+    try container.encode(recallAt, forKey: .recallAt)
+  }
 }
 
 /// A catalog of the run: the labeled catalog, or one of its variants.
@@ -152,6 +170,11 @@ struct ConditionResult: Codable {
   /// query prefix that are longer than the token limit, or `nil` when the model
   /// gives no limit or no count.
   let intentsOverTokenLimit: Int?
+  /// The largest difference of the cosine of a labeled intent and an item: the
+  /// vector of the intent from the batch of the labeled intents (the cosine
+  /// ranking, as before the derived sets) against its vector from one batch of
+  /// all query texts. 0 when the batch does not change the vectors.
+  let cosineDifferenceInOneBatch: Double
 }
 
 /// One query of the run: a labeled intent, the row of the table that it counts
@@ -176,7 +199,15 @@ struct Query {
 
 /// The results of each row (`Query.row`), from the ranked ids of each query, in
 /// the order of the sets and then of the kinds.
-func kindResults(_ ranked: [(query: Query, ids: [String])]) -> [KindResult] {
+///
+/// - Parameters:
+///   - ranked: the ranked ids of each query.
+///   - hasNoValue: whether a catalog gives no value in this ranking: the cosine
+///     ranking of the catalog with no long text.
+/// - Returns: the result of each row.
+func kindResults(
+  _ ranked: [(query: Query, ids: [String])], hasNoValue: (CatalogVariant) -> Bool = { _ in false }
+) -> [KindResult] {
   let rows = ranked.map(\.query.row).reduce(into: [String]()) {
     if !$0.contains($1) { $0.append($1) }
   }
@@ -192,10 +223,11 @@ func kindResults(_ ranked: [(query: Query, ids: [String])]) -> [KindResult] {
         at: $0.query.recallAtTargetCount ? relevant.count : cutoff, ranked: $0.ids,
         relevant: relevant)
     }
+    let isEmpty = hasNoValue(first.query.catalog)
     return KindResult(
       kind: row, catalog: first.query.catalog.rawValue, intentCount: rows.count,
-      meanReciprocalRank: RankingMetrics.mean(reciprocal) ?? 0,
-      partOfTargetsInFirst5: RankingMetrics.mean(found) ?? 0,
+      meanReciprocalRank: isEmpty ? nil : RankingMetrics.mean(reciprocal) ?? 0,
+      recall: isEmpty ? nil : RankingMetrics.mean(found) ?? 0,
       recallAt: first.query.recallAtTargetCount ? "domain size" : String(cutoff))
   }
 }
@@ -212,6 +244,34 @@ guard let prefixes = EmbedderPrefixes.byModelRef[embedderRef] else {
 
 let loadAtStart = loadAverage()
 let startDate = Date()
+
+/// The queries of set C, by source and then by the count of letters cut.
+let sortedPartials = BenchmarkProbes.partialQueries.sorted {
+  ($0.source, $0.lettersCut) < ($1.source, $1.lettersCut)
+}
+
+/// The row of a query of set C on the plain catalog.
+func partialRow(_ query: BenchmarkProbes.PartialQuery) -> String {
+  "C partial, \(query.source), cut \(query.lettersCut)"
+}
+
+/// The rows of set C on the plain catalog, in the order of the table.
+let partialRows = sortedPartials.map(partialRow).reduce(into: [String]()) {
+  if !$0.contains($1) { $0.append($1) }
+}
+
+/// The id words that set A skips, with the cause, for the report.
+let skippedWordsText = [BenchmarkProbes.tooShortReason, BenchmarkProbes.endsInSReason].map {
+  reason in
+  let words = BenchmarkProbes.pluralSkippedWords.filter { $0.reason == reason }.map(\.word)
+  return "\(words.map { "`\($0)`" }.joined(separator: ", ")) (\(reason))"
+}.joined(separator: "; ")
+
+/// One cell of the table: mean reciprocal rank / recall, or "-" for no value.
+func cell(_ result: KindResult) -> String {
+  guard let mean = result.meanReciprocalRank, let recall = result.recall else { return "-" }
+  return String(format: "%.3f / %.2f", mean, recall)
+}
 let items = BenchmarkCatalog.items
 let intents = BenchmarkIntents.all
 /// The labeled intents, then the derived sets of `BenchmarkProbes`: the typo set,
@@ -229,12 +289,11 @@ let queries: [Query] = {
     }
   }
   let partial = [CatalogVariant.plain, .noLongText].flatMap { catalog in
-    BenchmarkProbes.partialQueries.sorted { ($0.source, $0.lettersCut) < ($1.source, $1.lettersCut) }
-      .map {
-        Query(
-          row: "C partial, \($0.source), cut \($0.lettersCut)\(catalog == .plain ? "" : ", no long text")",
-          intent: $0.intent, catalog: catalog)
-      }
+    sortedPartials.map {
+      Query(
+        row: "\(partialRow($0))\(catalog == .plain ? "" : ", no long text")", intent: $0.intent,
+        catalog: catalog)
+    }
   }
   return byKind("", intents)
     + byKind("typo", BenchmarkProbes.typoIntents)
@@ -309,12 +368,27 @@ for condition in PrefixCondition.conditions(for: prefixes) {
 
   // The cosine ranking: the vectors of the items and of the intents, with the
   // prefixes of the condition.
+  // The labeled intents are one batch, in their order, as before the derived sets
+  // (`Results/2026-12-09-paraphrase-candidates/main`). The derived queries are a
+  // second batch.
   let itemTexts = items.map { documentPrefix + $0.renderBlock() }
   let queryTexts = Array(Set(queries.map(\.intent.text))).sorted()
   let intentTexts = queryTexts.map { queryPrefix + $0 }
   let itemVectors = try await base.embed(texts: itemTexts)
+  let labeledTexts = intents.map(\.text)
+  let derivedTexts = Array(Set(queryTexts).subtracting(labeledTexts)).sorted()
+  let labeledVectors = try await base.embed(texts: labeledTexts.map { queryPrefix + $0 })
   let queryVectors = Dictionary(
+    Array(zip(labeledTexts, labeledVectors))
+      + Array(zip(derivedTexts, try await base.embed(texts: derivedTexts.map { queryPrefix + $0 }))),
+    uniquingKeysWith: { first, _ in first })
+  // The check of the batch: the vectors of the labeled intents from one batch of all
+  // query texts.
+  let oneBatch = Dictionary(
     uniqueKeysWithValues: zip(queryTexts, try await base.embed(texts: intentTexts)))
+  let cosineDifference = zip(labeledTexts, labeledVectors).flatMap { text, vector in
+    itemVectors.map { abs(cosine(vector, $0) - cosine(oneBatch[text]!, $0)) }
+  }.max() ?? 0
   // The cosine order reads the blocks of the plain catalog. No variant changes a
   // block, and the variant with no long text has no vector: its cosine cell is "-".
   let cosineRanked: [(query: Query, ids: [String])] = queries.map {
@@ -389,11 +463,12 @@ for condition in PrefixCondition.conditions(for: prefixes) {
 
   let result = ConditionResult(
     condition: condition.rawValue, queryPrefix: queryPrefix, documentPrefix: documentPrefix,
-    cosine: kindResults(cosineRanked), search: kindResults(searchRanked),
+    cosine: kindResults(cosineRanked) { $0 == .noLongText }, search: kindResults(searchRanked),
     searchEmbeddedTheIntentTexts: embeddedTheIntentTexts,
     searchEmbeddedDocuments: embeddedDocumentCount,
     itemsOverTokenLimit: try await countOverLimit(itemTexts),
-    intentsOverTokenLimit: try await countOverLimit(intentTexts))
+    intentsOverTokenLimit: try await countOverLimit(intentTexts),
+    cosineDifferenceInOneBatch: cosineDifference)
   results.append(result)
   log("\(condition.rawValue): done")
 }
@@ -429,6 +504,12 @@ var markdown = """
 
   Each cell is: mean reciprocal rank of the first target / part of the targets in the first \
   "Recall at" places (\(cutoff), or the count of the items of the domain for row B1).
+  The mean reciprocal rank has one value for each query: `1 / place` of the target with the \
+  best place (`RankingMetrics.reciprocalRank`), also for a query with more than one target. \
+  (`MixedCatalogBenchmark` has another MRR: one value for each target of each query.)
+
+  Set A skips these id words (\(BenchmarkProbes.pluralSkippedWords.count)): \
+  \(skippedWordsText).
 
   """
 for result in results {
@@ -438,6 +519,9 @@ for result in results {
 
     Query prefix: `\(result.queryPrefix.debugDescription)`. \
     Document prefix: `\(result.documentPrefix.debugDescription)`.
+    The largest difference of the cosine of a labeled intent and an item, between the batch \
+    of the labeled intents (used here) and one batch of all query texts: \
+    \(String(format: "%.2e", result.cosineDifferenceInOneBatch)).
     The search embedded each query text with no change: \
     \(result.searchEmbeddedTheIntentTexts ? "yes" : "NO"). Texts that the search embedded \
     as documents before the first query: \(result.searchEmbeddedDocuments) \
@@ -450,16 +534,32 @@ for result in results {
 
     """
   for (cosineRow, searchRow) in zip(result.cosine, result.search) {
-    let cosineCell =
-      cosineRow.catalog == CatalogVariant.noLongText.rawValue
-      ? "-"
-      : String(
-        format: "%.3f / %.2f", cosineRow.meanReciprocalRank, cosineRow.partOfTargetsInFirst5)
-    markdown += String(
-      format: "| %@ | %@ | %d | %@ | %@ | %.3f / %.2f |\n", searchRow.kind, searchRow.catalog,
-      searchRow.intentCount, searchRow.recallAt, cosineCell, searchRow.meanReciprocalRank,
-      searchRow.partOfTargetsInFirst5)
+    markdown +=
+      "| \(searchRow.kind) | \(searchRow.catalog) | \(searchRow.intentCount) | \(searchRow.recallAt) | \(cell(cosineRow)) | \(cell(searchRow)) |\n"
   }
+}
+
+markdown += """
+
+  ## Set C: a cut word that is a whole id word of another item
+
+  A cut can make a whole word of the id of an item that is not a target: "music mix track" \
+  has "track", a word of `healthTrackSleep`. Such a query can put that item first, and the \
+  rule is not wrong. The rows of set C keep these queries. This table counts them; each \
+  row of set C has the same queries on the catalog "no long text".
+
+  | Row | Queries | With a whole id word of another item | The queries (the other items) |
+  |---|---:|---:|---|
+
+  """
+for row in partialRows {
+  let own = BenchmarkProbes.partialQueries.filter { partialRow($0) == row }
+  let marked = own.filter { !$0.otherItemsWithCutWord.isEmpty }
+  let list = marked.map {
+    "`\($0.intent.text)` (\($0.otherItemsWithCutWord.joined(separator: ", ")))"
+  }
+  markdown +=
+    "| \(row) | \(own.count) | \(marked.count) | \(list.isEmpty ? "-" : list.joined(separator: "; ")) |\n"
 }
 
 /// The JSON of the report.

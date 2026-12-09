@@ -20,9 +20,8 @@ import Foundation
 import FoundationModelsExtras
 @_spi(Measurement) import FoundationModelsMetadataRegistry
 
-/// The embedder of the hosts, as `EmbedderPrefixes.hostDefaultModelRef` of
-/// `PrefixBenchmark`.
-let embedderRef = "erjigit17/embeddinggemma-300m-ane-coreml"
+/// The embedder of the hosts (`BenchmarkEmbedder.hostModelRef`).
+let embedderRef = BenchmarkEmbedder.hostModelRef
 
 /// The value after `name` in the command line, or `nil`.
 func argument(_ name: String) -> String? {
@@ -38,8 +37,13 @@ guard let output = argument("--output") else {
   exit(EXIT_FAILURE)
 }
 
-/// A number with 4 decimals.
-func number(_ value: Double) -> String { String(format: "%.4f", value) }
+/// A number with 3 decimals, the format of the MRR of the other reports
+/// (`PrefixBenchmark`). 3 decimals show each place value: the value of the place
+/// `r` (from 0) is `RRF.k / (RRF.k + r)`, and in a catalog of 62 items the
+/// smallest difference of two places is `60 / 120 - 60 / 121 = 0.0041` (the
+/// places 60 and 61, with `RRF.k = 60`). Two raw values of a signal can be equal
+/// at 3 decimals, so each raw value has its place next to it.
+func number(_ value: Double) -> String { String(format: "%.3f", value) }
 
 /// A place from 1, or "-" for no place.
 func place(_ value: Int?) -> String { value.map(String.init) ?? "-" }

@@ -5,7 +5,7 @@ extension MetadataSearcher {
   /// rare-word key, the BM25 terms and the short text of its trigram value.
   ///
   /// Only for a measurement of the ranking rule: an app uses `search`. The rank
-  /// is that of a first page of `search(query:limit:snippet:)` with no filter:
+  /// is that of a first page of `search(query:limit:snippetLength:)` with no filter:
   /// the same ranking text, the same candidates, the same query vectors and the
   /// same signals. So the order of the rows is the order of the ranked hits.
   ///

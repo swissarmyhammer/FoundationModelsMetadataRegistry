@@ -26,9 +26,8 @@ struct EmbedderPrefixes: Sendable {
   /// Where the texts come from.
   let source: String
 
-  /// The embedder of the hosts: the first entry of `defaultEmbeddingCandidates`
-  /// in FoundationModelsRouter (`Sources/FoundationModelsRouter/Core/ProfileDefinition.swift`).
-  static let hostDefaultModelRef = "erjigit17/embeddinggemma-300m-ane-coreml"
+  /// The embedder of the hosts (`BenchmarkEmbedder.hostModelRef`).
+  static let hostDefaultModelRef = BenchmarkEmbedder.hostModelRef
 
   /// The prefixes of each embedder that this benchmark knows, by the model ref.
   ///

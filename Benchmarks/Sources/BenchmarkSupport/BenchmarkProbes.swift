@@ -122,19 +122,37 @@ public enum BenchmarkProbes {
   /// registry, `Tokenizer.charTrigrams`).
   static let trigramLength = 3
 
+  /// The words of an id after the first one (the domain).
+  ///
+  /// - Parameter id: the id.
+  /// - Returns: the words, in the order of the id.
+  static func idWords(of id: String) -> [String] {
+    Array(Tokenizer.tokenize(text: id).dropFirst())
+  }
+
+  /// Whether set A makes a plural of a word: the word has at least
+  /// `trigramLength` letters, and `plural(of:)` gives a plural.
+  ///
+  /// - Parameter word: the word, in lowercase.
+  /// - Returns: the plural, or `nil` when set A skips the word.
+  static func setAPlural(of word: String) -> String? {
+    word.count >= trigramLength ? plural(of: word) : nil
+  }
+
   /// Set A, the plural of each id word. For each item, each word of
-  /// `Tokenizer.tokenize(text: id)` after the first one (the domain) with at least
-  /// `trigramLength` letters gives the query of its plural (`plural(of:)`). The
-  /// targets are the items whose id has the word. Each query is here one time.
+  /// `idWords(of:)` with a plural of `setAPlural(of:)` gives the query of its
+  /// plural. The targets are the items whose id words have the word or the plural:
+  /// "tracks" finds `healthTrackSleep` ("track") and `musicMixTracks` ("tracks").
+  /// Each query is here one time.
   public static let pluralIntents: [LabeledIntent] = {
     var seen: Set<String> = []
     var intents: [LabeledIntent] = []
     for item in BenchmarkCatalog.items {
-      for word in Tokenizer.tokenize(text: item.id).dropFirst()
-      where word.count >= trigramLength {
-        guard let query = plural(of: word), seen.insert(query).inserted else { continue }
+      for word in idWords(of: item.id) {
+        guard let query = setAPlural(of: word), seen.insert(query).inserted else { continue }
         let targets = BenchmarkCatalog.items.filter {
-          Tokenizer.tokenize(text: $0.id).dropFirst().contains(word)
+          let words = idWords(of: $0.id)
+          return words.contains(word) || words.contains(query)
         }
         intents.append(
           LabeledIntent(text: query, relevantIDs: Set(targets.map(\.id)), kind: .lexical))
@@ -143,22 +161,77 @@ public enum BenchmarkProbes {
     return intents
   }()
 
-  /// Set A, the second part: each lexical intent with its first word that is a
-  /// word of the id of its target (after the domain, with a plural) in the plural.
-  /// The targets stay. An intent with no such word is not here.
+  /// One id word that set A skips, and the cause.
+  public struct SkippedWord: Sendable, Equatable {
+    /// The id word.
+    public let word: String
+
+    /// Why set A has no query for it.
+    public let reason: String
+  }
+
+  /// The cause of a skip for a word of fewer than `trigramLength` letters.
+  public static let tooShortReason =
+    "fewer than \(trigramLength) letters: the word has no trigram, so only an equal word finds it (ShortTextMatch)"
+
+  /// The cause of a skip for a word that ends in `s`.
+  public static let endsInSReason =
+    "ends in s: the regular rule gives no plural (it can be a plural already)"
+
+  /// The id words (`idWords(of:)`) that set A skips, each one time, in the order of
+  /// the catalog.
+  public static let pluralSkippedWords: [SkippedWord] = {
+    var seen: Set<String> = []
+    return BenchmarkCatalog.items.flatMap { idWords(of: $0.id) }.compactMap { word in
+      guard setAPlural(of: word) == nil, seen.insert(word).inserted else { return nil }
+      return SkippedWord(
+        word: word, reason: word.count < trigramLength ? tooShortReason : endsInSReason)
+    }
+  }()
+
+  /// Set A, the second part: each lexical intent with its first word that is an id
+  /// word of its target (`idWords(of:)`, with a plural of `setAPlural(of:)`) in the
+  /// plural. Punctuation next to the word stays: "(branch)," becomes "(branches),". The
+  /// targets stay. An intent with no such word is
+  /// not here.
   public static let pluralLexicalIntents: [LabeledIntent] = sourceIntents.filter {
     $0.kind == .lexical
-  }.compactMap { intent in
-    let idWords = Set(intent.relevantIDs.flatMap { Tokenizer.tokenize(text: $0).dropFirst() })
-    var words = intent.text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-    guard
-      let index = words.firstIndex(where: {
-        idWords.contains($0.lowercased()) && plural(of: $0.lowercased()) != nil
-      }), let plural = plural(of: words[index].lowercased())
-    else { return nil }
-    words[index] = plural
-    return LabeledIntent(
-      text: words.joined(separator: " "), relevantIDs: intent.relevantIDs, kind: intent.kind)
+  }.compactMap(pluralOfFirstIDWord(in:))
+
+  /// The intent with its first word that is an id word of a target in the plural
+  /// (the rule of `pluralLexicalIntents`).
+  ///
+  /// - Parameter intent: the intent.
+  /// - Returns: the new intent with the same targets, or `nil` when no word of the
+  ///   intent is such an id word.
+  static func pluralOfFirstIDWord(in intent: LabeledIntent) -> LabeledIntent? {
+    let targetWords = Set(intent.relevantIDs.flatMap(idWords(of:)))
+    var pieces = intent.text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    for (index, piece) in pieces.enumerated() {
+      let parts = letterCore(of: piece)
+      let word = parts.core.lowercased()
+      guard targetWords.contains(word), let plural = setAPlural(of: word) else { continue }
+      pieces[index] = parts.before + plural + parts.after
+      return LabeledIntent(
+        text: pieces.joined(separator: " "), relevantIDs: intent.relevantIDs, kind: intent.kind)
+    }
+    return nil
+  }
+
+  /// A piece of text in three parts: the characters before its first letter, the
+  /// letters and the characters between them, and the characters after its last
+  /// letter. "(branch)," gives "(", "branch" and "),".
+  ///
+  /// - Parameter piece: the piece, with no space.
+  /// - Returns: the three parts. A piece with no letter is all in `before`.
+  static func letterCore(of piece: String) -> (before: String, core: String, after: String) {
+    guard let first = piece.firstIndex(where: \.isLetter),
+      let last = piece.lastIndex(where: \.isLetter)
+    else { return (piece, "", "") }
+    return (
+      String(piece[..<first]), String(piece[first...last]),
+      String(piece[piece.index(after: last)...])
+    )
   }
 
   // MARK: - Set B: a shared metadata value
@@ -227,6 +300,25 @@ public enum BenchmarkProbes {
 
     /// The query, with the targets of its source.
     public let intent: LabeledIntent
+
+    /// The items that are not targets and that have the cut last word as a whole
+    /// word of their id (`Tokenizer.tokenize(text:)`): the cut makes a word of
+    /// another item. "music mix track" finds `healthTrackSleep` ("track").
+    public let otherItemsWithCutWord: [String]
+  }
+
+  /// The items that are not in `targets` and that have the last word of `text` as
+  /// a whole word of their id.
+  ///
+  /// - Parameters:
+  ///   - text: the cut text.
+  ///   - targets: the targets of the query.
+  /// - Returns: the ids, in the order of the catalog.
+  static func otherItems(withLastWordOf text: String, targets: Set<String>) -> [String] {
+    guard let word = Tokenizer.tokenize(text: text).last else { return [] }
+    return BenchmarkCatalog.items.map(\.id).filter {
+      !targets.contains($0) && Tokenizer.tokenize(text: $0).contains(word)
+    }
   }
 
   /// The texts of `text` with its last word cut to each length from
@@ -252,14 +344,16 @@ public enum BenchmarkProbes {
       partials(of: intent.text).map {
         PartialQuery(
           source: intent.kind.rawValue, lettersCut: $0.lettersCut,
-          intent: LabeledIntent(text: $0.text, relevantIDs: intent.relevantIDs, kind: intent.kind))
+          intent: LabeledIntent(text: $0.text, relevantIDs: intent.relevantIDs, kind: intent.kind),
+          otherItemsWithCutWord: otherItems(withLastWordOf: $0.text, targets: intent.relevantIDs))
       }
     }
     + BenchmarkCatalog.items.flatMap { item in
       partials(of: name(of: item.id)).map {
         PartialQuery(
           source: "name", lettersCut: $0.lettersCut,
-          intent: LabeledIntent(text: $0.text, relevantIDs: [item.id], kind: .lexical))
+          intent: LabeledIntent(text: $0.text, relevantIDs: [item.id], kind: .lexical),
+          otherItemsWithCutWord: otherItems(withLastWordOf: $0.text, targets: [item.id]))
       }
     }
 
