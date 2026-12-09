@@ -1,0 +1,170 @@
+{
+  "conditions" : [
+    {
+      "condition" : "no prefix",
+      "cosine" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 0.95
+        }
+      ],
+      "documentPrefix" : "",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "",
+      "search" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.9333333333333332,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    },
+    {
+      "condition" : "query prefix",
+      "cosine" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 0.95,
+          "partOfTargetsInFirst5" : 1
+        }
+      ],
+      "documentPrefix" : "",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "task: search result | query: ",
+      "search" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 0.95,
+          "partOfTargetsInFirst5" : 1
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    },
+    {
+      "condition" : "query prefix and document prefix",
+      "cosine" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        }
+      ],
+      "documentPrefix" : "title: none | text: ",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "task: search result | query: ",
+      "search" : [
+        {
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "partOfTargetsInFirst5" : 1
+        },
+        {
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "partOfTargetsInFirst5" : 1
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    }
+  ],
+  "date" : "2026-12-09T19:20:00Z",
+  "documentPrefixTokens" : 7,
+  "embedder" : "erjigit17\/embeddinggemma-300m-ane-coreml",
+  "intentCount" : 40,
+  "itemCount" : 62,
+  "loadAverageAtEnd" : [
+    27.4736328125,
+    38.8896484375,
+    39.51708984375
+  ],
+  "loadAverageAtStart" : [
+    24.33935546875,
+    38.64306640625,
+    39.4365234375
+  ],
+  "prefixSource" : "FoundationModelsRouter Sources\/FoundationModelsRouter\/EmbeddingPrefix.swift:33-37; the same texts are in config_sentence_transformers.json of https:\/\/huggingface.co\/mlx-community\/embeddinggemma-300m-bf16 (the Google card is gated and was not read)",
+  "queryPrefixTokens" : 8,
+  "runtime" : "Core ML",
+  "tokenLimit" : 128
+}

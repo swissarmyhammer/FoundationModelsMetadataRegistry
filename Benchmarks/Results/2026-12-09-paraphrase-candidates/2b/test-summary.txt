@@ -1,0 +1,10 @@
+◇ Suite NoLostHitTests started.
+◇ Suite RetrievalScorerReferenceTests started.
+◇ Suite "Agents search repro" started.
+✘ Test aCosineTieDoesNotPutAnItemWithNoWordFirst() recorded an issue at NoLostHitTests.swift:55:5: Expectation failed: page.hits.first?.id == "later-agent"
+✘ Test aCosineTieDoesNotPutAnItemWithNoWordFirst() failed after 0.147 seconds with 1 issue.
+✔ Suite "Agents search repro" passed after 0.150 seconds.
+✘ Suite NoLostHitTests failed after 0.153 seconds with 1 issue.
+✔ Suite RetrievalScorerReferenceTests passed after 5.960 seconds.
+✘ Test run with 527 tests in 59 suites failed after 26.050 seconds with 1 issue.
+swift test exit: 1
