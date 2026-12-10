@@ -19,7 +19,8 @@
 // and each round, and writes the result.
 //
 //     swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
-//       [--host-embedder | --coreml-embedder <model ref>] [--rare-bm25]
+//       [--host-embedder | --coreml-embedder <model ref>] [--rare-bm25] \
+//       [--places "query=target;query=target"]
 //
 // With no embedder option, the embedder is the MLX model of the run of 2026-12-06.
 // `--host-embedder` loads the embedder of the hosts, `BenchmarkEmbedder.hostModelRef`,
@@ -223,6 +224,73 @@ let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.emb
 let kinds = probes.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 let cutoff = BenchmarkConfiguration.limit
 
+/// One catalog of a search of the registry: a round of a layout, with no
+/// embedder or with the embedder of the run.
+struct SearchCondition {
+  /// The layout of the catalog.
+  let layout: MixedLayout
+
+  /// The round of the layout, from 0.
+  let round: Int
+
+  /// The items of the round.
+  let items: [MixedItem]
+
+  /// The name of the embedder column: "no embedder" or "embedder".
+  let embedderName: String
+
+  /// The embedder of the search, or `nil` for BM25 and trigram only.
+  let embedder: PooledEmbedder?
+
+  /// Each round of each layout, first with no embedder and then with `embedder`.
+  ///
+  /// - Parameter embedder: the embedder of the run.
+  /// - Returns: the conditions, in the order of the report.
+  static func all(embedder: PooledEmbedder) -> [SearchCondition] {
+    MixedCatalog.layouts.flatMap { layout in
+      layout.rounds.enumerated().flatMap { round, hasLongText in
+        let items = MixedCatalog.items(hasLongText: hasLongText)
+        let embedders: [(name: String, embedder: PooledEmbedder?)] = [
+          ("no embedder", nil), ("embedder", embedder),
+        ]
+        return embedders.map { name, searchEmbedder in
+          SearchCondition(
+            layout: layout, round: round, items: items, embedderName: name,
+            embedder: searchEmbedder)
+        }
+      }
+    }
+  }
+}
+
+// MARK: - The places of `--places`
+
+// `--places "query=target;query=target"` writes the place of each target in the
+// order of `MetadataSearcher` (the rule that ships), for each round of each layout,
+// and ends the run. It writes no other table.
+if let index = CommandLine.arguments.firstIndex(of: "--places"),
+  index + 1 < CommandLine.arguments.count
+{
+  let pairs = try MixedCatalogCheck.placePairs(CommandLine.arguments[index + 1])
+  var lines = [
+    "| catalog | round | embedder | query | target | the target has its long text | place (MetadataSearcher) |",
+    "|---|---:|---|---|---|---|---:|",
+  ]
+  for condition in SearchCondition.all(embedder: embedder) {
+    let orders = try await MixedCatalogCheck.registryOrders(
+      items: condition.items, queries: pairs.map(\.query), embedder: condition.embedder)
+    for pair in pairs {
+      let place = orders[pair.query]?.firstIndex(of: pair.target).map { String($0 + 1) } ?? "-"
+      let hasLongText = condition.items.first { $0.id == pair.target }?.longText != nil
+      lines.append(
+        "| \(condition.layout.name) | \(condition.round + 1) | \(condition.embedderName) | `\(pair.query)` | `\(pair.target)` | \(hasLongText ? "yes" : "no") | \(place) |"
+      )
+    }
+  }
+  print(lines.joined(separator: "\n"))
+  exit(EXIT_SUCCESS)
+}
+
 // MARK: - The header and the check of the copy
 
 print(
@@ -244,25 +312,18 @@ print(
 
   """)
 var checkLines: [String] = []
-for layout in MixedCatalog.layouts {
-  for (round, hasLongText) in layout.rounds.enumerated() {
-    let items = MixedCatalog.items(hasLongText: hasLongText)
-    let queries = probes.map(\.text)
-    for (name, searchEmbedder) in [("no embedder", nil), ("embedder", embedder)]
-      as [(String, PooledEmbedder?)]
-    {
-      let differences = try await MixedCatalogCheck.differences(
-        items: items, queries: queries, embedder: searchEmbedder, vectors: vectors)
-      let count = Set(queries).count
-      checkLines.append(
-        "- \(layout.name), round \(round + 1), \(name): the same order for \(count - differences.count) of \(count) queries."
-      )
-      for difference in differences {
-        checkLines.append(
-          "  - `\(difference.query)`: copy \(difference.copy.prefix(cutoff).joined(separator: ", ")); registry \(difference.registry.prefix(cutoff).joined(separator: ", "))"
-        )
-      }
-    }
+let probeTexts = probes.map(\.text)
+for condition in SearchCondition.all(embedder: embedder) {
+  let differences = try await MixedCatalogCheck.differences(
+    items: condition.items, queries: probeTexts, embedder: condition.embedder, vectors: vectors)
+  let count = Set(probeTexts).count
+  checkLines.append(
+    "- \(condition.layout.name), round \(condition.round + 1), \(condition.embedderName): the same order for \(count - differences.count) of \(count) queries."
+  )
+  for difference in differences {
+    checkLines.append(
+      "  - `\(difference.query)`: copy \(difference.copy.prefix(cutoff).joined(separator: ", ")); registry \(difference.registry.prefix(cutoff).joined(separator: ", "))"
+    )
   }
 }
 print(checkLines.joined(separator: "\n"))

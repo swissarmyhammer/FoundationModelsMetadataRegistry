@@ -455,6 +455,30 @@ public enum MixedCatalogCheck {
     return orders
   }
 
+  /// A pair of the option `--places` with no `=` between the query and the target.
+  public struct PlacePairError: Error, CustomStringConvertible {
+    /// The pair as the command line gives it.
+    public let pair: String
+
+    /// The error, for the log.
+    public var description: String { "--places: the pair `\(pair)` has no `=` (query=target)" }
+  }
+
+  /// The pairs of the option `--places` of `MixedCatalogBenchmark`: each pair is
+  /// `query=target`, and a `;` separates two pairs.
+  ///
+  /// - Parameter text: the value of the option.
+  /// - Returns: each query with the target whose place the run writes.
+  /// - Throws: `PlacePairError` for a pair with no `=`.
+  public static func placePairs(_ text: String) throws -> [(query: String, target: String)] {
+    try text.split(separator: ";").map { pair in
+      guard let separator = pair.lastIndex(of: "=") else {
+        throw PlacePairError(pair: String(pair))
+      }
+      return (String(pair[..<separator]), String(pair[pair.index(after: separator)...]))
+    }
+  }
+
   /// The queries whose order in `MainRuleCopy` is not the order of the registry.
   ///
   /// - Parameters:
