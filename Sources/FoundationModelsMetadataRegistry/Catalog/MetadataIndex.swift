@@ -49,6 +49,10 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     /// The BM25 and trigram statistics of this entry, as interned ids.
     let features: DocumentFeatures
 
+    /// The hashes of the id, for the matched keys of a hit
+    /// (`ShortTextMatch.mayFind(_:)`). Made one time when the entry is made.
+    let idHashes: ShortTextHashes
+
     /// Whether the entry has a text to embed. An entry with only short metadata
     /// has none, and never waits for an embed.
     var hasTextToEmbed: Bool { digests.embeddedText != RenderedTextDigests.emptyText }
@@ -71,6 +75,13 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
 
   /// The free slots, which the next new entries take.
   private var freeSlots: [Int] = []
+
+  /// The slots of the entries whose own metadata has the key of the Trash
+  /// (`SearchMetadata.Key.trashed`) as a value or as the noun or the role of a
+  /// reference. Only these entries can fail the default `not:trashed`, so a
+  /// search tests only them (`SearchPlan.positions(in:visible:)`, card
+  /// 01M9FZAGF4NW01C7KKCQ9MPT0D). It changes with each stored or removed entry.
+  private(set) var slotsWithTrashKey: Set<Int> = []
 
   /// The interned vocabularies and the BM25 counters of the live entries.
   var lexicon = Lexicon()
@@ -209,7 +220,7 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
       guard let entry = entries[slot] else { continue }
       copy.entries[slot] = Entry(
         item: item, block: entry.block, metadata: entry.metadata, digests: entry.digests,
-        features: entry.features)
+        features: entry.features, idHashes: entry.idHashes)
     }
     return copy
   }
@@ -258,6 +269,7 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
       if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
       if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
       entries[slot] = entry
+      noteTrashKey(of: entry, slot: slot)
       if old.digests.embeddedText != entry.digests.embeddedText {
         keepVectorsForReuse(slot: slot)
         vectors.set([], slot: slot)
@@ -275,9 +287,24 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
     slotByID[id] = slot
     ids.append(id)
     slotOrder.append(slot)
+    noteTrashKey(of: entry, slot: slot)
     lexicon.count(entry.features)
     if entry.hasTextToEmbed { countOfTextsToEmbed += 1 }
     vectors.set(parts, slot: slot)
+  }
+
+  /// Puts the slot of `entry` in `slotsWithTrashKey` when its metadata has the
+  /// key of the Trash, and takes it out when not.
+  ///
+  /// - Parameters:
+  ///   - entry: the entry of the slot.
+  ///   - slot: the slot.
+  private mutating func noteTrashKey(of entry: Entry, slot: Int) {
+    if entry.metadata.hasKey(SearchMetadata.Key.trashed) {
+      slotsWithTrashKey.insert(slot)
+    } else {
+      slotsWithTrashKey.remove(slot)
+    }
   }
 
   /// Keeps the vectors of a slot for the next embed of its entry.
@@ -318,6 +345,7 @@ public struct MetadataIndex<Item: SearchableMetadata>: Sendable {
         if old.hasTextToEmbed { countOfTextsToEmbed -= 1 }
       }
       entries[slot] = nil
+      slotsWithTrashKey.remove(slot)
       vectors.set([], slot: slot)
       reusableVectors[slot] = nil
       slotByID[id] = nil

@@ -58,6 +58,7 @@ import Testing
     "SearchSignal": SearchSignal.self,
     "SearchSnippet": SearchSnippet.self,
     "SearchTier": SearchTier.self,
+    "SearchWork": SearchWork.self,
     "SharedCatalogEmbedding": SharedCatalogEmbedding<Item>.self,
     "StoredCatalogDropReason": StoredCatalogDropReason.self,
     "TargetVisibility": TargetVisibility.self,

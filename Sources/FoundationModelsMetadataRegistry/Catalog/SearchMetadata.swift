@@ -310,13 +310,14 @@ extension SearchMetadata {
   ///
   /// - Parameters:
   ///   - match: the short text match of the query.
-  ///   - id: the id of the item.
+  ///   - idIsFound: whether `match` finds the id of the item. The caller
+  ///     decides it from the stored hashes of the id (`ShortTextHashes`).
   /// - Returns: the keys, sorted.
-  func shortTextKeys(foundBy match: ShortTextMatch, id: String) -> [String] {
+  func shortTextKeys(foundBy match: ShortTextMatch, idIsFound: Bool) -> [String] {
     let found = shortTextKeys.filter { key in
       texts(forKey: key).contains { match.score(of: $0) > 0 }
     }
-    guard match.score(of: id) > 0, !found.contains(Key.id) else { return found }
+    guard idIsFound, !found.contains(Key.id) else { return found }
     return (found + [Key.id]).sorted()
   }
 

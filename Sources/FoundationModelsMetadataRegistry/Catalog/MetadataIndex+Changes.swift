@@ -41,6 +41,9 @@ extension MetadataIndex {
     /// The digests of the three rendered texts and of the metadata.
     let digests: RenderedTextDigests
 
+    /// The hashes of the id (`MetadataIndex.Entry.idHashes`).
+    let idHashes: ShortTextHashes
+
     /// Renders `item` one time.
     ///
     /// - Parameter item: the item to render.
@@ -52,6 +55,7 @@ extension MetadataIndex {
       metadata = item.searchMetadata
       digests = RenderedTextDigests(
         block: block, indexedText: indexedText, embeddedText: embeddedText, metadata: metadata)
+      idHashes = ShortTextHashes(text: item.id)
     }
   }
 
@@ -177,6 +181,7 @@ extension MetadataIndex {
             metadata: item.metadata,
             digests: item.digests,
             features: DocumentFeatures(features, interning: &lexicon),
+            idHashes: item.idHashes,
           ))
       }
     }

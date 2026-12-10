@@ -37,6 +37,9 @@ struct SearchPlan: Sendable {
   /// Whether the caller can see the target of a reference, or `nil`.
   private let canSeeTarget: TargetVisibility?
 
+  /// Counts the work of the search (`SearchWork`), or `nil` for no count.
+  private let work: SearchWorkCounter?
+
   /// Makes the plan of a query.
   ///
   /// - Parameters:
@@ -47,12 +50,16 @@ struct SearchPlan: Sendable {
   ///   - parents: the parents of the items.
   ///   - canSeeTarget: whether the caller can see the target of a reference, or
   ///     `nil` when it can see each target.
+  ///   - work: counts the work of the search, or `nil`, the default, for no
+  ///     count.
   init(
     _ query: SearchQuery, filter: SearchQuery? = nil, defaultQuery: SearchQuery?,
     parents: MetadataParents, canSeeTarget: TargetVisibility? = nil,
+    work: SearchWorkCounter? = nil,
   ) {
     self.parents = parents
     self.canSeeTarget = canSeeTarget
+    self.work = work
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
     let both = SearchQuery(
@@ -91,8 +98,28 @@ struct SearchPlan: Sendable {
     let facts = facts(of: entry)
     let tested = keyTests.filter { tester.value(of: $0, for: facts) == true }.compactMap(\.key)
     let found =
-      shortMatch.map { entry.metadata.shortTextKeys(foundBy: $0, id: entry.item.id) } ?? []
+      shortMatch.map {
+        entry.metadata.shortTextKeys(foundBy: $0, idIsFound: isIDFound(of: entry, by: $0))
+      } ?? []
     return Set(tested + found).sorted()
+  }
+
+  /// Whether a query finds the id of an entry, with the rule of the trigram
+  /// signal. The stored hashes of the id (`MetadataIndex.Entry.idHashes`)
+  /// decide first: only when they cannot exclude a find is the id tokenized
+  /// and its trigrams made, and `SearchWork.idTrigramSets` counts that
+  /// (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
+  ///
+  /// - Parameters:
+  ///   - entry: the entry of the item.
+  ///   - match: the short text match of the ranking text.
+  /// - Returns: whether `match` finds the id.
+  private func isIDFound<Item>(of entry: MetadataIndex<Item>.Entry, by match: ShortTextMatch)
+    -> Bool
+  {
+    guard match.mayFind(entry.idHashes) else { return false }
+    work?.add(idTrigramSets: 1)
+    return match.score(of: entry.item.id) > 0
   }
 
   /// The keys of the query that no item has, in the order of the query. An item
@@ -120,38 +147,85 @@ struct SearchPlan: Sendable {
   /// The access test and the metadata tests come first. The text of an item is
   /// read only when its metadata does not decide.
   ///
-  /// The items are tested in parallel (`ParallelWork`): each filter has the
-  /// default `not:trashed`, so each search tests each item of the catalog
-  /// (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
+  /// Each filter has the default `not:trashed`. An item with no key of the
+  /// Trash passes it, so only the items of `MetadataIndex.slotsWithTrashKey`
+  /// are tested for it (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
   ///
   /// - Parameters:
   ///   - index: the catalog.
   ///   - visible: whether the viewer can see the item with an id, or `nil`
   ///     when the viewer can see each item.
   /// - Returns: the positions in `index.ids`.
-  func positions<Item>(
-    in index: MetadataIndex<Item>, visible: (@Sendable (String) -> Bool)?
-  ) -> [Int] {
+  func positions<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [Int] {
     // With no test, each item passes.
     guard visible != nil || !filterTerms.isEmpty else { return Array(index.ids.indices) }
+    if visible == nil, let positions = positionsOfTrashTestsOnly(in: index) { return positions }
     let tester = SearchMetadataTester(timeZone: timeZone)
     let textTests = Dictionary(
       filterTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },
       uniquingKeysWith: { first, _ in first })
-    let passes = ParallelWork.map(count: index.ids.count) { position in
+    return index.ids.indices.filter { position in
       let id = index.ids[position]
-      guard visible?(id) ?? true, let entry = index.entries[index.slotOrder[position]] else {
-        return false
-      }
+      let slot = index.slotOrder[position]
+      guard visible?(id) ?? true, let entry = index.entries[slot] else { return false }
+      let hasTrashKey = index.slotsWithTrashKey.contains(slot)
       let facts = facts(of: entry)
-      let byMetadata = filter.value { tester.value(of: $0.test, for: facts) }
-      return byMetadata
-        ?? filter.value {
-          tester.value(of: $0.test, for: facts)
-            ?? textTests[$0.text]?.passes(entry)
-        } ?? false
+      var testsTrash = false
+      let byMetadata: (SearchQuery.Term) -> Bool? = { term in
+        if let value = passesNoTrashKey(term.test, hasTrashKey) { return value }
+        if term.test == Self.trashTest { testsTrash = true }
+        return tester.value(of: term.test, for: facts)
+      }
+      defer { if testsTrash { work?.add(trashTests: 1) } }
+      return filter.value(byMetadata)
+        ?? filter.value { byMetadata($0) ?? textTests[$0.text]?.passes(entry) } ?? false
     }
-    return passes.indices.filter { passes[$0] }
+  }
+
+  /// The value of a test `not:trashed` for an item whose own metadata has no
+  /// key of the Trash: `true`, because no value says that the item is in the
+  /// Trash. `nil` for each other test, for an item with the key, and when the
+  /// items take the key from their parents.
+  ///
+  /// - Parameters:
+  ///   - test: the test of a term.
+  ///   - hasTrashKey: whether the item is in `MetadataIndex.slotsWithTrashKey`.
+  /// - Returns: `true`, or `nil` when the tester must decide.
+  private func passesNoTrashKey(_ test: SearchQuery.Test, _ hasTrashKey: Bool) -> Bool? {
+    guard !hasTrashKey, test == Self.trashTest, !parents.keys.contains(SearchMetadata.Key.trashed)
+    else { return nil }
+    return true
+  }
+
+  /// The test of the default of each catalog, `not:trashed`.
+  private static let trashTest = SearchQuery.Test.isNotTrue(key: SearchMetadata.Key.trashed)
+
+  /// The positions that pass a filter whose each test is `not:trashed`, the
+  /// usual filter of a search, or `nil` for another filter.
+  ///
+  /// Each item with no key of the Trash passes each such test, so the filter
+  /// has one value for all of them. Only the items of
+  /// `MetadataIndex.slotsWithTrashKey` are tested. With no such item, the cost
+  /// is that of the array of the positions.
+  ///
+  /// - Parameter index: the catalog.
+  /// - Returns: the positions in `index.ids`, or `nil`.
+  private func positionsOfTrashTestsOnly<Item>(in index: MetadataIndex<Item>) -> [Int]? {
+    guard filterTerms.allSatisfy({ $0.test == Self.trashTest }),
+      !parents.keys.contains(SearchMetadata.Key.trashed)
+    else { return nil }
+    let passWithNoKey = filter.value { _ in true } ?? false
+    let tester = SearchMetadataTester(timeZone: timeZone)
+    let passWithKey = Dictionary(
+      uniqueKeysWithValues: index.slotsWithTrashKey.compactMap { slot in
+        index.entries[slot].map { entry in
+          let facts = facts(of: entry)
+          return (slot, filter.value { tester.value(of: $0.test, for: facts) } ?? false)
+        }
+      })
+    work?.add(trashTests: passWithKey.count)
+    guard !passWithKey.isEmpty else { return passWithNoKey ? Array(index.ids.indices) : [] }
+    return index.ids.indices.filter { passWithKey[index.slotOrder[$0]] ?? passWithNoKey }
   }
 
   /// Puts items in the order of a list: the newest `updated` first, and the

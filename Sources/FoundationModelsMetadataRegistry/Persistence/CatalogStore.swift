@@ -196,14 +196,20 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       stored.append(entry)
     }
     let items = try decodeItems(stored)
+    // The hashes of a Swift string are not the same in two processes, so they
+    // are made again at each start, in parallel (`ShortTextHashes`).
+    let idHashes = MetadataIndex<Item>.parallelMap(stored.map(\.id)) {
+      ShortTextHashes(text: $0)
+    }
     var index = MetadataIndex<Item>()
     index.lexicon = Lexicon(terms: terms, trigrams: trigrams)
-    for (entry, item) in zip(stored, items) {
+    for ((entry, item), hashes) in zip(zip(stored, items), idHashes) {
       guard item.id == entry.id, index.entry(forID: entry.id) == nil,
         let features = entry.features
       else { throw CatalogReadError.damaged }
       index.store(
-        Self.indexEntry(of: entry, item: item, features: features), parts: entry.parts)
+        Self.indexEntry(of: entry, item: item, features: features, idHashes: hashes),
+        parts: entry.parts)
     }
     return index
   }
@@ -215,13 +221,14 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
   ///   - item: the decoded item of `stored`.
   ///   - features: the features of the entry: the stored ones of a snapshot,
   ///     or new ones for a journal record.
+  ///   - idHashes: the hashes of the id of the entry.
   /// - Returns: the index entry.
-  private static func indexEntry(of stored: StoredEntry, item: Item, features: DocumentFeatures)
-    -> MetadataIndex<Item>.Entry
-  {
+  private static func indexEntry(
+    of stored: StoredEntry, item: Item, features: DocumentFeatures, idHashes: ShortTextHashes
+  ) -> MetadataIndex<Item>.Entry {
     MetadataIndex<Item>.Entry(
       item: item, block: stored.block, metadata: stored.metadata, digests: stored.digests,
-      features: features)
+      features: features, idHashes: idHashes)
   }
 
   /// Whether each id of `features` names a term or a trigram of the
@@ -351,17 +358,21 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       throw CatalogReadError.damaged
     }
     let prepared = MetadataIndex<Item>.parallelMap(Array(zip(record.entries, items))) {
-      PreparedFeatures(
-        shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
-        longText: $0.1.textForWords(from: $0.0.block))
+      (
+        features: PreparedFeatures(
+          shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
+          longText: $0.1.textForWords(from: $0.0.block)),
+        idHashes: ShortTextHashes(text: $0.0.id)
+      )
     }
     // No check after this line: each change below cannot fail.
     index.remove(Set(record.removed))
-    for ((entry, item), features) in zip(zip(record.entries, items), prepared) {
+    for ((entry, item), prepared) in zip(zip(record.entries, items), prepared) {
       index.store(
         Self.indexEntry(
           of: entry, item: item,
-          features: DocumentFeatures(features, interning: &index.lexicon)))
+          features: DocumentFeatures(prepared.features, interning: &index.lexicon),
+          idHashes: prepared.idHashes))
       if !entry.parts.isEmpty {
         index.setParts(
           entry.parts, forID: entry.id, embeddedTextDigest: entry.digests.embeddedText)

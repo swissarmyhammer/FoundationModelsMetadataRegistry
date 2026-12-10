@@ -67,6 +67,33 @@ import Testing
     #expect(query.unknownKeys(in: [QueryItem("a", "note a")]).isEmpty)
   }
 
+  @Test func anItemThatGoesIntoTheTrashIsHiddenUntilItComesBack() async throws {
+    let searcher = try Self.searcher()
+    await searcher.update(
+      upserting: [QueryItem("plain", "note plain", [SearchMetadata.Key.trashed: true])])
+    #expect(try await searcher.ids("note") == ["kept"])
+
+    await searcher.update(upserting: [QueryItem("plain", "note plain")])
+    #expect(try await searcher.ids("note") == ["kept", "plain"])
+  }
+
+  /// A reference whose role is the key and whose target is `true` puts the item
+  /// in the Trash, until the viewer cannot see the target.
+  @Test(arguments: [(true, [String]()), (false, ["ref"])])
+  func aReferenceToTheTrashCountsOnlyWhenTheViewerSeesIt(seesTarget: Bool, expected: [String])
+    async throws
+  {
+    let item = QueryItem(
+      "ref", "note ref",
+      references: [MetadataReference(noun: "bin", id: "true", role: SearchMetadata.Key.trashed)])
+    let searcher = MetadataSearcher(items: [item], mode: .retrieval)
+
+    let page = try await searcher.search(
+      query: .gmt("note"), limit: 10, snippet: nil, canSeeTarget: { _ in seesTarget })
+
+    #expect(page.hits.map(\.id) == expected)
+  }
+
   @Test func theDefaultIsTheTermNotTrashed() {
     #expect(SearchQuery.trashDefault.terms.map(\.text) == ["not:trashed"])
   }

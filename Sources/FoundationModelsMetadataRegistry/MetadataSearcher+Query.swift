@@ -159,26 +159,27 @@ extension MetadataSearcher {
   ///   - makesCursors: whether to make the cursor after each hit. With
   ///     `false`, `cursors` is empty. Each other parameter is that of
   ///     `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
+  ///   - work: counts the work of the search (`searchWork(query:limit:)`), or
+  ///     `nil`, the default, for no count.
   /// - Returns: the page, and the cursor after each hit of the page.
-  private func hitPage(
+  func hitPage(
     query: SearchQuery, filter: SearchQuery?, limit: Int, snippet: SearchSnippet.Form?,
     cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
-    canSeeTarget: TargetVisibility?, makesCursors: Bool,
+    canSeeTarget: TargetVisibility?, makesCursors: Bool, work: SearchWorkCounter? = nil,
   ) async throws -> (page: SearchPage<Item>, cursors: [SearchCursor]) {
     let namesTrash = try refuseTrash(query, filter: filter)
     return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
         query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, list: list,
-        visible: visible, canSeeTarget: canSeeTarget)
+        visible: visible, canSeeTarget: canSeeTarget, work: work)
       let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
       let (page, next) = ranked.page(of: units, limit: limit)
       let cursors = makesCursors ? ranked.cursors(after: page, of: units) : nil
-      // Each unit of a search has one slot, so the hits have the offsets of
-      // the units. A hit and its cursor are kept or dropped together, so the
-      // counts agree.
-      let made = ranked.hits(page.flatMap(\.slots), snippet: snippet)
-      let kept = made.enumerated().compactMap { offset, hit in
-        hit.map { (offset: offset, hit: $0) }
+      // A hit and its cursor are kept or dropped together, so the counts agree.
+      let kept = page.enumerated().compactMap { offset, unit in
+        unit.slots.first.flatMap { ranked.hit($0, snippet: snippet) }.map {
+          (offset: offset, hit: $0)
+        }
       }
       let hits = kept.map(\.hit)
       let value = SearchPage(
@@ -270,17 +271,13 @@ extension MetadataSearcher {
         query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, list: list,
         visible: visible, canSeeTarget: canSeeTarget)
       let (groups, next) = ranked.page(of: ranked.groups, limit: limit)
-      let shown = groups.map { Array($0.slots.prefix(max(0, hitsPerGroup))) }
-      let made = ranked.hits(shown.flatMap { $0 }, snippet: snippet)
-      // The start of the hits of each group in `made`, and the end of the last.
-      let starts = shown.reduce(into: [0]) { starts, slots in
-        starts.append((starts.last ?? 0) + slots.count)
-      }
-      let results = zip(groups, starts.indices.dropLast()).map { group, place in
+      let results = groups.map { group in
         SearchGroup(
           parent: group.parent,
           hitCount: group.slots.count,
-          hits: made[starts[place]..<starts[place + 1]].compactMap { $0 })
+          hits: group.slots.prefix(max(0, hitsPerGroup)).compactMap {
+            ranked.hit($0, snippet: snippet)
+          })
       }
       return SearchAnswer(
         value: SearchGroupPage(
@@ -326,7 +323,7 @@ extension MetadataSearcher {
   }
 
   /// The order of one search, before it is cut into a page.
-  private struct Ranked: Sendable {
+  private struct Ranked {
     /// The tier that gave the order.
     let tier: SearchTier
 
@@ -456,21 +453,8 @@ extension MetadataSearcher {
       return SearchCursor(tier: tier, place: place, fingerprint: fingerprint)
     }
 
-    /// The hit of each slot, in the order of `slots`, made in parallel
-    /// (`ParallelWork`). The matched keys and the snippet of a hit read the
-    /// texts of its item, and a page can hold each item of a large catalog, so
-    /// one thread made such a page too slowly (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
-    ///
-    /// - Parameters:
-    ///   - slots: the slots of the hits.
-    ///   - snippet: the form of the snippets, or `nil` for no snippets.
-    /// - Returns: the hit of each slot, or `nil` for a free slot.
-    func hits(_ slots: [Int], snippet: SearchSnippet.Form?) -> [SearchHit<Item>?] {
-      ParallelWork.map(count: slots.count) { hit(slots[$0], snippet: snippet) }
-    }
-
     /// The hit of a slot.
-    private func hit(_ slot: Int, snippet: SearchSnippet.Form?) -> SearchHit<Item>? {
+    func hit(_ slot: Int, snippet: SearchSnippet.Form?) -> SearchHit<Item>? {
       index.entries[slot].map { entry in
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
@@ -516,13 +500,14 @@ extension MetadataSearcher {
   ///   - cursor: the cursor of the page, or `nil`.
   ///   - list: the identity of the list of the search, or `nil`.
   ///   - visible: whether the viewer can see an item, or `nil`.
+  ///   - work: counts the work of the search, or `nil` for no count.
   /// - Returns: the order.
   /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
   ///   throws.
   private func ranked(
     _ query: SearchQuery, filter: SearchQuery?, limit: Int, isGrouped: Bool,
     cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
-    canSeeTarget: TargetVisibility?,
+    canSeeTarget: TargetVisibility?, work: SearchWorkCounter? = nil,
   ) async throws -> Ranked {
     let fingerprint = try SearchCursor.fingerprint(
       of: query, filter: filter, isGrouped: isGrouped, list: list)
@@ -530,7 +515,7 @@ extension MetadataSearcher {
     reportMissingParents()
     let plan = SearchPlan(
       query, filter: filter, defaultQuery: defaultQuery, parents: parents,
-      canSeeTarget: canSeeTarget)
+      canSeeTarget: canSeeTarget, work: work)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
     var given: [String] = []
     if case .given(let keys) = cursor?.place { given = keys }

@@ -25,6 +25,10 @@ struct ShortTextMatch: Sendable {
   /// The canonical trigram set of the query.
   let queryTrigrams: Set<String>
 
+  /// The hash of each word of the query and of each trigram of a word, for
+  /// `mayFind(_:)`.
+  private let wordHashes: Set<Int>
+
   /// The words of the query of fewer than three letters: only an equal word finds
   /// them.
   var wordsWithNoTrigram: [String] {
@@ -40,6 +44,22 @@ struct ShortTextMatch: Sendable {
       ($0, Set(Tokenizer.charTrigrams(text: $0)))
     }
     queryTrigrams = Trigram.canonicalTrigramSet(text: query)
+    wordHashes = Set(words.flatMap { [$0.word] + $0.trigrams }.map(\.hashValue))
+  }
+
+  /// Whether this query can find a short text, from the stored hashes of the
+  /// text. `false` means that `score(of:)` of the text is 0. `true` means only
+  /// that `score(of:)` must decide.
+  ///
+  /// The query finds a text only when a word of the query is a candidate word of
+  /// the text, or when the two share a trigram (see `isFound`). Each of the two
+  /// puts one equal hash in `wordHashes` and in `text.values`. Two different
+  /// texts can have the same hash, so an equal hash proves nothing.
+  ///
+  /// - Parameter text: the hashes of the short text.
+  /// - Returns: whether `score(of:)` can be more than 0.
+  func mayFind(_ text: ShortTextHashes) -> Bool {
+    text.values.contains(where: wordHashes.contains)
   }
 
   /// The value of a short text, or 0 when it is not found.
@@ -63,7 +83,7 @@ struct ShortTextMatch: Sendable {
   /// (`SearchHit.matchedKeys`), and that cost grew with the count of query
   /// words (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
   private func isFound(_ tokens: [String]) -> Bool {
-    let candidates = (tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }).map {
+    let candidates = Self.candidates(of: tokens).map {
       (text: $0, trigrams: Tokenizer.charTrigrams(text: $0))
     }
     return words.contains { word, trigrams in
@@ -74,6 +94,15 @@ struct ShortTextMatch: Sendable {
           || !word.contains(candidate) && Self.isOneEdit(word, candidate)
       }
     }
+  }
+
+  /// The words that `isFound` compares with a word of the query: each token of
+  /// the text, and each two neighbor tokens written together.
+  ///
+  /// - Parameter tokens: the tokens of the short text.
+  /// - Returns: the candidate words.
+  static func candidates(of tokens: [String]) -> [String] {
+    tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }
   }
 
   /// Whether one edit makes one word from the other: one letter that is absent,
@@ -89,5 +118,28 @@ struct ShortTextMatch: Sendable {
     if x.dropFirst().elementsEqual(y.dropFirst()) { return true }
     return x.count >= 2 && x.prefix(2).reversed().elementsEqual(y.prefix(2))
       && x.dropFirst(2).elementsEqual(y.dropFirst(2))
+  }
+}
+
+
+/// The hashes of one short text that `ShortTextMatch.mayFind(_:)` reads: the hash
+/// of each candidate word of the text and of each trigram of a candidate.
+///
+/// The index makes them one time for the id of each item
+/// (`MetadataIndex.Entry.idHashes`), so the matched keys of a hit do not
+/// tokenize the id again for each search (card 01M9FZAGF4NW01C7KKCQ9MPT0D). A
+/// hash of Swift is the same only in one process, so the hashes are never
+/// stored in a file: the index makes them again at each start.
+struct ShortTextHashes: Sendable {
+  /// The hashes, each one time.
+  let values: [Int]
+
+  /// Makes the hashes of a short text.
+  ///
+  /// - Parameter text: the short text.
+  init(text: String) {
+    let candidates = ShortTextMatch.candidates(of: Tokenizer.tokenize(text: text))
+    values = Array(
+      Set(candidates.flatMap { [$0] + Tokenizer.charTrigrams(text: $0) }.map(\.hashValue)))
   }
 }
