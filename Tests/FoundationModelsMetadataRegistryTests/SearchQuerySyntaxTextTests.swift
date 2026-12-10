@@ -79,13 +79,22 @@ struct SearchQuerySyntaxTextTests {
     #expect(SearchQuery.syntaxText(keys: [], dateKeys: ["updated"]) == expected)
   }
 
-  /// A key two times gives its forms one time, and the list of the keys as
-  /// it is.
+  /// A key two times gives its forms one time, and the list of the keys
+  /// names it one time.
   @Test
   func aKeyTwoTimesGivesItsFormsOneTime() {
     let expected =
-      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `#<tag>`. Keys: `tags`, `tags`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". In a tag, letter case does not count, and a space, - and _ are the same."#
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `#<tag>`. Keys: `tags`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". In a tag, letter case does not count, and a space, - and _ are the same."#
     #expect(SearchQuery.syntaxText(keys: ["tags", "tags"]) == expected)
+  }
+
+  /// A key in `keys` and in `dateKeys` comes one time in the list of the
+  /// keys, at its first place.
+  @Test
+  func aKeyInBothListsComesOneTimeAtItsFirstPlace() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `updated:<date>`, `after:<date>`, `before:<date>`. Keys: `updated`, `name`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD."#
+    #expect(SearchQuery.syntaxText(keys: ["updated", "name"], dateKeys: ["name", "updated"]) == expected)
   }
 
   /// The forms come in the order of the table of the keys, and not in the

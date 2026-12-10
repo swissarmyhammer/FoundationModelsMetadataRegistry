@@ -115,6 +115,7 @@ extension SearchQuery {
   /// It never has the form of a cross reference, because a cross reference
   /// is not a key.
   ///
+  /// - The list of the keys names each key one time, at its first place.
   /// - With no key (`keys` and `dateKeys` are both empty), the text has no
   ///   part "Keys".
   /// - The text has the date rule when `dateKeys` is not empty, or when the
@@ -131,7 +132,8 @@ extension SearchQuery {
   ///   - dateKeys: The keys of the items whose values are dates.
   /// - Returns: The text, with each form and each key as code.
   public static func syntaxText(keys: [String], dateKeys: [String] = []) -> String {
-    let allKeys = keys + dateKeys
+    var seen = Set<String>()
+    let allKeys = (keys + dateKeys).filter { seen.insert($0).inserted }
     let rows = syntaxKeyForms.filter { allKeys.contains($0.key) }
     let terms = syntaxGeneralForms + [idForm] + rows.flatMap(\.forms)
     let usedRules = Set([spaceRule] + (dateKeys.isEmpty ? [] : [dateRule]) + rows.compactMap(\.rule))
