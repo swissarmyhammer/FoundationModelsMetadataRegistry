@@ -64,7 +64,7 @@ extension MetadataSearcher {
   ) async throws -> SearchPage<Item> {
     try await hitPage(
       query: query, filter: filter, limit: limit, snippet: snippet, cursor: cursor, list: list,
-      visible: visible, canSeeTarget: canSeeTarget
+      visible: visible, canSeeTarget: canSeeTarget, makesCursors: false
     ).page
   }
 
@@ -78,6 +78,12 @@ extension MetadataSearcher {
   /// `unknownKeys` and `total` (`SearchPage.total`: a search counts its matches
   /// before the cut). A caller that shows only the items maps the page:
   /// `page.map(\.item)`.
+  ///
+  /// The cursor after each hit costs O(p²) for a page of p hits of the
+  /// retrieval or the listing tier, and O(p × m) for m matches of the
+  /// selection or the decision tier, because the text of each cursor holds the
+  /// keys of the hits before it or the ids of the matches after it. A large
+  /// `first` is thus slow; `search` makes no such cursor.
   ///
   /// - Parameters:
   ///   - query: the query.
@@ -120,7 +126,7 @@ extension MetadataSearcher {
     do {
       (page, cursors) = try await hitPage(
         query: query, filter: filter, limit: size, snippet: snippet, cursor: cursor, list: list,
-        visible: visible, canSeeTarget: canSeeTarget)
+        visible: visible, canSeeTarget: canSeeTarget, makesCursors: true)
     } catch is SearchCursorMismatch {
       // The error of each list, so that no package maps the error of a search.
       throw PageError.invalidCursor
@@ -130,12 +136,27 @@ extension MetadataSearcher {
       unknownKeys: page.unknownKeys, total: page.total)
   }
 
-  /// One page of hits, and the cursor after each hit, for `search` and
-  /// `searchPage`.
+  /// One page of hits, for `search` and `searchPage`, and the cursor after
+  /// each hit, for `searchPage` only.
+  ///
+  /// The cursors cost O(p²) for a page of p hits of the retrieval or the
+  /// listing tier: the cursor after a hit holds the key of each hit up to it
+  /// (`SearchCursor.Place.given`). For the selection or the decision tier,
+  /// they cost O(p × m) for m matches: the cursor after a hit holds the id of
+  /// each match after it (`SearchCursor.Place.remaining`). The text of each
+  /// cursor holds these keys, so no form of the same text costs less. Thus
+  /// `search` makes no cursor, and `searchPage` makes them for its page size,
+  /// `first`.
+  ///
+  /// - Parameters:
+  ///   - makesCursors: whether to make the cursor after each hit. With
+  ///     `false`, `cursors` is empty. Each other parameter is that of
+  ///     `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
+  /// - Returns: the page, and the cursor after each hit of the page.
   private func hitPage(
     query: SearchQuery, filter: SearchQuery?, limit: Int, snippet: SearchSnippet.Form?,
     cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
-    canSeeTarget: TargetVisibility?,
+    canSeeTarget: TargetVisibility?, makesCursors: Bool,
   ) async throws -> (page: SearchPage<Item>, cursors: [SearchCursor]) {
     let namesTrash = try refuseTrash(query, filter: filter)
     return try await recordedSearch(limit: limit) {
@@ -144,17 +165,20 @@ extension MetadataSearcher {
         visible: visible, canSeeTarget: canSeeTarget)
       let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
       let (page, next) = ranked.page(of: units, limit: limit)
+      let cursors = makesCursors ? ranked.cursors(after: page, of: units) : nil
       // A hit and its cursor are kept or dropped together, so the counts agree.
-      let pairs = zip(page, ranked.cursors(after: page, of: units)).compactMap { unit, cursor in
-        unit.slots.first.flatMap { ranked.hit($0, snippet: snippet) }.map { ($0, cursor) }
+      let kept = page.enumerated().compactMap { offset, unit in
+        unit.slots.first.flatMap { ranked.hit($0, snippet: snippet) }.map {
+          (offset: offset, hit: $0)
+        }
       }
-      let hits = pairs.map(\.0)
+      let hits = kept.map(\.hit)
       let value = SearchPage(
         hits: hits, total: ranked.total, tier: ranked.tier, next: next,
         unknownKeys: ranked.unknownKeys, namesTrash: namesTrash)
       return SearchAnswer(
-        value: (value, pairs.map(\.1)), tier: ranked.tier, signals: ranked.signals,
-        count: hits.count)
+        value: (value, kept.compactMap { cursors?[$0.offset] }), tier: ranked.tier,
+        signals: ranked.signals, count: hits.count)
     }
   }
 

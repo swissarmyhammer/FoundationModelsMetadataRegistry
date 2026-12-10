@@ -42,6 +42,56 @@ struct SearchPageListTests {
     #expect(page.cursor(afterShowing: 3) == page.nextCursor)
   }
 
+  /// The queries of the tests of the cursor after each hit: one of the
+  /// retrieval tier and one of the listing tier, each with more than two hits.
+  static let cursorQueries = ["login", "not:archived"]
+
+  /// The cursor after a hit is the next cursor of a smaller page that ends at
+  /// that hit.
+  @Test(arguments: cursorQueries)
+  func theCursorAfterAHitIsTheNextCursorOfAPageThatEndsAtTheHit(text: String) async throws {
+    let page = try await Self.page(text, first: QuerySearchTests.limit)
+    var cursors: [String?] = []
+    var nextCursors: [String?] = []
+    for count in 1..<page.items.count {
+      cursors.append(page.cursor(afterShowing: count))
+      nextCursors.append(try await Self.page(text, first: count).nextCursor)
+    }
+
+    #expect(page.items.count > 2)
+    #expect(cursors == nextCursors)
+  }
+
+  /// The cursor after a hit holds the key of each hit up to that hit, and no
+  /// other key.
+  @Test(arguments: cursorQueries)
+  func theCursorAfterAHitGivesTheHitsUpToTheHit(text: String) async throws {
+    let page = try await Self.page(text, first: QuerySearchTests.limit)
+    let ids = page.items.map(\.id)
+    let places = (1..<ids.count).map { count in
+      page.cursor(afterShowing: count).flatMap(SearchCursor.init)?.place
+    }
+
+    #expect(ids.count > 2)
+    #expect(places == (1..<ids.count).map { .given(ids.prefix($0).map { "i" + $0 }) })
+  }
+
+  /// A cursor after a hit opens the page of the hits after that hit.
+  @Test(arguments: cursorQueries)
+  func theCursorAfterAHitOpensTheHitsAfterIt(text: String) async throws {
+    let page = try await Self.page(text, first: QuerySearchTests.limit)
+    let ids = page.items.map(\.id)
+    var rests: [[String]] = []
+    for count in 1..<ids.count {
+      let after = page.cursor(afterShowing: count)
+      rests.append(
+        try await Self.page(text, first: QuerySearchTests.limit, after: after).items.map(\.id))
+    }
+
+    #expect(ids.count > 2)
+    #expect(rests == (1..<ids.count).map { Array(ids.dropFirst($0)) })
+  }
+
   @Test func noFirstGivesTheDefaultSize() async throws {
     let page = try await Self.page("not:archived", first: nil)
     let all = try await QuerySearchTests.ids("not:archived")
