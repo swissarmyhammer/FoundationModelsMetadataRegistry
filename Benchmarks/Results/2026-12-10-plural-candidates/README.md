@@ -416,6 +416,35 @@ queries only): 63 to a better place, and the 2 lines above to a worse place.
 The cost (`ScaleBenchmark`) is not measured: the coordinator asked to measure it after card
 q9mpt0d merges.
 
+### s-find-4 after the rebase onto main 6d46310 (card q9mpt0d)
+
+`cand/43pw642-s-find-4` is rebased onto main 6d46310 (a4ccaf9). Main 6d46310 has the work of card
+q9mpt0d: `ShortTextMatch.mayFind(_:)` rules out an id when no word hash or trigram hash of the
+query is a hash of the id (`ShortTextHashes`). A stem find stays exact under this rule-out: the
+candidate word of the text is the stem, and the stem shares a trigram with its query word
+(`findingStem(of:trigrams:)`), so the hash of that trigram is in the hashes of the query and of
+the id. The query hashes need no stem. Test: `ShortTextStemTests.theHashesDoNotRuleOutAStemFind`
+(pastas/`cookBoilPasta`, cherries/`cookPickCherry`, commits/`gitCommit`, news/`createNew`). The
+matched key `id` of a stem find goes through `mayFind` (`SearchPlan.isIDFound`), and
+`PluralQueryTests.thePluralOfAnIdWordFindsTheItemByItsID` checks it. During the rebase, the
+intermediate commit of s-find (6105e2e, a stem with no shared trigram) puts the stems in the
+query hashes, so that commit is exact too; from the commit of s-find-2 (4ec88f9) on, the words
+alone are sufficient.
+
+Tests on a4ccaf9 (remote m3u1, `SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all`): registry
+589 tests pass; Benchmarks 104 tests pass.
+
+The cell check, on m3u1 (`s-find-4/after-rebase/`). main 6d46310 is d714908: the `Sources` of main
+6d46310 with the benchmark commits, the gate and the gate count (a detached commit).
+
+- s-find-4 after the rebase against s-find-4 before it (aa0dd94): each of the 2718 place lines has
+  the same place, each cell of `prefix-report.md` is the same, and `mixed-catalog.md` and
+  `places.md` are the same, byte for byte.
+- main 6d46310 against main a359ea0 (9d712bf with the gate count): the same place lines, the same
+  `mixed-catalog.md` and the same `places.md`.
+- s-find-4 against main 6d46310: only the cells A1 and A2 differ, each one better, as in the table
+  of s-find-4 above.
+
 ### The 2 place lines that go down
 
 `fsFindFile` goes above `fsCopyFile` (3 → 4, no prefix) and above `fsMoveFile` (2 → 3, query
@@ -888,4 +917,5 @@ SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all SAH_REMOTE_HOST=runner@m3u
 | `main-plural-tests.txt` | the result of `PluralQueryTests` on main |
 | `s-find-4/places.md` | the places of `MixedCatalogBenchmark --places` (`MetadataSearcher`) for s-find-4 |
 | `s-find-4/main-a359ea0/` | `prefix-report.md`, `prefix-report.json`, `prefix-places.txt`, `mixed-catalog.md`, `places.md` and `commit.txt` of main a359ea0 with the gate (9d712bf) |
+| `s-find-4/after-rebase/main-6d46310/`, `s-find-4/after-rebase/s-find-4/` | the PrefixBenchmark, MixedCatalogBenchmark and `--places` files after the rebase onto main 6d46310 |
 | `s-find-4/s-find-3-gate/` | `mixed-catalog.md`, `places.md` and `commit.txt` of s-find-3 with the gate (3427c25) |
