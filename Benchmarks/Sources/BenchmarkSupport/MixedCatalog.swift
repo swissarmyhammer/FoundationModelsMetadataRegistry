@@ -267,6 +267,32 @@ public enum MainRuleCopy {
       && x.dropFirst(2).elementsEqual(y.dropFirst(2))
   }
 
+  /// The S-stem of a word (`SStem`): the S stemmer of Harman, "How effective is
+  /// suffixing?", JASIS 42(1), 7-15, 1991. "ies" becomes "y" (not after "e" or
+  /// "a"); else "es" becomes "e" (not after "a", "e" or "o"); else "s" is removed
+  /// (not after "u" or "s"). Only the first rule whose ending the word has is used.
+  /// A word of fewer than three characters does not change.
+  ///
+  /// - Parameter word: a lowercased token.
+  /// - Returns: the stem.
+  public static func sStem(_ word: String) -> String {
+    guard word.count >= 3 else { return word }
+    if word.hasSuffix("ies") {
+      if !word.hasSuffix("eies"), !word.hasSuffix("aies") { return String(word.dropLast(3)) + "y" }
+      return word
+    }
+    if word.hasSuffix("es") {
+      if !word.hasSuffix("aes"), !word.hasSuffix("ees"), !word.hasSuffix("oes") {
+        return String(word.dropLast(1))
+      }
+      return word
+    }
+    if word.hasSuffix("s"), !word.hasSuffix("us"), !word.hasSuffix("ss") {
+      return String(word.dropLast(1))
+    }
+    return word
+  }
+
   /// Whether a short text is found by a word of the query (`ShortTextMatch`): a
   /// word of the text, or two words of the text with no space, is the query word;
   /// or it shares a trigram with it and contains it, or is one edit from it and is

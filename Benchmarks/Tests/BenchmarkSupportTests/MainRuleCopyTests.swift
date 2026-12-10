@@ -28,6 +28,15 @@ struct MainRuleCopyTests {
     #expect(MainRuleCopy.shortValue(query: "commits", text: "commit") == 0)
   }
 
+  /// The copy of the S stemmer has the rules of `SStem`.
+  @Test func theStemIsTheSStem() {
+    let pairs = [
+      ("cherries", "cherry"), ("zeies", "zeies"), ("changes", "change"), ("trees", "trees"),
+      ("commits", "commit"), ("status", "status"), ("compress", "compress"), ("is", "is"),
+    ]
+    for (word, stem) in pairs { #expect(MainRuleCopy.sStem(word) == stem, "\(word)") }
+  }
+
   /// The vectors of `LetterEmbedder` for the long texts and the queries.
   ///
   /// - Parameters:
