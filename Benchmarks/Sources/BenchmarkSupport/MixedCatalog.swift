@@ -224,17 +224,17 @@ public enum MainRuleCopy {
   public static func places(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Place] {
     let first = isFirst ?? scores.map { _ in true }
     let scored = scores.indices.compactMap { position in
-      scores[position].map { (first[position], $0, position) }
+      scores[position].map { (isFirst: first[position], score: $0, position: position) }
     }
     .sorted {
-      if $0.0 != $1.0 { return $0.0 }
-      return $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2
+      if $0.isFirst != $1.isFirst { return $0.isFirst }
+      return $0.score != $1.score ? $0.score > $1.score : $0.position < $1.position
     }
     var places: [Place] = []
     for (index, entry) in scored.enumerated() {
       let previous = index > 0 ? scored[index - 1] : nil
-      let isTie = previous.map { $0.0 == entry.0 && $0.1 == entry.1 } ?? false
-      places.append(Place(position: entry.2, rank: isTie ? places[index - 1].rank : index))
+      let isTie = previous.map { $0.isFirst == entry.isFirst && $0.score == entry.score } ?? false
+      places.append(Place(position: entry.position, rank: isTie ? places[index - 1].rank : index))
     }
     return places
   }
