@@ -431,6 +431,19 @@ intermediate commit of s-find (6105e2e, a stem with no shared trigram) puts the 
 query hashes, so that commit is exact too; from the commit of s-find-2 (4ec88f9) on, the words
 alone are sufficient.
 
+The rebase gives each commit a new sha. The sections above name the shas from before the rebase
+(on main a359ea0). The map:
+
+| Commit | Before the rebase (on a359ea0) | After the rebase (on 6d46310) |
+|---|---|---|
+| the gate | 9d712bf (also branch `measure/43pw642-gate`) | 330a00d |
+| s-find-3, README | 3427c25 | c90d1fc |
+| s-find-4, the rule | 31de994 | 3591a9a |
+| s-find-4, the results | dadc1f9 | f4eabbf |
+| the count of the gate probes | 47ab0e5 | a790b61 |
+| ExplanationTableTests, MainRuleCopy.places labels | aa0dd94 | 52c123a |
+| README after the review | b16c8ec | b6a1f44 |
+
 Tests on a4ccaf9 (remote m3u1, `SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all`): registry
 589 tests pass; Benchmarks 104 tests pass.
 
