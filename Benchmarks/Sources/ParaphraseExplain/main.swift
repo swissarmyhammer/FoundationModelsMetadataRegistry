@@ -83,18 +83,14 @@ for intent in paraphrases {
       Ranking text: `\(explanation.rankingText)`. Target: `\(target)`, place \(targetRow.place), \
       cosine place \(place(targetRow.cosinePlace)). The order is the order of the search: \
       \(isSame ? "yes" : "NO").
-      BM25 terms of the query: \(ExplanationTable.terms(of: explanation)).
-      Rare words (the key): \(ExplanationTable.rareWords(of: explanation)).
-
+      \(ExplanationTable.facts(of: explanation))
       """
     guard targetRow.place > 1 else {
       text += "\nThe target is at place 1.\n"
       continue
     }
-    text += "\n" + ExplanationTable.header
-    for before in explanation.rows.prefix(targetRow.place) {
-      text += ExplanationTable.row(before, isTarget: before.id == target) + "\n"
-    }
+    text +=
+      "\n" + ExplanationTable.table(explanation.rows.prefix(targetRow.place)) { $0 == target }
   }
 }
 text += """

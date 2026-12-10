@@ -367,6 +367,27 @@ struct BenchmarkArgumentError: Error, CustomStringConvertible {
   var description: String { text }
 }
 
+/// A key that a table of this run does not have: an error of the program.
+struct MissingKeyError: Error, CustomStringConvertible {
+  let description: String
+}
+
+extension Dictionary {
+  /// The value of a key that the table must have.
+  ///
+  /// - Parameters:
+  ///   - key: the key.
+  ///   - table: the name of the table, for the error.
+  /// - Returns: the value.
+  /// - Throws: `MissingKeyError` when the table has no value for the key.
+  func value(forKey key: Key, in table: String) throws -> Value {
+    guard let value = self[key] else {
+      throw MissingKeyError(description: "\(table) have no value for \(key)")
+    }
+    return value
+  }
+}
+
 /// The file of the facts of the misses, or `nil` for no such file.
 let explainOutput = argument("--explain")
 
@@ -416,15 +437,18 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   // query texts.
   let oneBatch = Dictionary(
     uniqueKeysWithValues: zip(queryTexts, try await base.embed(texts: intentTexts)))
-  let cosineDifference = zip(labeledTexts, labeledVectors).flatMap { text, vector in
-    itemVectors.map { abs(cosine(vector, $0) - cosine(oneBatch[text]!, $0)) }
+  let cosineDifference = try zip(labeledTexts, labeledVectors).flatMap { text, vector in
+    let batchVector = try oneBatch.value(forKey: text, in: "the vectors of one batch")
+    return itemVectors.map { abs(cosine(vector, $0) - cosine(batchVector, $0)) }
   }.max() ?? 0
   // The cosine order reads the blocks of the plain catalog. No variant changes a
   // block, and the variant with no long text has no vector: its cosine cell is "-".
-  let cosineRanked: [(query: Query, ids: [String])] = queries.map {
+  let cosineRanked: [(query: Query, ids: [String])] = try queries.map {
     (
       query: $0,
-      ids: cosineOrder(of: queryVectors[$0.intent.text]!, ids: items.map(\.id), vectors: itemVectors)
+      ids: cosineOrder(
+        of: try queryVectors.value(forKey: $0.intent.text, in: "the query vectors"),
+        ids: items.map(\.id), vectors: itemVectors)
     )
   }
 
@@ -450,37 +474,32 @@ for condition in PrefixCondition.conditions(for: prefixes) {
         query: SearchQuery(parsing: query.intent.text, timeZone: .gmt), limit: items.count,
         snippetLength: nil)
       searchRanked.append((query, page.hits.map(\.id)))
-      if isExplained(query.row) {
-        explainCounts.queries += 1
-        let ids = page.hits.map(\.id)
-        let targets = query.intent.relevantIDs
-        guard let best = ids.firstIndex(where: targets.contains), best > 0 else {
-          if !ids.contains(where: targets.contains) {
-            explainCounts.misses += 1
-            explainText += "\n### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`\n\nNo target is ranked.\n"
-          }
-          continue
+      guard isExplained(query.row) else { continue }
+      explainCounts.queries += 1
+      let ids = page.hits.map(\.id)
+      let targets = query.intent.relevantIDs
+      guard let best = ids.firstIndex(where: targets.contains), best > 0 else {
+        if !ids.contains(where: targets.contains) {
+          explainCounts.misses += 1
+          explainText += "\n### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`\n\nNo target is ranked.\n"
         }
-        explainCounts.misses += 1
-        let explanation = await searcher.explainRetrieval(
-          query: try SearchQuery(parsing: query.intent.text, timeZone: .gmt))
-        let isSame = explanation.rows.map(\.id) == ids
-        explainedInSearchOrder = explainedInSearchOrder && isSame
-        explainText += """
-
-          ### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`
-
-          Targets: \(targets.sorted().map { "`\($0)`" }.joined(separator: ", ")). Best target place: \
-          \(best + 1). The order is the order of the search: \(isSame ? "yes" : "NO").
-          BM25 terms of the query: \(ExplanationTable.terms(of: explanation)).
-          Rare words (the key): \(ExplanationTable.rareWords(of: explanation)).
-
-          """
-        explainText += "\n" + ExplanationTable.header
-        for row in explanation.rows.prefix(best + 1) {
-          explainText += ExplanationTable.row(row, isTarget: targets.contains(row.id)) + "\n"
-        }
+        continue
       }
+      explainCounts.misses += 1
+      let explanation = await searcher.explainRetrieval(
+        query: try SearchQuery(parsing: query.intent.text, timeZone: .gmt))
+      let isSame = explanation.rows.map(\.id) == ids
+      explainedInSearchOrder = explainedInSearchOrder && isSame
+      explainText += """
+
+        ### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`
+
+        Targets: \(targets.sorted().map { "`\($0)`" }.joined(separator: ", ")). Best target place: \
+        \(best + 1). The order is the order of the search: \(isSame ? "yes" : "NO").
+        \(ExplanationTable.facts(of: explanation))
+        """
+      explainText +=
+        "\n" + ExplanationTable.table(explanation.rows.prefix(best + 1), isTarget: targets.contains)
     }
     // With no long text, no item has a vector, so the search may embed no query.
     if catalog != .noLongText {
@@ -493,8 +512,8 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   let rankOf = Dictionary(
     searchRanked.map { ("\($0.query.catalog.rawValue)|\($0.query.row)|\($0.query.intent.text)", $0.ids) },
     uniquingKeysWith: { first, _ in first })
-  searchRanked = queries.map {
-    ($0, rankOf["\($0.catalog.rawValue)|\($0.row)|\($0.intent.text)"]!)
+  searchRanked = try queries.map {
+    ($0, try rankOf.value(forKey: "\($0.catalog.rawValue)|\($0.row)|\($0.intent.text)", in: "the search orders"))
   }
   // The search order of each labeled intent on the plain catalog, for set B2.
   let plainOrder = Dictionary(

@@ -66,4 +66,29 @@ import Foundation
   public static func rareWords(of explanation: RetrievalExplanation) -> String {
     explanation.rareWords.isEmpty ? "none" : explanation.rareWords.joined(separator: ", ")
   }
+
+  /// The facts of the query: a line with its BM25 terms and a line with its rare
+  /// words.
+  ///
+  /// - Parameter explanation: the facts of the rank.
+  /// - Returns: the two lines, each with its line end.
+  public static func facts(of explanation: RetrievalExplanation) -> String {
+    """
+    BM25 terms of the query: \(terms(of: explanation)).
+    Rare words (the key): \(rareWords(of: explanation)).
+
+    """
+  }
+
+  /// The table of some rows: the head, then one line for each row.
+  ///
+  /// - Parameters:
+  ///   - rows: the facts of the items, in their order.
+  ///   - isTarget: whether the item with an id is a target of the query.
+  /// - Returns: the table, in Markdown, with a line end after each line.
+  public static func table(
+    _ rows: some Sequence<RetrievalExplanation.Row>, isTarget: (String) -> Bool
+  ) -> String {
+    header + rows.map { row($0, isTarget: isTarget($0.id)) + "\n" }.joined()
+  }
 }
