@@ -586,15 +586,21 @@ print("\n### The rule of main: the labeled catalog\n")
 print(
   "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
 )
-// The last column is the gate of card 43pw642: the probes of two words of the text
-// whose target has no long text. A layout with no such probe has `-` there.
+// The last column of values is the gate of card 43pw642: the probes of two words of
+// the text whose target has no long text. Beside it is the count of the wrong orders
+// of these probes. A layout with no such probe has `-` in the two columns. The last
+// count, "wrong orders", has the probes of before the gate.
 let mainRuleColumns = totals + [MixedCatalog.noLongTextColumn]
-print("| catalog | embedder | form | \(mainRuleColumns.joined(separator: " | ")) | wrong orders |")
-print("|---|---|---|\(String(repeating: "---|", count: mainRuleColumns.count))---:|")
+let gateWrongName = "wrong orders, two words of the text, the target has no long text"
+print(
+  "| catalog | embedder | form | \(mainRuleColumns.joined(separator: " | ")) | \(gateWrongName) | wrong orders |"
+)
+print("|---|---|---|\(String(repeating: "---|", count: mainRuleColumns.count))---:|---:|")
 for layout in MixedCatalog.layouts {
   for usesCosine in [false, true] {
     var ranks: [String: [Int?]] = [:]
     var wrong = 0
+    var gateWrong = 0
     for hasLongText in layout.rounds {
       let items = MixedCatalog.items(hasLongText: hasLongText)
       for probe in probes {
@@ -606,11 +612,11 @@ for layout in MixedCatalog.layouts {
         let result = MainRuleCopy.order(
           probe.text, items: items, queryVector: usesCosine ? allVectors[probe.text] : nil,
           vectors: allVectors)
-        // The derived kinds and the gate column do not count here, so the count has
-        // the probes of before.
-        if isWrong(result), !derivedKinds.contains(probe.kind),
-          column != MixedCatalog.noLongTextColumn
-        {
+        // The derived kinds do not count here, so the count has the probes of
+        // before. The gate probes have a count of their own.
+        if column == MixedCatalog.noLongTextColumn {
+          if isWrong(result) { gateWrong += 1 }
+        } else if isWrong(result), !derivedKinds.contains(probe.kind) {
           wrong += 1
         }
         ranks[column, default: []].append(result.order.firstIndex(of: target))
@@ -624,8 +630,9 @@ for layout in MixedCatalog.layouts {
       return String(
         format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
     }
+    let gateCount = ranks[MixedCatalog.noLongTextColumn] == nil ? "-" : String(gateWrong)
     print(
-      "| \(layout.name) | \(usesCosine ? "yes" : "no") | \(mainName) | \(cells.joined(separator: " | ")) | \(wrong) |"
+      "| \(layout.name) | \(usesCosine ? "yes" : "no") | \(mainName) | \(cells.joined(separator: " | ")) | \(gateCount) | \(wrong) |"
     )
   }
 }
