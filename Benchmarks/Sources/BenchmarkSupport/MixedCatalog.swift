@@ -59,11 +59,47 @@ public struct MixedLayout: Sendable {
 /// item are its id, the words of its id (`BenchmarkProbes.name(of:)`) and its
 /// domain. The long text is its block.
 public enum MixedCatalog {
+  /// The kind of query of the two rarest words of the long text of an item.
+  public static let twoWordsKind = "two words of the text"
+
   /// The kinds of query that only an item with its long text can answer.
-  public static let longTextKinds = ["one word of the text", "two words of the text"]
+  public static let longTextKinds = ["one word of the text", twoWordsKind]
 
   /// The kinds of query of `BenchmarkProbes`: the typo set and the common-word probes.
   public static let derivedKinds = ["typo", "common word"]
+
+  /// The columns over more than one kind of query. `longTextKinds` were made for the
+  /// defect of "best kind" that FoundationModelsRules found, so they are apart. The
+  /// derived kinds (`derivedKinds`) are apart too, so "all other queries" has the
+  /// same probes as before them.
+  public static let totals = ["all other queries", "all words of the text"] + derivedKinds
+
+  /// The gate column of the tables of the rule of main: the probes of `twoWordsKind`
+  /// whose target has no long text. The other words of the query can find other
+  /// items, and the target has only its short texts against them (card 43pw642:
+  /// "list files" and `fsListDirectory`).
+  public static let noLongTextColumn = "two words of the text, the target has no long text"
+
+  /// The column of `totals` that a kind of query counts in.
+  ///
+  /// - Parameter kind: the kind of the query.
+  /// - Returns: the column.
+  public static func total(of kind: String) -> String {
+    if longTextKinds.contains(kind) { return totals[1] }
+    return derivedKinds.contains(kind) ? kind : totals[0]
+  }
+
+  /// The column of the tables of the rule of main that a probe counts in.
+  ///
+  /// - Parameters:
+  ///   - kind: the kind of the probe.
+  ///   - targetHasLongText: whether the target of the probe has its long text.
+  /// - Returns: the column, or `nil` when no column counts the probe: a probe of one
+  ///   word of the text whose target has no long text.
+  public static func mainRuleColumn(of kind: String, targetHasLongText: Bool) -> String? {
+    guard !targetHasLongText, longTextKinds.contains(kind) else { return total(of: kind) }
+    return kind == twoWordsKind ? noLongTextColumn : nil
+  }
 
   /// The forms of the catalog. In the first form, one half of the items loses its
   /// long text, and in a second round the other half, so each item is measured in

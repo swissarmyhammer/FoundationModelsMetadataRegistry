@@ -184,17 +184,7 @@ let probes = MixedCatalog.probes
 let longTextKinds = MixedCatalog.longTextKinds
 let derivedKinds = MixedCatalog.derivedKinds
 
-/// The columns over more than one kind of query. `longTextKinds` were made for the
-/// defect of "best kind" that FoundationModelsRules found, so they are apart. The
-/// derived kinds (`derivedKinds`) are apart too, so "all other queries" has the
-/// same probes as before them.
-let totals = ["all other queries", "all words of the text"] + derivedKinds
-
-/// The column of `totals` that a kind of query counts in.
-func total(of kind: String) -> String {
-  if longTextKinds.contains(kind) { return totals[1] }
-  return derivedKinds.contains(kind) ? kind : totals[0]
-}
+let totals = MixedCatalog.totals
 
 /// The embedder, and its name for the report: the MLX model of the run of
 /// 2026-12-06; the embedder of the hosts after `--host-embedder`; or the Core ML
@@ -389,7 +379,7 @@ for layout in MixedCatalog.layouts {
           let kind = items[target].longText == nil ? "short" : "long"
           let rank = order.firstIndex(of: target)
           ranks["\(probe.kind), \(kind)", default: []].append(rank)
-          ranks[total(of: probe.kind), default: []].append(rank)
+          ranks[MixedCatalog.total(of: probe.kind), default: []].append(rank)
         }
       }
       let cells = (columns + totals).map { column -> String in
@@ -578,8 +568,11 @@ print("\n### The rule of main: the labeled catalog\n")
 print(
   "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
 )
-print("| catalog | embedder | form | \(totals.joined(separator: " | ")) | wrong orders |")
-print("|---|---|---|\(String(repeating: "---|", count: totals.count))---:|")
+// The last column is the gate of card 43pw642: the probes of two words of the text
+// whose target has no long text. A layout with no such probe has `-` there.
+let mainRuleColumns = totals + [MixedCatalog.noLongTextColumn]
+print("| catalog | embedder | form | \(mainRuleColumns.joined(separator: " | ")) | wrong orders |")
+print("|---|---|---|\(String(repeating: "---|", count: mainRuleColumns.count))---:|")
 for layout in MixedCatalog.layouts {
   for usesCosine in [false, true] {
     var ranks: [String: [Int?]] = [:]
@@ -588,17 +581,26 @@ for layout in MixedCatalog.layouts {
       let items = MixedCatalog.items(hasLongText: hasLongText)
       for probe in probes {
         let target = items.firstIndex { $0.id == probe.target }!
-        if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
+        guard
+          let column = MixedCatalog.mainRuleColumn(
+            of: probe.kind, targetHasLongText: items[target].longText != nil)
+        else { continue }
         let result = MainRuleCopy.order(
           probe.text, items: items, queryVector: usesCosine ? allVectors[probe.text] : nil,
           vectors: allVectors)
-        // The derived kinds do not count here, so the count has the probes of before.
-        if isWrong(result), !derivedKinds.contains(probe.kind) { wrong += 1 }
-        ranks[total(of: probe.kind), default: []].append(result.order.firstIndex(of: target))
+        // The derived kinds and the gate column do not count here, so the count has
+        // the probes of before.
+        if isWrong(result), !derivedKinds.contains(probe.kind),
+          column != MixedCatalog.noLongTextColumn
+        {
+          wrong += 1
+        }
+        ranks[column, default: []].append(result.order.firstIndex(of: target))
       }
     }
-    let cells = totals.map { column -> String in
+    let cells = mainRuleColumns.map { column -> String in
       let values = ranks[column] ?? []
+      guard !values.isEmpty else { return "-" }
       let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
       let found = values.count { ($0 ?? .max) < cutoff }
       return String(
