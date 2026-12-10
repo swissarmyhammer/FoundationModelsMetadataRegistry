@@ -57,14 +57,19 @@ struct ShortTextMatch: Sendable {
   }
 
   /// Whether the words of a short text find the text (see `ShortTextMatch`).
+  ///
+  /// The trigrams of each candidate are made one time, not one time for each
+  /// word of the query: each hit of a search tests its id here
+  /// (`SearchHit.matchedKeys`), and that cost grew with the count of query
+  /// words (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
   private func isFound(_ tokens: [String]) -> Bool {
-    let candidates = tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }
+    let candidates = (tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }).map {
+      (text: $0, trigrams: Tokenizer.charTrigrams(text: $0))
+    }
     return words.contains { word, trigrams in
-      candidates.contains { candidate in
+      candidates.contains { candidate, candidateTrigrams in
         if candidate == word { return true }
-        guard !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: candidate)) else {
-          return false
-        }
+        guard !trigrams.isDisjoint(with: candidateTrigrams) else { return false }
         return candidate.contains(word)
           || !word.contains(candidate) && Self.isOneEdit(word, candidate)
       }

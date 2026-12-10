@@ -173,11 +173,12 @@ extension MetadataSearcher {
       let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
       let (page, next) = ranked.page(of: units, limit: limit)
       let cursors = makesCursors ? ranked.cursors(after: page, of: units) : nil
-      // A hit and its cursor are kept or dropped together, so the counts agree.
-      let kept = page.enumerated().compactMap { offset, unit in
-        unit.slots.first.flatMap { ranked.hit($0, snippet: snippet) }.map {
-          (offset: offset, hit: $0)
-        }
+      // Each unit of a search has one slot, so the hits have the offsets of
+      // the units. A hit and its cursor are kept or dropped together, so the
+      // counts agree.
+      let made = ranked.hits(page.flatMap(\.slots), snippet: snippet)
+      let kept = made.enumerated().compactMap { offset, hit in
+        hit.map { (offset: offset, hit: $0) }
       }
       let hits = kept.map(\.hit)
       let value = SearchPage(
@@ -269,13 +270,17 @@ extension MetadataSearcher {
         query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, list: list,
         visible: visible, canSeeTarget: canSeeTarget)
       let (groups, next) = ranked.page(of: ranked.groups, limit: limit)
-      let results = groups.map { group in
+      let shown = groups.map { Array($0.slots.prefix(max(0, hitsPerGroup))) }
+      let made = ranked.hits(shown.flatMap { $0 }, snippet: snippet)
+      // The start of the hits of each group in `made`, and the end of the last.
+      let starts = shown.reduce(into: [0]) { starts, slots in
+        starts.append((starts.last ?? 0) + slots.count)
+      }
+      let results = zip(groups, starts.indices.dropLast()).map { group, place in
         SearchGroup(
           parent: group.parent,
           hitCount: group.slots.count,
-          hits: group.slots.prefix(max(0, hitsPerGroup)).compactMap {
-            ranked.hit($0, snippet: snippet)
-          })
+          hits: made[starts[place]..<starts[place + 1]].compactMap { $0 })
       }
       return SearchAnswer(
         value: SearchGroupPage(
@@ -321,7 +326,7 @@ extension MetadataSearcher {
   }
 
   /// The order of one search, before it is cut into a page.
-  private struct Ranked {
+  private struct Ranked: Sendable {
     /// The tier that gave the order.
     let tier: SearchTier
 
@@ -451,8 +456,21 @@ extension MetadataSearcher {
       return SearchCursor(tier: tier, place: place, fingerprint: fingerprint)
     }
 
+    /// The hit of each slot, in the order of `slots`, made in parallel
+    /// (`ParallelWork`). The matched keys and the snippet of a hit read the
+    /// texts of its item, and a page can hold each item of a large catalog, so
+    /// one thread made such a page too slowly (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
+    ///
+    /// - Parameters:
+    ///   - slots: the slots of the hits.
+    ///   - snippet: the form of the snippets, or `nil` for no snippets.
+    /// - Returns: the hit of each slot, or `nil` for a free slot.
+    func hits(_ slots: [Int], snippet: SearchSnippet.Form?) -> [SearchHit<Item>?] {
+      ParallelWork.map(count: slots.count) { hit(slots[$0], snippet: snippet) }
+    }
+
     /// The hit of a slot.
-    func hit(_ slot: Int, snippet: SearchSnippet.Form?) -> SearchHit<Item>? {
+    private func hit(_ slot: Int, snippet: SearchSnippet.Form?) -> SearchHit<Item>? {
       index.entries[slot].map { entry in
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,

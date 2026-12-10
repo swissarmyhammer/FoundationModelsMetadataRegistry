@@ -120,19 +120,25 @@ struct SearchPlan: Sendable {
   /// The access test and the metadata tests come first. The text of an item is
   /// read only when its metadata does not decide.
   ///
+  /// The items are tested in parallel (`ParallelWork`): each filter has the
+  /// default `not:trashed`, so each search tests each item of the catalog
+  /// (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
+  ///
   /// - Parameters:
   ///   - index: the catalog.
   ///   - visible: whether the viewer can see the item with an id, or `nil`
   ///     when the viewer can see each item.
   /// - Returns: the positions in `index.ids`.
-  func positions<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [Int] {
+  func positions<Item>(
+    in index: MetadataIndex<Item>, visible: (@Sendable (String) -> Bool)?
+  ) -> [Int] {
     // With no test, each item passes.
     guard visible != nil || !filterTerms.isEmpty else { return Array(index.ids.indices) }
     let tester = SearchMetadataTester(timeZone: timeZone)
     let textTests = Dictionary(
       filterTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },
       uniquingKeysWith: { first, _ in first })
-    return index.ids.indices.filter { position in
+    let passes = ParallelWork.map(count: index.ids.count) { position in
       let id = index.ids[position]
       guard visible?(id) ?? true, let entry = index.entries[index.slotOrder[position]] else {
         return false
@@ -145,6 +151,7 @@ struct SearchPlan: Sendable {
             ?? textTests[$0.text]?.passes(entry)
         } ?? false
     }
+    return passes.indices.filter { passes[$0] }
   }
 
   /// Puts items in the order of a list: the newest `updated` first, and the

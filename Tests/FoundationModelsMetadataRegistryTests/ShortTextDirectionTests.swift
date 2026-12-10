@@ -46,6 +46,14 @@ import Testing
     #expect(try await Self.found(query, [Skill(id: "commit")], [.trigram]) == ["commit"])
   }
 
+  /// A word after the first word of the query finds a value whose two words it
+  /// writes together.
+  @Test func aLaterQueryWordFindsTwoWordsOfAValueWrittenTogether() async throws {
+    #expect(
+      try await Self.found("quiz mainbranch", [Skill(id: "main-branch")], [.trigram])
+        == ["main-branch"])
+  }
+
   /// A value of fewer than three letters has no trigram.
   @Test func aValueOfTwoLettersIsFoundByItsWholeWord() async throws {
     #expect(
