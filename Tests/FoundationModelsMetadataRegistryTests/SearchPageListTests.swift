@@ -76,6 +76,43 @@ struct SearchPageListTests {
     #expect(places == (1..<ids.count).map { .given(ids.prefix($0).map { "i" + $0 }) })
   }
 
+  /// On a page that an `after` cursor opens, the cursor after a hit holds the
+  /// keys of the pages before and the key of each hit of this page up to that
+  /// hit, and no other key.
+  @Test(arguments: cursorQueries)
+  func theCursorAfterAHitOfALaterPageGivesTheHitsOfThePagesBefore(text: String) async throws {
+    let ids = try await QuerySearchTests.ids(text)
+    let first = try await Self.page(text, first: 1)
+    let page = try await Self.page(text, first: QuerySearchTests.limit, after: first.nextCursor)
+    let places = (1..<page.items.count).map { count in
+      page.cursor(afterShowing: count).flatMap(SearchCursor.init)?.place
+    }
+
+    #expect(page.items.count > 1)
+    #expect(places == (1..<page.items.count).map { .given(ids.prefix(1 + $0).map { "i" + $0 }) })
+  }
+
+  /// The order that the selection model of the tests gives to the items of
+  /// `QuerySearchModelTierTests.items`.
+  static let selectedIDs = ["c", "b", "a", "d"]
+
+  /// In the selection tier, the cursor after a hit holds the id of each match
+  /// after that hit, also of the matches after the page, and no other id.
+  @Test func theCursorAfterAHitOfTheSelectionTierGivesTheMatchesAfterTheHit() async throws {
+    let answer = #"{"ids":["c","b","a","d"]}"#
+    let searcher = MetadataSearcher(
+      items: QuerySearchModelTierTests.items, mode: .selection,
+      selection: SelectionConfig(model: ScriptedLanguageModel([answer])), onDiagnostic: { _ in })
+    let page = try await searcher.searchPage(
+      query: .gmt("release"), first: 3, after: nil, list: Self.list, snippet: nil)
+    let places = (1...page.items.count).map { count in
+      page.cursor(afterShowing: count).flatMap(SearchCursor.init)?.place
+    }
+
+    #expect(page.items.map(\.id) == Array(Self.selectedIDs.prefix(3)))
+    #expect(places == (1...3).map { .remaining(Array(Self.selectedIDs.dropFirst($0))) })
+  }
+
   /// A cursor after a hit opens the page of the hits after that hit.
   @Test(arguments: cursorQueries)
   func theCursorAfterAHitOpensTheHitsAfterIt(text: String) async throws {

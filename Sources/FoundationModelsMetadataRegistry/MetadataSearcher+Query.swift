@@ -79,11 +79,15 @@ extension MetadataSearcher {
   /// before the cut). A caller that shows only the items maps the page:
   /// `page.map(\.item)`.
   ///
-  /// The cursor after each hit costs O(p²) for a page of p hits of the
-  /// retrieval or the listing tier, and O(p × m) for m matches of the
-  /// selection or the decision tier, because the text of each cursor holds the
-  /// keys of the hits before it or the ids of the matches after it. A large
-  /// `first` is thus slow; `search` makes no such cursor.
+  /// The cursors after the hits cost O(p × (g + p)) for a page of p hits of
+  /// the retrieval or the listing tier, with g the count of keys of the
+  /// `after` cursor (the keys of the pages before this page): the text of each
+  /// cursor holds the keys of the pages before and the key of each hit of this
+  /// page up to it. For the selection or the decision tier, they cost
+  /// O(p × m), with m the count of the matches that remain (the matches of
+  /// this page and of the pages after it): the text of each cursor holds the
+  /// id of each match after it. A large `first` is thus slow; `search` makes
+  /// no such cursor.
   ///
   /// - Parameters:
   ///   - query: the query.
@@ -139,11 +143,14 @@ extension MetadataSearcher {
   /// One page of hits, for `search` and `searchPage`, and the cursor after
   /// each hit, for `searchPage` only.
   ///
-  /// The cursors cost O(p²) for a page of p hits of the retrieval or the
-  /// listing tier: the cursor after a hit holds the key of each hit up to it
+  /// The cursors cost O(p × (g + p)) for a page of p hits of the retrieval or
+  /// the listing tier, with g the count of keys of the `cursor` (the keys of
+  /// the pages before this page): the cursor after a hit holds these g keys
+  /// and the key of each hit of this page up to it
   /// (`SearchCursor.Place.given`). For the selection or the decision tier,
-  /// they cost O(p × m) for m matches: the cursor after a hit holds the id of
-  /// each match after it (`SearchCursor.Place.remaining`). The text of each
+  /// they cost O(p × m), with m the count of the matches that remain (the
+  /// matches of this page and of the pages after it): the cursor after a hit
+  /// holds the id of each match after it (`SearchCursor.Place.remaining`). The text of each
   /// cursor holds these keys, so no form of the same text costs less. Thus
   /// `search` makes no cursor, and `searchPage` makes them for its page size,
   /// `first`.
