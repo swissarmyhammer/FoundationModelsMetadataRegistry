@@ -1,0 +1,1 @@
+{"id":"01M9FXWXH09H35RMEGB0XGRC81","timestamp":"2026-12-10T12:12:24.480936Z","op":"create","item_id":"01M9FXWXH0T30DWB8FGKH1AJQ3","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 1d76db\n+tag_name: bug\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 1d76db\n-tag_name: bug\n","transaction_id":null}
