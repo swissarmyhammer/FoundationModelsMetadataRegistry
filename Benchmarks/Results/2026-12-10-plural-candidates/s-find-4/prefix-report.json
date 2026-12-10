@@ -1,0 +1,2561 @@
+{
+  "conditions" : [
+    {
+      "condition" : "no prefix",
+      "cosine" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.9,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.975,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.8197697268009768,
+          "recall" : 0.896875,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.9017857142857143,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 0.9244623655913979,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 0.75,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 0.9612068965517241,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9352836879432623,
+          "recall" : 0.9787234042553191,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.8740079365079366,
+          "recall" : 0.9166666666666666,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.8814102564102563,
+          "recall" : 0.9230769230769231,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.8766233766233765,
+          "recall" : 0.9090909090909091,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.8416666666666667,
+          "recall" : 0.8333333333333334,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        }
+      ],
+      "cosineDifferenceInOneBatch" : 0,
+      "documentPrefix" : "",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "",
+      "search" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.6533333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.6583333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.6283333333333334,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.982638888888889,
+          "recall" : 0.9979166666666667,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 0.6533333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 0.9741379310344828,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9680851063829787,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.9166666666666666,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.9230769230769231,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.9545454545454546,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.9166666666666666,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    },
+    {
+      "condition" : "query prefix",
+      "cosine" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.975,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.8933742183742185,
+          "recall" : 0.9541666666666666,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.9174107142857142,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 0.9341397849462365,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 0.9,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 0.9913793103448276,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9445288753799391,
+          "recall" : 0.9787234042553191,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.9017857142857143,
+          "recall" : 0.9583333333333334,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.8769230769230768,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.9173553719008264,
+          "recall" : 0.9090909090909091,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.8472222222222222,
+          "recall" : 0.8333333333333334,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        }
+      ],
+      "cosineDifferenceInOneBatch" : 0,
+      "documentPrefix" : "",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "task: search result | query: ",
+      "search" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.6833333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.675,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.6625,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.982638888888889,
+          "recall" : 0.9958333333333332,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 0.6833333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9893617021276596,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.9583333333333334,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.9230769230769231,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.9545454545454546,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.9166666666666666,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    },
+    {
+      "condition" : "query prefix and document prefix",
+      "cosine" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.8938326719576719,
+          "recall" : 0.9510416666666667,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.9330357142857143,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 0.95,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 0.9521505376344087,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 0.9655172413793104,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9510638297872341,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.8902777777777776,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.8827838827838826,
+          "recall" : 0.9230769230769231,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.9204545454545454,
+          "recall" : 0.9090909090909091,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.8541666666666666,
+          "recall" : 0.8333333333333334,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : null,
+          "recall" : null,
+          "recallAt" : "5"
+        }
+      ],
+      "cosineDifferenceInOneBatch" : 0,
+      "documentPrefix" : "title: none | text: ",
+      "intentsOverTokenLimit" : 0,
+      "itemsOverTokenLimit" : 0,
+      "queryPrefix" : "task: search result | query: ",
+      "search" : [
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "paraphrase",
+          "meanReciprocalRank" : 0.6583333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, paraphrase",
+          "meanReciprocalRank" : 0.6583333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "typo, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 0.95,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, paraphrase",
+          "meanReciprocalRank" : 0.65,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 20,
+          "kind" : "common word, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 96,
+          "kind" : "A1 plural of an id word",
+          "meanReciprocalRank" : 0.982638888888889,
+          "recall" : 0.9979166666666667,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "A2 plural, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 8,
+          "kind" : "B1 domain value alone",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "domain size"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, lexical",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, paraphrase",
+          "meanReciprocalRank" : 0.6583333333333333,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 10,
+          "kind" : "B2 domain catalog, multiStep",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "domain value",
+          "intentCount" : 62,
+          "kind" : "B3 domain value and rare word",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1",
+          "meanReciprocalRank" : 0.9827586206896551,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2",
+          "meanReciprocalRank" : 0.9787234042553191,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3",
+          "meanReciprocalRank" : 0.9375,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4",
+          "meanReciprocalRank" : 0.9230769230769231,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5",
+          "meanReciprocalRank" : 0.9545454545454546,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6",
+          "meanReciprocalRank" : 0.9166666666666666,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "plain",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 10,
+          "kind" : "C partial, lexical, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 8,
+          "kind" : "C partial, lexical, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, lexical, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, lexical, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, lexical, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 9,
+          "kind" : "C partial, multiStep, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 7,
+          "kind" : "C partial, multiStep, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 5,
+          "kind" : "C partial, multiStep, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 3,
+          "kind" : "C partial, multiStep, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 58,
+          "kind" : "C partial, name, cut 1, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 47,
+          "kind" : "C partial, name, cut 2, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 24,
+          "kind" : "C partial, name, cut 3, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 13,
+          "kind" : "C partial, name, cut 4, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 11,
+          "kind" : "C partial, name, cut 5, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 6,
+          "kind" : "C partial, name, cut 6, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 7, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 2,
+          "kind" : "C partial, name, cut 8, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        },
+        {
+          "catalog" : "no long text",
+          "intentCount" : 1,
+          "kind" : "C partial, name, cut 9, no long text",
+          "meanReciprocalRank" : 1,
+          "recall" : 1,
+          "recallAt" : "5"
+        }
+      ],
+      "searchEmbeddedDocuments" : 62,
+      "searchEmbeddedTheIntentTexts" : true
+    }
+  ],
+  "date" : "2026-12-10T15:51:14Z",
+  "documentPrefixTokens" : 7,
+  "embedder" : "erjigit17\/embeddinggemma-300m-ane-coreml",
+  "intentCount" : 40,
+  "itemCount" : 62,
+  "loadAverageAtEnd" : [
+    31.4326171875,
+    35.958984375,
+    46.859375
+  ],
+  "loadAverageAtStart" : [
+    26.56103515625,
+    36.10302734375,
+    47.50830078125
+  ],
+  "prefixSource" : "FoundationModelsRouter Sources\/FoundationModelsRouter\/EmbeddingPrefix.swift:33-37; the same texts are in config_sentence_transformers.json of https:\/\/huggingface.co\/mlx-community\/embeddinggemma-300m-bf16 (the Google card is gated and was not read)",
+  "queryPrefixTokens" : 8,
+  "runtime" : "Core ML",
+  "tokenLimit" : 128
+}

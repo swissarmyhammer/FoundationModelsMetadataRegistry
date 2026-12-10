@@ -1,0 +1,4 @@
+registry (remote, SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test):
+✔ Test run with 542 tests in 63 suites passed after 26.954 seconds.
+Benchmarks (/tmp/sah-build-remote swift test --package-path Benchmarks):
+✔ Test run with 94 tests in 9 suites passed after 47.249 seconds.

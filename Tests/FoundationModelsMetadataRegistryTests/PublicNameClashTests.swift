@@ -60,6 +60,7 @@ import Testing
     "SearchTier": SearchTier.self,
     "SearchWork": SearchWork.self,
     "SharedCatalogEmbedding": SharedCatalogEmbedding<Item>.self,
+    "SStem": SStem.self,
     "StoredCatalogDropReason": StoredCatalogDropReason.self,
     "TargetVisibility": TargetVisibility.self,
   ]

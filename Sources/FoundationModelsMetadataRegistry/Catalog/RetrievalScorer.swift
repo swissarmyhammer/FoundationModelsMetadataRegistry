@@ -7,7 +7,12 @@ import Foundation
 /// - Trigram: the Dice coefficient of the query and each short text alone, for a
 ///   short text that a word of the query finds (`ShortTextMatch`). The best text
 ///   is the score of the item. One shared trigram is not sufficient: `commit`
-///   does not find the value `MIT`.
+///   does not find the value `MIT`. In the trigram list, an item that a word
+///   finds is before an item that only the S-stem of a word finds
+///   (`ShortTextMatch.Find`). This key is before the Dice value in the trigram
+///   list only, not before the fused value. Thus it does not lower an item that
+///   the long list or the cosine list ranks: the value of the item is the best
+///   value of its kinds.
 /// - BM25: the formula and the constants of `BM25Corpus`, over the long texts.
 /// - Cosine: `CosineScoring.cosineSimilarity` with the same sequential `Float`
 ///   arithmetic, over the parts of the query and of the long text. The best pair is the score.
@@ -160,6 +165,10 @@ enum RetrievalScorer {
     /// Whether each candidate has each rare word of the query.
     let hasRareWords: UnsafeMutableBufferPointer<Bool>
 
+    /// Whether only the S-stem of a query word finds the best short text of each
+    /// candidate (`ShortTextMatch.Find.stem`).
+    let isStemFind: UnsafeMutableBufferPointer<Bool>
+
     /// The rankings of each kind: short (trigram), long (BM25 and cosine), and
     /// meaning (cosine).
     let kinds: [[[Place]]]
@@ -202,7 +211,9 @@ enum RetrievalScorer {
     let cosine = UnsafeMutableBufferPointer<Double>.allocate(capacity: count)
     let hasCosine = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
     let hasRareWords = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
+    let isStemFind = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
     defer {
+      isStemFind.deallocate()
       hasRareWords.deallocate()
       bm25.deallocate()
       trigram.deallocate()
@@ -212,7 +223,7 @@ enum RetrievalScorer {
     let outputs = (
       bm25: SendableBuffer(bm25), trigram: SendableBuffer(trigram),
       cosine: SendableBuffer(cosine), hasCosine: SendableBuffer(hasCosine),
-      hasRareWords: SendableBuffer(hasRareWords)
+      hasRareWords: SendableBuffer(hasRareWords), isStemFind: SendableBuffer(isStemFind)
     )
 
     ParallelWork.forEachChunk(count: count) { range in
@@ -229,11 +240,13 @@ enum RetrievalScorer {
         }
         // The stored trigrams find the texts that share a trigram with the query,
         // and the words decide which of them are found.
+        outputs.isStemFind[position] = false
         if outputs.trigram[position] > 0
           || shortWordIDs.contains(where: entry.features.contains(termID:))
         {
-          outputs.trigram[position] =
-            entry.metadata.shortTexts(id: entry.item.id).map(shortMatch.score(of:)).max() ?? 0
+          let best = entry.metadata.shortTexts(id: entry.item.id).map(shortMatch.value(of:)).max()
+          outputs.trigram[position] = best?.dice ?? 0
+          outputs.isStemFind[position] = best?.find == .stem
         }
         outputs.hasRareWords[position] =
           rareIDs?.allSatisfy(entry.features.contains(termID:)) ?? false
@@ -251,7 +264,11 @@ enum RetrievalScorer {
 
     let short =
       signals.contains(.trigram)
-      ? [ranking(count: count) { trigram[$0] > 0.0 ? trigram[$0] : nil }] : []
+      ? [
+        ranking(count: count, isFirst: { !isStemFind[$0] }) {
+          trigram[$0] > 0.0 ? trigram[$0] : nil
+        }
+      ] : []
     let words =
       signals.contains(.bm25)
       ? [ranking(count: count) { bm25[$0] > 0.0 ? bm25[$0] : nil }] : []
@@ -266,7 +283,7 @@ enum RetrievalScorer {
       Ranking(
         count: count, terms: terms, averageLength: averageLength, rareIDs: rareIDs,
         shortMatch: shortMatch, bm25: bm25, trigram: trigram, cosine: cosine,
-        hasRareWords: hasRareWords, kinds: kinds, fused: fused))
+        hasRareWords: hasRareWords, isStemFind: isStemFind, kinds: kinds, fused: fused))
   }
 
   /// The ids of the rare words of `query` (see `RetrievalScorer`), or `nil` when
@@ -394,19 +411,33 @@ enum RetrievalScorer {
     return low
   }
 
-  /// The positions that `score` gives a score, by descending score, then ascending position.
-  private static func ranking(count: Int, _ score: (Int) -> Double?) -> [Place] {
-    var scored: [(score: Double, position: Int)] = []
+  /// The positions that `score` gives a score: by `isFirst`, then descending
+  /// score, then ascending position.
+  ///
+  /// - Parameters:
+  ///   - count: the count of positions.
+  ///   - isFirst: whether a position is before each position for which this is
+  ///     `false`. Each position is first when it is not given.
+  ///   - score: the score of a position, or `nil` when the list does not rank it.
+  /// - Returns: the places.
+  private static func ranking(
+    count: Int, isFirst: (Int) -> Bool = { _ in true }, _ score: (Int) -> Double?,
+  ) -> [Place] {
+    var scored: [(isFirst: Bool, score: Double, position: Int)] = []
     for position in 0..<count {
-      if let value = score(position) { scored.append((value, position)) }
+      if let value = score(position) { scored.append((isFirst(position), value, position)) }
     }
-    scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.position < $1.position }
-    // Equal scores share the place of the first of them: a tie, for example a
+    scored.sort {
+      if $0.isFirst != $1.isFirst { return $0.isFirst }
+      return $0.score != $1.score ? $0.score > $1.score : $0.position < $1.position
+    }
+    // Equal keys share the place of the first of them: a tie, for example a
     // constant embedding, gives no item a better place (card 01M9BEG0X2B4M0XHEMN8ADAWV4).
     var places: [Place] = []
     for (index, entry) in scored.enumerated() {
-      let rank = index > 0 && scored[index - 1].score == entry.score ? places[index - 1].rank : index
-      places.append(Place(position: entry.position, rank: rank))
+      let previous = index > 0 ? scored[index - 1] : nil
+      let isTie = previous.map { $0.isFirst == entry.isFirst && $0.score == entry.score } ?? false
+      places.append(Place(position: entry.position, rank: isTie ? places[index - 1].rank : index))
     }
     return places
   }

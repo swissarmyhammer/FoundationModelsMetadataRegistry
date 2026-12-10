@@ -19,7 +19,8 @@
 // and each round, and writes the result.
 //
 //     swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
-//       [--host-embedder | --coreml-embedder <model ref>] [--rare-bm25]
+//       [--host-embedder | --coreml-embedder <model ref>] [--rare-bm25] \
+//       [--places "query=target;query=target"]
 //
 // With no embedder option, the embedder is the MLX model of the run of 2026-12-06.
 // `--host-embedder` loads the embedder of the hosts, `BenchmarkEmbedder.hostModelRef`,
@@ -110,9 +111,9 @@ enum Rule: String, CaseIterable {
 }
 
 /// The positions with a score, the first place first: the order of
-/// `MainRuleCopy.places(_:)`.
-func ranking(_ scores: [Double?]) -> [Int] {
-  MainRuleCopy.places(scores).map(\.position)
+/// `MainRuleCopy.places(_:isFirst:)`.
+func ranking(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Int] {
+  MainRuleCopy.places(scores, isFirst: isFirst).map(\.position)
 }
 
 /// The rare words of `words`: a word that fewer than one half of the long texts
@@ -183,17 +184,7 @@ let probes = MixedCatalog.probes
 let longTextKinds = MixedCatalog.longTextKinds
 let derivedKinds = MixedCatalog.derivedKinds
 
-/// The columns over more than one kind of query. `longTextKinds` were made for the
-/// defect of "best kind" that FoundationModelsRules found, so they are apart. The
-/// derived kinds (`derivedKinds`) are apart too, so "all other queries" has the
-/// same probes as before them.
-let totals = ["all other queries", "all words of the text"] + derivedKinds
-
-/// The column of `totals` that a kind of query counts in.
-func total(of kind: String) -> String {
-  if longTextKinds.contains(kind) { return totals[1] }
-  return derivedKinds.contains(kind) ? kind : totals[0]
-}
+let totals = MixedCatalog.totals
 
 /// The embedder, and its name for the report: the MLX model of the run of
 /// 2026-12-06; the embedder of the hosts after `--host-embedder`; or the Core ML
@@ -223,6 +214,73 @@ let vectors = Dictionary(uniqueKeysWithValues: zip(texts, try await embedder.emb
 let kinds = probes.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 let cutoff = BenchmarkConfiguration.limit
 
+/// One catalog of a search of the registry: a round of a layout, with no
+/// embedder or with the embedder of the run.
+struct SearchCondition {
+  /// The layout of the catalog.
+  let layout: MixedLayout
+
+  /// The round of the layout, from 0.
+  let round: Int
+
+  /// The items of the round.
+  let items: [MixedItem]
+
+  /// The name of the embedder column: "no embedder" or "embedder".
+  let embedderName: String
+
+  /// The embedder of the search, or `nil` for BM25 and trigram only.
+  let embedder: PooledEmbedder?
+
+  /// Each round of each layout, first with no embedder and then with `embedder`.
+  ///
+  /// - Parameter embedder: the embedder of the run.
+  /// - Returns: the conditions, in the order of the report.
+  static func all(embedder: PooledEmbedder) -> [SearchCondition] {
+    MixedCatalog.layouts.flatMap { layout in
+      layout.rounds.enumerated().flatMap { round, hasLongText in
+        let items = MixedCatalog.items(hasLongText: hasLongText)
+        let embedders: [(name: String, embedder: PooledEmbedder?)] = [
+          ("no embedder", nil), ("embedder", embedder),
+        ]
+        return embedders.map { name, searchEmbedder in
+          SearchCondition(
+            layout: layout, round: round, items: items, embedderName: name,
+            embedder: searchEmbedder)
+        }
+      }
+    }
+  }
+}
+
+// MARK: - The places of `--places`
+
+// `--places "query=target;query=target"` writes the place of each target in the
+// order of `MetadataSearcher` (the rule that ships), for each round of each layout,
+// and ends the run. It writes no other table.
+if let index = CommandLine.arguments.firstIndex(of: "--places"),
+  index + 1 < CommandLine.arguments.count
+{
+  let pairs = try MixedCatalogCheck.placePairs(CommandLine.arguments[index + 1])
+  var lines = [
+    "| catalog | round | embedder | query | target | the target has its long text | place (MetadataSearcher) |",
+    "|---|---:|---|---|---|---|---:|",
+  ]
+  for condition in SearchCondition.all(embedder: embedder) {
+    let orders = try await MixedCatalogCheck.registryOrders(
+      items: condition.items, queries: pairs.map(\.query), embedder: condition.embedder)
+    for pair in pairs {
+      let place = orders[pair.query]?.firstIndex(of: pair.target).map { String($0 + 1) } ?? "-"
+      let hasLongText = condition.items.first { $0.id == pair.target }?.longText != nil
+      lines.append(
+        "| \(condition.layout.name) | \(condition.round + 1) | \(condition.embedderName) | `\(pair.query)` | `\(pair.target)` | \(hasLongText ? "yes" : "no") | \(place) |"
+      )
+    }
+  }
+  print(lines.joined(separator: "\n"))
+  exit(EXIT_SUCCESS)
+}
+
 // MARK: - The header and the check of the copy
 
 print(
@@ -244,25 +302,18 @@ print(
 
   """)
 var checkLines: [String] = []
-for layout in MixedCatalog.layouts {
-  for (round, hasLongText) in layout.rounds.enumerated() {
-    let items = MixedCatalog.items(hasLongText: hasLongText)
-    let queries = probes.map(\.text)
-    for (name, searchEmbedder) in [("no embedder", nil), ("embedder", embedder)]
-      as [(String, PooledEmbedder?)]
-    {
-      let differences = try await MixedCatalogCheck.differences(
-        items: items, queries: queries, embedder: searchEmbedder, vectors: vectors)
-      let count = Set(queries).count
-      checkLines.append(
-        "- \(layout.name), round \(round + 1), \(name): the same order for \(count - differences.count) of \(count) queries."
-      )
-      for difference in differences {
-        checkLines.append(
-          "  - `\(difference.query)`: copy \(difference.copy.prefix(cutoff).joined(separator: ", ")); registry \(difference.registry.prefix(cutoff).joined(separator: ", "))"
-        )
-      }
-    }
+let probeTexts = probes.map(\.text)
+for condition in SearchCondition.all(embedder: embedder) {
+  let differences = try await MixedCatalogCheck.differences(
+    items: condition.items, queries: probeTexts, embedder: condition.embedder, vectors: vectors)
+  let count = Set(probeTexts).count
+  checkLines.append(
+    "- \(condition.layout.name), round \(condition.round + 1), \(condition.embedderName): the same order for \(count - differences.count) of \(count) queries."
+  )
+  for difference in differences {
+    checkLines.append(
+      "  - `\(difference.query)`: copy \(difference.copy.prefix(cutoff).joined(separator: ", ")); registry \(difference.registry.prefix(cutoff).joined(separator: ", "))"
+    )
   }
 }
 print(checkLines.joined(separator: "\n"))
@@ -328,7 +379,7 @@ for layout in MixedCatalog.layouts {
           let kind = items[target].longText == nil ? "short" : "long"
           let rank = order.firstIndex(of: target)
           ranks["\(probe.kind), \(kind)", default: []].append(rank)
-          ranks[total(of: probe.kind), default: []].append(rank)
+          ranks[MixedCatalog.total(of: probe.kind), default: []].append(rank)
         }
       }
       let cells = (columns + totals).map { column -> String in
@@ -404,6 +455,26 @@ func shortScore(_ found: Found, _ query: String, _ field: String) -> Double {
   return 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
 }
 
+/// The score of an item in the table "trigram alone": the Dice value of its best
+/// found short field, or `nil`; and whether the item is before each item without it.
+/// For the rule of main, a field that a word finds is better than a field that only
+/// the stem finds, and an item whose best field only the stem finds is after the
+/// others (`MainRuleCopy.Find`). For each other rule, each item is first.
+func trigramAloneScore(_ found: Found, query: String, queryWords: [String], fields: [String])
+  -> (score: Double?, isFirst: Bool)
+{
+  let finds = fields.compactMap { field -> (find: MainRuleCopy.Find, dice: Double)? in
+    guard found.passes(queryWords: queryWords, field: field) else { return nil }
+    let find =
+      found == .wordNotInside
+      ? MainRuleCopy.find(queryWords: queryWords, tokens: Tokenizer.tokenize(text: field)) : .word
+    return (find, Trigram.dice(query: query, target: field))
+  }
+  let best = finds.max { $0 < $1 }
+  let dice = best?.dice ?? 0
+  return (dice > 0 ? dice : nil, best?.find != .stem)
+}
+
 print("\n### When a short field is found: trigram alone, over the short fields\n")
 print("Each cell is: mean reciprocal rank / part of the targets that are found / items found.\n")
 // A license on each item, as a catalog of skills has it.
@@ -420,13 +491,11 @@ for found in Found.allCases {
     var (mean, hits, count) = (0.0, 0, 0)
     for probe in own {
       let queryWords = Tokenizer.tokenize(text: probe.text)
-      let order = ranking(
-        licensed.map { item in
-          let best =
-            item.shortFields.filter { found.passes(queryWords: queryWords, field: $0) }
-            .map { Trigram.dice(query: probe.text, target: $0) }.max() ?? 0
-          return best > 0 ? best : nil
-        })
+      let scores = licensed.map { item in
+        trigramAloneScore(
+          found, query: probe.text, queryWords: queryWords, fields: item.shortFields)
+      }
+      let order = ranking(scores.map(\.score), isFirst: scores.map(\.isFirst))
       count += order.count
       guard let rank = order.firstIndex(where: { licensed[$0].id == probe.target }) else {
         continue
@@ -517,34 +586,53 @@ print("\n### The rule of main: the labeled catalog\n")
 print(
   "Each cell is: mean reciprocal rank / part of the targets in the first \(cutoff); then the wrong orders.\n"
 )
-print("| catalog | embedder | form | \(totals.joined(separator: " | ")) | wrong orders |")
-print("|---|---|---|\(String(repeating: "---|", count: totals.count))---:|")
+// The last column of values is the gate of card 43pw642: the probes of two words of
+// the text whose target has no long text. Beside it is the count of the wrong orders
+// of these probes. A layout with no such probe has `-` in the two columns. The last
+// count, "wrong orders", has the probes of before the gate.
+let mainRuleColumns = totals + [MixedCatalog.noLongTextColumn]
+let gateWrongName = "wrong orders, two words of the text, the target has no long text"
+print(
+  "| catalog | embedder | form | \(mainRuleColumns.joined(separator: " | ")) | \(gateWrongName) | wrong orders |"
+)
+print("|---|---|---|\(String(repeating: "---|", count: mainRuleColumns.count))---:|---:|")
 for layout in MixedCatalog.layouts {
   for usesCosine in [false, true] {
     var ranks: [String: [Int?]] = [:]
     var wrong = 0
+    var gateWrong = 0
     for hasLongText in layout.rounds {
       let items = MixedCatalog.items(hasLongText: hasLongText)
       for probe in probes {
         let target = items.firstIndex { $0.id == probe.target }!
-        if items[target].longText == nil, longTextKinds.contains(probe.kind) { continue }
+        guard
+          let column = MixedCatalog.mainRuleColumn(
+            of: probe.kind, targetHasLongText: items[target].longText != nil)
+        else { continue }
         let result = MainRuleCopy.order(
           probe.text, items: items, queryVector: usesCosine ? allVectors[probe.text] : nil,
           vectors: allVectors)
-        // The derived kinds do not count here, so the count has the probes of before.
-        if isWrong(result), !derivedKinds.contains(probe.kind) { wrong += 1 }
-        ranks[total(of: probe.kind), default: []].append(result.order.firstIndex(of: target))
+        // The derived kinds do not count here, so the count has the probes of
+        // before. The gate probes have a count of their own.
+        if column == MixedCatalog.noLongTextColumn {
+          if isWrong(result) { gateWrong += 1 }
+        } else if isWrong(result), !derivedKinds.contains(probe.kind) {
+          wrong += 1
+        }
+        ranks[column, default: []].append(result.order.firstIndex(of: target))
       }
     }
-    let cells = totals.map { column -> String in
+    let cells = mainRuleColumns.map { column -> String in
       let values = ranks[column] ?? []
+      guard !values.isEmpty else { return "-" }
       let mean = values.map { $0.map { 1 / Double($0 + 1) } ?? 0 }.reduce(0, +)
       let found = values.count { ($0 ?? .max) < cutoff }
       return String(
         format: "%.2f / %.2f", mean / Double(values.count), Double(found) / Double(values.count))
     }
+    let gateCount = ranks[MixedCatalog.noLongTextColumn] == nil ? "-" : String(gateWrong)
     print(
-      "| \(layout.name) | \(usesCosine ? "yes" : "no") | \(mainName) | \(cells.joined(separator: " | ")) | \(wrong) |"
+      "| \(layout.name) | \(usesCosine ? "yes" : "no") | \(mainName) | \(cells.joined(separator: " | ")) | \(gateCount) | \(wrong) |"
     )
   }
 }

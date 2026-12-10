@@ -23,6 +23,12 @@
 //     swift run -c release --package-path Benchmarks PrefixBenchmark \
 //       --output <folder> [--embedder <model ref>] [--signals bm25,trigram,cosine]
 //
+// `--explain <file>` writes the facts of `MetadataSearcher.explainRetrieval(query:)`
+// (`ExplanationTable`) for each query of the rows of `--explain-rows` whose first
+// hit is not a target: each item before the best target, in each condition. The
+// value of `--explain-rows` is a list of row names or starts of row names,
+// separated by commas; the default is `A1,A2` (set A, card 01M9EANVKNS5TMAX3QH43PW642).
+//
 // `--signals` gives the signals of the search, separated by commas. The default
 // is each signal. A run with a part of the signals shows which signal gives a
 // rank (card 01M9B0T8RX6H2K5AMBXN2FSHAF, the paraphrase rank).
@@ -32,10 +38,10 @@
 // `--embedder` (from the Hugging Face cache, or with a download). Each model ref
 // must be in `EmbedderPrefixes.byModelRef`.
 
-import BenchmarkSupport
+@_spi(Measurement) import BenchmarkSupport
 import Foundation
 import FoundationModelsExtras
-import FoundationModelsMetadataRegistry
+@_spi(Measurement) import FoundationModelsMetadataRegistry
 
 /// The count of first ranks in which a target counts as found.
 let cutoff = BenchmarkConfiguration.limit
@@ -361,6 +367,51 @@ struct BenchmarkArgumentError: Error, CustomStringConvertible {
   var description: String { text }
 }
 
+/// A key that a table of this run does not have: an error of the program.
+struct MissingKeyError: Error, CustomStringConvertible {
+  let description: String
+}
+
+extension Dictionary {
+  /// The value of a key that the table must have.
+  ///
+  /// - Parameters:
+  ///   - key: the key.
+  ///   - table: the name of the table, for the error.
+  /// - Returns: the value.
+  /// - Throws: `MissingKeyError` when the table has no value for the key.
+  func value(forKey key: Key, in table: String) throws -> Value {
+    guard let value = self[key] else {
+      throw MissingKeyError(description: "\(table) have no value for \(key)")
+    }
+    return value
+  }
+}
+
+/// The file of the facts of the misses, or `nil` for no such file.
+let explainOutput = argument("--explain")
+
+/// The starts of the row names that `--explain` explains.
+let explainRows = (argument("--explain-rows") ?? "A1,A2").split(separator: ",").map(String.init)
+
+/// Whether `--explain` explains the queries of a row.
+///
+/// - Parameter row: the name of the row.
+/// - Returns: `true` when a start of `explainRows` starts the name.
+func isExplained(_ row: String) -> Bool {
+  explainOutput != nil && explainRows.contains { row.hasPrefix($0) }
+}
+
+/// The text of `--explain`: the facts of each query of `explainRows` whose first
+/// hit is not a target.
+var explainText = ""
+
+/// Whether the order of each explanation is the order of its search.
+var explainedInSearchOrder = true
+
+/// The count of the queries that `--explain` explains, and of their misses.
+var explainCounts = (queries: 0, misses: 0)
+
 var results: [ConditionResult] = []
 for condition in PrefixCondition.conditions(for: prefixes) {
   let queryPrefix = condition.queryPrefix(of: prefixes)
@@ -386,15 +437,18 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   // query texts.
   let oneBatch = Dictionary(
     uniqueKeysWithValues: zip(queryTexts, try await base.embed(texts: intentTexts)))
-  let cosineDifference = zip(labeledTexts, labeledVectors).flatMap { text, vector in
-    itemVectors.map { abs(cosine(vector, $0) - cosine(oneBatch[text]!, $0)) }
+  let cosineDifference = try zip(labeledTexts, labeledVectors).flatMap { text, vector in
+    let batchVector = try oneBatch.value(forKey: text, in: "the vectors of one batch")
+    return itemVectors.map { abs(cosine(vector, $0) - cosine(batchVector, $0)) }
   }.max() ?? 0
   // The cosine order reads the blocks of the plain catalog. No variant changes a
   // block, and the variant with no long text has no vector: its cosine cell is "-".
-  let cosineRanked: [(query: Query, ids: [String])] = queries.map {
+  let cosineRanked: [(query: Query, ids: [String])] = try queries.map {
     (
       query: $0,
-      ids: cosineOrder(of: queryVectors[$0.intent.text]!, ids: items.map(\.id), vectors: itemVectors)
+      ids: cosineOrder(
+        of: try queryVectors.value(forKey: $0.intent.text, in: "the query vectors"),
+        ids: items.map(\.id), vectors: itemVectors)
     )
   }
 
@@ -420,6 +474,32 @@ for condition in PrefixCondition.conditions(for: prefixes) {
         query: SearchQuery(parsing: query.intent.text, timeZone: .gmt), limit: items.count,
         snippetLength: nil)
       searchRanked.append((query, page.hits.map(\.id)))
+      guard isExplained(query.row) else { continue }
+      explainCounts.queries += 1
+      let ids = page.hits.map(\.id)
+      let targets = query.intent.relevantIDs
+      guard let best = ids.firstIndex(where: targets.contains), best > 0 else {
+        if !ids.contains(where: targets.contains) {
+          explainCounts.misses += 1
+          explainText += "\n### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`\n\nNo target is ranked.\n"
+        }
+        continue
+      }
+      explainCounts.misses += 1
+      let explanation = await searcher.explainRetrieval(
+        query: try SearchQuery(parsing: query.intent.text, timeZone: .gmt))
+      let isSame = explanation.rows.map(\.id) == ids
+      explainedInSearchOrder = explainedInSearchOrder && isSame
+      explainText += """
+
+        ### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`
+
+        Targets: \(targets.sorted().map { "`\($0)`" }.joined(separator: ", ")). Best target place: \
+        \(best + 1). The order is the order of the search: \(isSame ? "yes" : "NO").
+        \(ExplanationTable.facts(of: explanation))
+        """
+      explainText +=
+        "\n" + ExplanationTable.table(explanation.rows.prefix(best + 1), isTarget: targets.contains)
     }
     // With no long text, no item has a vector, so the search may embed no query.
     if catalog != .noLongText {
@@ -432,8 +512,8 @@ for condition in PrefixCondition.conditions(for: prefixes) {
   let rankOf = Dictionary(
     searchRanked.map { ("\($0.query.catalog.rawValue)|\($0.query.row)|\($0.query.intent.text)", $0.ids) },
     uniquingKeysWith: { first, _ in first })
-  searchRanked = queries.map {
-    ($0, rankOf["\($0.catalog.rawValue)|\($0.row)|\($0.intent.text)"]!)
+  searchRanked = try queries.map {
+    ($0, try rankOf.value(forKey: "\($0.catalog.rawValue)|\($0.row)|\($0.intent.text)", in: "the search orders"))
   }
   // The search order of each labeled intent on the plain catalog, for set B2.
   let plainOrder = Dictionary(
@@ -591,4 +671,23 @@ try encoder.encode(
     queryPrefixTokens: prefixTokens.query, documentPrefixTokens: prefixTokens.document, itemCount: items.count, intentCount: intents.count,
     loadAverageAtStart: loadAtStart, loadAverageAtEnd: loadAtEnd, conditions: results)
 ).write(to: folder.appendingPathComponent("prefix-report.json"))
+if let explainOutput {
+  let head = """
+    # The misses of the rows \(explainRows.joined(separator: ", "))
+
+    Date: \(ISO8601DateFormatter().string(from: startDate))
+    Embedder: `\(embedderRef)`. Signals: \(searchSignals.map { "\($0)" }.sorted().joined(separator: ", ")).
+    Queries explained (the sum over the conditions): \(explainCounts.queries); first hit not a target: \
+    \(explainCounts.misses). Each explanation has the order of the search: \
+    \(explainedInSearchOrder ? "yes" : "NO").
+
+    Columns: place in the fused order; id; rare-word key (isFirst); fused value; evidence; value of \
+    the short kind, of the long kind, of the meaning kind; each raw signal (its place in its own \
+    list); the BM25 terms that the item has (the BM25 score of each term alone); the short text of \
+    the trigram value. The rows end at the best target.
+
+    """
+  try (head + explainText).write(
+    to: URL(fileURLWithPath: explainOutput), atomically: true, encoding: .utf8)
+}
 log("\n" + markdown)

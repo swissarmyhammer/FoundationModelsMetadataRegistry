@@ -1,0 +1,13 @@
+registry (remote, SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test):
+✔ Test run with 543 tests in 63 suites passed after 27.407 seconds.
+Benchmarks (SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test --package-path Benchmarks):
+✔ Test run with 94 tests in 9 suites passed after 38.980 seconds.
+In these runs:
+✔ Suite EmbeddingMonotonyTests passed after 0.037 seconds.
+✔ Suite SStemTests passed after 0.037 seconds.
+✔ Suite PluralQueryTests passed after 0.041 seconds.
+✔ Suite NoLostHitTests passed after 1.220 seconds.
+✔ Suite ShortTextStemTests passed after 1.294 seconds.
+✔ Suite "Agents search repro" passed after 1.494 seconds.
+✔ Suite RetrievalScorerReferenceTests passed after 3.978 seconds.
+✔ Suite "The copy of the rule of main" passed after 38.980 seconds.

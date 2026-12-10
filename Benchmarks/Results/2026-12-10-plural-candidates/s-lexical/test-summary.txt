@@ -1,0 +1,5 @@
+registry (remote, SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test):
+✘ Test anItemWithNoLongTextIsNotBehindItemsInMoreLists() recorded an issue at ShortAndLongTextTests.swift:112:5: Expectation failed: firstIDs.contains("short")
+✘ Test run with 541 tests in 63 suites failed after 30.626 seconds with 1 issue.
+Benchmarks (/tmp/sah-build-remote swift test --package-path Benchmarks):
+✔ Test run with 94 tests in 9 suites passed after 42.082 seconds.

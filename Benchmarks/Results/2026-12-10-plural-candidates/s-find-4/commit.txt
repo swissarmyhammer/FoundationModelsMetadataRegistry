@@ -1,0 +1,1 @@
+commit: 31de994 cand/43pw642-s-find-4 (s-find-3 rebased onto main a359ea0, with the gate commit 9d712bf before the rule commits). Host: m3u1 (32 cores).
