@@ -176,6 +176,8 @@ public enum MixedCatalog {
 ///
 /// - the find rule and the value of a short text of `ShortTextMatch`, with the
 ///   S-stem of a query word (`SStem.stem`) when it shares a trigram with the word;
+/// - in the trigram list, an item that a word finds before an item that only the
+///   stem finds (`ShortTextMatch.Find`);
 /// - BM25 over the long texts, with the terms of the query in the order of their
 ///   first occurrence (`RetrievalScorer.queryTerms` and `bm25Score`);
 /// - the cosine of `CosineScoring.cosineSimilarity` for each item with a long text;
@@ -210,18 +212,29 @@ public enum MainRuleCopy {
     public let rank: Int
   }
 
-  /// The positions with a score, by descending score, then ascending position.
-  /// Equal scores share the rank of the first of them (`RetrievalScorer.ranking`).
+  /// The positions with a score: by `isFirst`, then descending score, then
+  /// ascending position. Equal keys share the rank of the first of them
+  /// (`RetrievalScorer.ranking`).
   ///
-  /// - Parameter scores: the score of each position, or `nil` for no score.
+  /// - Parameters:
+  ///   - scores: the score of each position, or `nil` for no score.
+  ///   - isFirst: whether each position is before each position for which this is
+  ///     `false`, or `nil` when each position is first.
   /// - Returns: the places.
-  public static func places(_ scores: [Double?]) -> [Place] {
-    let scored = scores.indices.compactMap { position in scores[position].map { ($0, position) } }
-      .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
+  public static func places(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Place] {
+    let first = isFirst ?? scores.map { _ in true }
+    let scored = scores.indices.compactMap { position in
+      scores[position].map { (first[position], $0, position) }
+    }
+    .sorted {
+      if $0.0 != $1.0 { return $0.0 }
+      return $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2
+    }
     var places: [Place] = []
     for (index, entry) in scored.enumerated() {
-      let rank = index > 0 && scored[index - 1].0 == entry.0 ? places[index - 1].rank : index
-      places.append(Place(position: entry.1, rank: rank))
+      let previous = index > 0 ? scored[index - 1] : nil
+      let isTie = previous.map { $0.0 == entry.0 && $0.1 == entry.1 } ?? false
+      places.append(Place(position: entry.2, rank: isTie ? places[index - 1].rank : index))
     }
     return places
   }
@@ -232,10 +245,13 @@ public enum MainRuleCopy {
   ///
   /// - Parameters:
   ///   - scores: the score of each position, or `nil` for no score.
+  ///   - isFirst: the key of `places(_:isFirst:)`, or `nil` when each position is first.
   /// - Returns: the value of each position.
-  public static func placeValues(_ scores: [Double?]) -> [Double?] {
+  public static func placeValues(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Double?] {
     var values = [Double?](repeating: nil, count: scores.count)
-    for place in places(scores) { values[place.position] = placeValue(rank: place.rank) }
+    for place in places(scores, isFirst: isFirst) {
+      values[place.position] = placeValue(rank: place.rank)
+    }
     return values
   }
 
@@ -268,48 +284,94 @@ public enum MainRuleCopy {
       && x.dropFirst(2).elementsEqual(y.dropFirst(2))
   }
 
-  /// Whether a short text is found by a word of the query (`ShortTextMatch`): a
-  /// word of the text, or two words of the text with no space, is the query word;
-  /// or it shares a trigram with it and is its S-stem (`SStem.stem`), or contains
-  /// it, or is one edit from it and is not inside it.
+  /// How the words of the query find a short text (`ShortTextMatch.Find`). A later
+  /// case is a better find.
+  public enum Find: Comparable, Sendable {
+    /// No word of the query finds the text.
+    case none
+
+    /// Only the S-stem of a query word finds the text.
+    case stem
+
+    /// A word of the text, or two words of the text with no space, is the query
+    /// word; or it shares a trigram with it and contains it, or is one edit from it
+    /// and is not inside it.
+    case word
+  }
+
+  /// How the words of the query find a short text (`ShortTextMatch`): by a rule of
+  /// `Find.word`; else by the S-stem (`SStem.stem`) of a query word, when the stem
+  /// shares a trigram with the word.
   ///
   /// - Parameters:
   ///   - queryWords: the distinct words of the query.
   ///   - tokens: the words of the short text.
-  /// - Returns: whether the text is found.
-  public static func isFound(queryWords: [String], tokens: [String]) -> Bool {
+  /// - Returns: the find.
+  public static func find(queryWords: [String], tokens: [String]) -> Find {
     let candidates = tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }
-    return queryWords.contains { word in
+    let findsByWord = queryWords.contains { word in
       let trigrams = Set(Tokenizer.charTrigrams(text: word))
-      let stem = SStem.stem(word)
-      let stemFinds = !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: stem))
       return candidates.contains { candidate in
-        if candidate == word || stemFinds && candidate == stem { return true }
+        if candidate == word { return true }
         guard !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: candidate)) else {
           return false
         }
         return candidate.contains(word) || !word.contains(candidate) && isOneEdit(word, candidate)
       }
     }
+    if findsByWord { return .word }
+    let findsByStem = queryWords.contains { word in
+      let stem = SStem.stem(word)
+      let sharesTrigram = !Set(Tokenizer.charTrigrams(text: word))
+        .isDisjoint(with: Tokenizer.charTrigrams(text: stem))
+      return sharesTrigram && candidates.contains(stem)
+    }
+    return findsByStem ? .stem : .none
+  }
+
+  /// Whether a short text is found by a word of the query (`find(queryWords:tokens:)`
+  /// is not `.none`).
+  ///
+  /// - Parameters:
+  ///   - queryWords: the distinct words of the query.
+  ///   - tokens: the words of the short text.
+  /// - Returns: whether the text is found.
+  public static func isFound(queryWords: [String], tokens: [String]) -> Bool {
+    find(queryWords: queryWords, tokens: tokens) != .none
+  }
+
+  /// The find and the value of a short text in the trigram list
+  /// (`ShortTextMatch.value(of:)`): `.none` and 0 when it is not found; else the
+  /// Dice coefficient of the trigrams of the query and of the text; for a text with
+  /// no shared trigram, the Dice coefficient of the words, where each word of the
+  /// text counts one time.
+  ///
+  /// - Parameters:
+  ///   - query: the query.
+  ///   - text: the short text.
+  /// - Returns: the find, and the value from 0 to 1.
+  public static func shortFind(query: String, text: String) -> (find: Find, value: Double) {
+    let queryWords = distinctWords(of: query)
+    let tokens = Tokenizer.tokenize(text: text)
+    let find = find(queryWords: queryWords, tokens: tokens)
+    guard find != .none else { return (.none, 0) }
+    let dice = Trigram.dice(query: query, target: text)
+    guard dice == 0 else { return (find, dice) }
+    let (words, target) = (Set(queryWords), Set(tokens))
+    return (
+      find, 2 * Double(words.intersection(target).count) / Double(words.count + target.count)
+    )
   }
 
   /// The value of a short text in the trigram list (`ShortTextMatch.score(of:)`):
-  /// 0 when it is not found; else the Dice coefficient of the trigrams of the query
-  /// and of the text; for a text with no shared trigram, the Dice coefficient of the
-  /// words, where each word of the text counts one time.
+  /// the value of `shortFind(query:text:)`.
   ///
   /// - Parameters:
   ///   - query: the query.
   ///   - text: the short text.
   /// - Returns: the value, from 0 to 1.
   public static func shortValue(query: String, text: String) -> Double {
-    let queryWords = distinctWords(of: query)
-    let tokens = Tokenizer.tokenize(text: text)
-    guard isFound(queryWords: queryWords, tokens: tokens) else { return 0 }
-    let dice = Trigram.dice(query: query, target: text)
-    guard dice == 0 else { return dice }
-    let (words, target) = (Set(queryWords), Set(tokens))
-    return 2 * Double(words.intersection(target).count) / Double(words.count + target.count)
+    shortFind(query: query, text: text).value
   }
 
   /// The distinct words of a text, in the order of their first occurrence.
@@ -393,8 +455,12 @@ public enum MainRuleCopy {
         .union(longTokens[position] ?? [])
     }
 
-    let trigram = items.map { item -> Double? in
-      let value = item.shortFields.map { shortValue(query: query, text: $0) }.max() ?? 0
+    // The best short text of an item: a word find before a stem find, then the value.
+    let bestText = items.map { item in
+      item.shortFields.map { shortFind(query: query, text: $0) }.max { $0 < $1 }
+    }
+    let trigram = bestText.map { find -> Double? in
+      let value = find?.value ?? 0
       return value > 0 ? value : nil
     }
     let bm25 = bm25Scores(queryWords: queryWords, longTokens: longTokens)
@@ -407,7 +473,7 @@ public enum MainRuleCopy {
     }
 
     // The kinds of `RetrievalScorer.withRanking`: short, long and meaning.
-    let short = [placeValues(trigram)]
+    let short = [placeValues(trigram, isFirst: bestText.map { $0?.find != .stem })]
     let meaning = cosine.map { [placeValues($0)] } ?? []
     let kinds = [short, [placeValues(bm25)] + meaning, meaning]
     var best = [Double](repeating: 0, count: items.count)

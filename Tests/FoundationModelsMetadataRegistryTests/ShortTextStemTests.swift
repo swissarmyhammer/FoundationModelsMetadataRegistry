@@ -79,4 +79,44 @@ import Testing
       onDiagnostic: { _ in })
     #expect(try await searcher.ids("flies").isEmpty)
   }
+
+  /// A text that a rule of main finds (the word, a word that contains it, or a
+  /// word one edit from it) is a better find than a text that only the stem
+  /// finds, at each Dice value. "files" finds `fs copy file` only by the stem,
+  /// with the higher Dice value; "list" finds `fs list directory` as a word.
+  @Test func aTextThatAWordFindsIsBeforeATextThatOnlyTheStemFinds() {
+    let match = ShortTextMatch(query: "list files")
+    #expect(match.value(of: "fs list directory") > match.value(of: "fs copy file"))
+  }
+
+  /// In the trigram list, an item with a word find is before an item whose only
+  /// find is a stem find. Neither item has a long text. Without the key,
+  /// `fsCopyFile` is first: its Dice value with "list files" is higher
+  /// (card 01M9EANVKNS5TMAX3QH43PW642, `MixedCatalogBenchmark`).
+  @Test func anItemWithAWordFindIsBeforeAnItemWithOnlyAStemFind() async throws {
+    let searcher = MetadataSearcher(
+      items: [QueryItem("fsCopyFile", ""), QueryItem("fsListDirectory", "")], mode: .retrieval,
+      onDiagnostic: { _ in })
+    let ids = try await searcher.search(query: .gmt("list files"), limit: 10, snippetLength: nil)
+      .hits.map(\.id)
+    #expect(ids == ["fsListDirectory", "fsCopyFile"])
+  }
+
+  /// The key acts only in the trigram list: it does not lower an item that its
+  /// long text ranks. `fsCopyFile` has "files" in its long text, and BM25 puts it
+  /// first in the long list; only the stem finds its id. `fsListFiles` has the
+  /// word "files" in its id and no long text. The two values are equal, and the
+  /// stem find adds to the evidence of `fsCopyFile`, so it is first. A key before
+  /// the fused value puts it second. ("files" is in one half of the long texts,
+  /// so it is not a rare word.)
+  @Test func theStemKeyDoesNotLowerAnItemThatItsLongTextRanks() async throws {
+    let searcher = MetadataSearcher(
+      items: [
+        QueryItem("fsListFiles", ""), QueryItem("fsCopyFile", "Copy files to a folder."),
+        QueryItem("noteTakeNote", "Write a short note."),
+      ], mode: .retrieval, onDiagnostic: { _ in })
+    let ids = try await searcher.search(query: .gmt("files"), limit: 10, snippetLength: nil)
+      .hits.map(\.id)
+    #expect(ids.prefix(2) == ["fsCopyFile", "fsListFiles"], "order: \(ids)")
+  }
 }

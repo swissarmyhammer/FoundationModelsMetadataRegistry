@@ -140,10 +140,12 @@ extension RetrievalScorer {
           }
         }
         let trigram = ranking.trigram[position]
+        let best = ShortTextMatch.Value(
+          find: ranking.isStemFind[position] ? .stem : .word, dice: trigram)
         let shortText =
           trigram > 0
           ? entry.metadata.shortTexts(id: entry.item.id).first {
-            ranking.shortMatch.score(of: $0) == trigram
+            ranking.shortMatch.value(of: $0) == best
           } : nil
         func value(_ kind: Int) -> Double {
           let lists = kindValues[kind].lists[position]

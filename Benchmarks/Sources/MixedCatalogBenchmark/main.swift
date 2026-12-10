@@ -111,9 +111,9 @@ enum Rule: String, CaseIterable {
 }
 
 /// The positions with a score, the first place first: the order of
-/// `MainRuleCopy.places(_:)`.
-func ranking(_ scores: [Double?]) -> [Int] {
-  MainRuleCopy.places(scores).map(\.position)
+/// `MainRuleCopy.places(_:isFirst:)`.
+func ranking(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Int] {
+  MainRuleCopy.places(scores, isFirst: isFirst).map(\.position)
 }
 
 /// The rare words of `words`: a word that fewer than one half of the long texts
@@ -455,6 +455,26 @@ func shortScore(_ found: Found, _ query: String, _ field: String) -> Double {
   return 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
 }
 
+/// The score of an item in the table "trigram alone": the Dice value of its best
+/// found short field, or `nil`; and whether the item is before each item without it.
+/// For the rule of main, a field that a word finds is better than a field that only
+/// the stem finds, and an item whose best field only the stem finds is after the
+/// others (`MainRuleCopy.Find`). For each other rule, each item is first.
+func trigramAloneScore(_ found: Found, query: String, queryWords: [String], fields: [String])
+  -> (score: Double?, isFirst: Bool)
+{
+  let finds = fields.compactMap { field -> (find: MainRuleCopy.Find, dice: Double)? in
+    guard found.passes(queryWords: queryWords, field: field) else { return nil }
+    let find =
+      found == .wordNotInside
+      ? MainRuleCopy.find(queryWords: queryWords, tokens: Tokenizer.tokenize(text: field)) : .word
+    return (find, Trigram.dice(query: query, target: field))
+  }
+  let best = finds.max { $0 < $1 }
+  let dice = best?.dice ?? 0
+  return (dice > 0 ? dice : nil, best?.find != .stem)
+}
+
 print("\n### When a short field is found: trigram alone, over the short fields\n")
 print("Each cell is: mean reciprocal rank / part of the targets that are found / items found.\n")
 // A license on each item, as a catalog of skills has it.
@@ -471,13 +491,11 @@ for found in Found.allCases {
     var (mean, hits, count) = (0.0, 0, 0)
     for probe in own {
       let queryWords = Tokenizer.tokenize(text: probe.text)
-      let order = ranking(
-        licensed.map { item in
-          let best =
-            item.shortFields.filter { found.passes(queryWords: queryWords, field: $0) }
-            .map { Trigram.dice(query: probe.text, target: $0) }.max() ?? 0
-          return best > 0 ? best : nil
-        })
+      let scores = licensed.map { item in
+        trigramAloneScore(
+          found, query: probe.text, queryWords: queryWords, fields: item.shortFields)
+      }
+      let order = ranking(scores.map(\.score), isFirst: scores.map(\.isFirst))
       count += order.count
       guard let rank = order.firstIndex(where: { licensed[$0].id == probe.target }) else {
         continue

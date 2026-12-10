@@ -93,15 +93,21 @@ struct RetrievalScorerReferenceTests {
     let signals: Signals
   }
 
-  /// The reciprocal rank of each position with a score, times `RRF.k`.
-  static func places(_ scores: [Double?]) -> [Double] {
+  /// The reciprocal rank of each position with a score, times `RRF.k`. A position
+  /// with `isFirst` is before each position without it (the trigram list: a word
+  /// find before a stem find).
+  static func places(_ scores: [Double?], isFirst: [Bool]? = nil) -> [Double] {
+    let first = (isFirst ?? scores.map { _ in true }).map { $0 ? 1 : 0 }
     let order = scores.indices.filter { scores[$0] != nil }
-      .sorted { (scores[$0]!, $1) > (scores[$1]!, $0) }
+      .sorted { (first[$0], scores[$0]!, $1) > (first[$1], scores[$1]!, $0) }
     var values = [Double](repeating: 0, count: scores.count)
-    // Equal scores share the place of the first of them.
+    // Equal keys share the place of the first of them.
     var rank = 0
     for (index, position) in order.enumerated() {
-      if index > 0, scores[position]! != scores[order[index - 1]]! { rank = index }
+      let previous = index > 0 ? order[index - 1] : position
+      if (first[position], scores[position]!) != (first[previous], scores[previous]!) {
+        rank = index
+      }
       values[position] = RRF.k / (RRF.k + Double(rank))
     }
     return values
@@ -129,9 +135,9 @@ struct RetrievalScorerReferenceTests {
       queryTokens: bm25Tokens,
       documents: tokens.filter { !$0.isEmpty }.map { ($0.count, Set($0)) })
     let shortMatch = ShortTextMatch(query: query)
-    let trigram = items.map { item in
-      ([item.id] + item.tags).map(shortMatch.score(of:)).max() ?? 0
-    }
+    // The best text of an item: a word find before a stem find, then the Dice value.
+    let best = items.map { item in ([item.id] + item.tags).map(shortMatch.value(of:)).max() }
+    let trigram = best.map { $0?.dice ?? 0 }
     // One term at a time, in the order of the query, as the scorer adds them.
     // `BM25Corpus.score` adds the terms of one call in the order of a `Set`, which
     // each process seeds at random, so a sum of many terms in one call can differ
@@ -152,7 +158,8 @@ struct RetrievalScorerReferenceTests {
     }
     let short =
       signals.contains(.trigram)
-      ? places(trigram.map { $0 > 0 ? $0 : nil }) : trigram.map { _ in 0 }
+      ? places(trigram.map { $0 > 0 ? $0 : nil }, isFirst: best.map { $0?.find != .stem })
+      : trigram.map { _ in 0 }
     var long: [[Double]] = []
     if signals.contains(.bm25) { long.append(places(bm25.map { $0 > 0 ? $0 : nil })) }
     if queryVector != nil, signals.contains(.cosine) { long.append(places(cosine)) }

@@ -46,6 +46,21 @@ struct MainRuleCopyTests {
     #expect(value > 0 && value <= 1)
   }
 
+  /// A text that a word of the query finds is a better find than a text that only
+  /// the S-stem finds (`ShortTextMatch.Find`).
+  @Test func aWordFindIsBetterThanAStemFind() {
+    #expect(MainRuleCopy.shortFind(query: "list files", text: "fs list directory").find == .word)
+    #expect(MainRuleCopy.shortFind(query: "list files", text: "fs copy file").find == .stem)
+  }
+
+  /// A position with `isFirst` is before each position without it, and only equal
+  /// keys share a place (`RetrievalScorer.ranking`).
+  @Test func aFirstPositionIsBeforeAHigherScore() {
+    let places = MainRuleCopy.places([3, 5, 3], isFirst: [true, false, false])
+    #expect(places.map(\.position) == [0, 1, 2])
+    #expect(places.map(\.rank) == [0, 1, 2])
+  }
+
   /// The vectors of `LetterEmbedder` for the long texts and the queries.
   ///
   /// - Parameters:
