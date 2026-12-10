@@ -4,7 +4,12 @@ This folder has the measurement of three candidates for set A (the plural of an 
 candidate is a local branch from `diag/43pw642` (bc39fd3, main 66e631a). The rule in `Sources`
 of `diag/43pw642` stays the rule of main. Nothing is merged or pushed. A fourth candidate,
 s-find-2 (`cand/43pw642-s-find-2`, from s-find), has the corrections of a review of s-find; its
-files are in `s-find-2/`, and each table has its column.
+files are in `s-find-2/`, and each table has its column. s-find-3 (`cand/43pw642-s-find-3`) is
+s-find-2 on main 7bdb30f, with the corrections of a review of s-find-2; it gives the files of
+s-find-2. s-find-4 (`cand/43pw642-s-find-4`) is s-find-3 on main a359ea0, with the gate of the
+mixed catalog (9d712bf) and one order key in the trigram list. Its files, and the files of main
+a359ea0 and of s-find-3 with the gate, are in `s-find-4/`. s-find-4 is compared with main
+a359ea0, not with main-after-review, and each of its runs is on m3u1.
 
 The baseline is `../2026-12-09-typo-and-common-word/main-after-review/` (the step 1 run of
 `diag/43pw642` gives the same table and the same places file:
@@ -42,6 +47,8 @@ On s-find, s-lexical and s-both, `MainRuleCopy.sStem` (`BenchmarkSupport`) is a 
 | s-lexical | `cand/43pw642-s-lexical` (4116c47) | the index terms, the BM25 terms of the query and the rare-word test use the S-stem of each word |
 | s-both | `cand/43pw642-s-both` (660de88) | s-find and s-lexical |
 | s-find-2 | `cand/43pw642-s-find-2` (59136a3, from s-find) | s-find with the corrections of a review: a stem finds a text word only when it shares a trigram with the query word, and the Dice value of the words counts each text word one time |
+| s-find-3 | `cand/43pw642-s-find-3` (39ce29e, on main 7bdb30f) | s-find-2 with the corrections of a review of s-find-2 (doc, tests, benchmark helpers, `--places`); the rule of s-find-2 |
+| s-find-4 | `cand/43pw642-s-find-4` (31de994, on main a359ea0; review fixes 47ab0e5, aa0dd94) | s-find-3; in the trigram list, an item whose best short text a word finds is before an item whose best short text only the stem finds |
 
 The common commit of the stemmer is 043e761 (on each branch; on s-lexical it is cherry-picked
 as a new commit).
@@ -284,6 +291,19 @@ The gate cell (MRR / part in the first 5), each on m3u1, embedder
 | no | 0.79 / 0.79 | **0.78** / 0.79 | 0.79 / 0.79 |
 | yes | 0.53 / 0.79 | 0.53 / **0.77** | 0.53 / 0.79 |
 
+Commit 47ab0e5 (after a review of s-find-4) adds a second count beside the gate column: the
+wrong orders of the gate probes (an item with each word of the query behind an item without).
+The count "wrong orders" stays as before. The count of the gate probes, on m3u1 (main: 9d712bf
+with 47ab0e5; s-find-4: aa0dd94):
+
+| Embedder | main a359ea0 | s-find-4 |
+|---|---:|---:|
+| no | 0 | 0 |
+| yes | 0 | 0 |
+
+The files `s-find-4/mixed-catalog.md` and `s-find-4/main-a359ea0/mixed-catalog.md` are from these
+runs. Each other line of the two reports is the same as in the first runs (31de994 and 9d712bf).
+
 Files: `s-find-4/main-a359ea0/mixed-catalog.md`, `s-find-4/s-find-3-gate/mixed-catalog.md`,
 `s-find-4/mixed-catalog.md`.
 
@@ -385,7 +405,8 @@ The query "files" in PrefixBenchmark (the place lines, both on m3u1):
 | query prefix and document prefix | `fsCopyFile` | 4 | 4 |
 | query prefix and document prefix | `fsMoveFile` | 2 | 2 |
 
-These are the places of s-find-3. The key does not change them. The cause: in the catalog of
+These are the places of s-find-3. The key does not change them (see "The 2 place lines that go
+down" below). The cause: in the catalog of
 PrefixBenchmark the only short text of an item is its id (no domain), so no item has a word find
 for "files". Each fs item has only the stem find (`file`), and the Dice value orders them:
 `fsFindFile` ("fs find file") moves before `fsCopyFile` and `fsMoveFile`. The row A1 is better in
@@ -395,18 +416,34 @@ queries only): 63 to a better place, and the 2 lines above to a worse place.
 The cost (`ScaleBenchmark`) is not measured: the coordinator asked to measure it after card
 q9mpt0d merges.
 
+### The 2 place lines that go down
+
+`fsFindFile` goes above `fsCopyFile` (3 → 4, no prefix) and above `fsMoveFile` (2 → 3, query
+prefix). `fsFindFile` is itself a target of "files" (5 → 3, and 4 → 2 with the query prefix): a
+tie among file items, not a fault.
+
+Three examples of the 63 place lines that go up (no prefix, `prefix-places.txt` of
+`s-find-4/main-a359ea0/` and of `s-find-4/`):
+
+| Query | Target | main a359ea0 | s-find-4 |
+|---|---|---:|---:|
+| `pastas` | `cookBoilPasta` | 6 | 1 |
+| `books` | `travelBookFlight` | 13 | 1 |
+| `cherries` | `gitCherryPick` | 6 | 1 |
+
 ## The answer
 
-| Gate | s-find | s-lexical | s-both | s-find-2 |
-|---|---|---|---|---|
-| PrefixBenchmark: a cell worse than main-after-review | none | B3 in each of the 3 conditions | B3 in each of the 3 conditions | none |
-| PrefixBenchmark: a cell better | A1 and A2, each condition (6) | A1, each condition (3) | A1 and A2, each condition (6) | A1 and A2, each condition (6) |
-| MixedCatalogBenchmark, the rule of main (labeled catalog and cases) | the same in each cell | worse: "all words of the text" and wrong orders (each item has a long text, embedder); case wrong orders 1 → 2 | the same 3 cells worse | the same in each cell |
-| MixedCatalogBenchmark, the table "trigram alone, over the short fields" | worse in 1 cell: "two words of the text", row "(main)", MRR 0.79 → 0.78 | the same as main | worse in the same 1 cell | worse in the same 1 cell (the same report as s-find) |
-| Registry suite | pass (542 tests) | FAIL: `ShortAndLongTextTests.anItemWithNoLongTextIsNotBehindItemsInMoreLists` (541 tests, 1 issue) | FAIL: the same test (546 tests, 1 issue) | pass (543 tests) |
-| Benchmarks tests | pass (94) | pass (94) | pass (94) | pass (94) |
-| The new product test "commits" puts gitCommit first | fails | passes | passes | not run (not on the branch, as s-find) |
-| The new product test "pastas" finds cookBoilPasta by its id | passes | fails | passes | passes |
+| Gate | s-find | s-lexical | s-both | s-find-2 | s-find-4 (against main a359ea0) |
+|---|---|---|---|---|---|
+| PrefixBenchmark: a cell worse than main-after-review | none | B3 in each of the 3 conditions | B3 in each of the 3 conditions | none | none |
+| PrefixBenchmark: a cell better | A1 and A2, each condition (6) | A1, each condition (3) | A1 and A2, each condition (6) | A1 and A2, each condition (6) | A1 and A2, each condition (6) |
+| MixedCatalogBenchmark, the rule of main (labeled catalog and cases) | the same in each cell | worse: "all words of the text" and wrong orders (each item has a long text, embedder); case wrong orders 1 → 2 | the same 3 cells worse | the same in each cell | the same in each cell, with the gate column |
+| MixedCatalogBenchmark, the table "trigram alone, over the short fields" | worse in 1 cell: "two words of the text", row "(main)", MRR 0.79 → 0.78 | the same as main | worse in the same 1 cell | worse in the same 1 cell (the same report as s-find) | the same MRR and part found in each cell; only the count of items found grows |
+| MixedCatalogBenchmark, the gate (two words of the text, the target has no long text) | not measured | not measured | not measured | not measured | the same as main |
+| Registry suite | pass (542 tests) | FAIL: `ShortAndLongTextTests.anItemWithNoLongTextIsNotBehindItemsInMoreLists` (541 tests, 1 issue) | FAIL: the same test (546 tests, 1 issue) | pass (543 tests) | pass (569 tests) |
+| Benchmarks tests | pass (94) | pass (94) | pass (94) | pass (94) | pass (104) |
+| The new product test "commits" puts gitCommit first | fails | passes | passes | not run (not on the branch, as s-find) | not run (not on the branch) |
+| The new product test "pastas" finds cookBoilPasta by its id | passes | fails | passes | passes | passes |
 
 **No candidate is better in some cells and worse in NONE.** Thus main stays.
 
@@ -521,9 +558,21 @@ commits only the tests that pass on it. Other new tests: `SStemTests` (each bran
 ## Monotony and the reference
 
 - `EmbeddingMonotonyTests` pass on each candidate. No candidate changes the fusion.
+- s-find-4 changes the order of the trigram list, not the fusion. In the trigram list, the key
+  puts each item whose best short text a rule of main finds before each item whose best short
+  text only the stem finds. The items that main finds keep the order of main among them, and
+  each new stem-found item comes after all of them. Thus, INSIDE the trigram list, an item that
+  main finds keeps its place of main, and its short value does not go down. Its long value and
+  its meaning value do not change.
+- In the final order, an item that main finds CAN go down. A new stem-found item gets a short
+  value (it was not in the trigram list on main), and it gets more evidence. When its fused value,
+  or its evidence at the same value, is now higher than that of an item that main finds, it goes
+  before that item. This is the case of the 2 "files" lines of PrefixBenchmark (see "The 2 place
+  lines that go down").
 - `RetrievalScorerReferenceTests` pass on each candidate (bit for bit, the same tolerances as
   main). s-find: the reference reads `ShortTextMatch`, with no edit. s-lexical and s-both: the
   reference uses the S-stem for BM25 and the rare-word test, as the scorer. s-find-2: as s-find.
+  s-find-4: the reference reads `ShortTextMatch.value(of:)` and has the key in its trigram list.
 - `MainRuleCopyTests.theCopyHasTheOrderOfTheRegistry` passes on each candidate, and each
   `mixed-catalog.md` has "the same order for 367 of 367 queries" in each round.
 
@@ -801,6 +850,32 @@ swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
   --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml > mixed-catalog.md   # s-find-3 only
 ```
 
+s-find-4, main a359ea0 with the gate (9d712bf) and s-find-3 with the gate (3427c25). Each one
+in a worktree folder named FoundationModelsMetadataRegistry, on m3u1. The script
+`sfind4-measure.sh` (not committed) ran through
+`SAH_REMOTE_HOST=runner@m3u1.local /tmp/sah-build-remote sh sfind4-measure.sh <all|mixed>`, and
+`rsync` fetched its folder `sfind4-out/` from the remote copy:
+
+```sh
+# sfind4-measure.sh all: s-find-4 (31de994) and main-a359ea0 (9d712bf)
+swift run -c release --package-path Benchmarks PrefixBenchmark --output sfind4-out/prefix \
+  --signals bm25,trigram,cosine > sfind4-out/prefix.out
+grep " | search " sfind4-out/prefix.out > sfind4-out/prefix-places.txt
+# sfind4-measure.sh all and mixed: also s-find-3-gate (3427c25)
+swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+  --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml > sfind4-out/mixed-catalog.md
+swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+  --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml \
+  --places "list files=fsListDirectory;files=fsCopyFile;files=fsMoveFile" > sfind4-out/places.md
+# The count of the gate probes (47ab0e5): sfind4-measure.sh mixed, for s-find-4 (aa0dd94) and
+# for main (9d712bf with 47ab0e5 cherry-picked, a detached commit with no branch).
+# The tests of s-find-4:
+SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all SAH_REMOTE_HOST=runner@m3u1.local \
+  /tmp/sah-build-remote swift test
+SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all SAH_REMOTE_HOST=runner@m3u1.local \
+  /tmp/sah-build-remote swift test --package-path Benchmarks
+```
+
 ## Files
 
 | File | Content |
@@ -811,3 +886,6 @@ swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
 | `<candidate>/test-summary.txt` | the result line of the registry suite and of the Benchmarks tests |
 | `<candidate>/commit.txt` | the commit of the run |
 | `main-plural-tests.txt` | the result of `PluralQueryTests` on main |
+| `s-find-4/places.md` | the places of `MixedCatalogBenchmark --places` (`MetadataSearcher`) for s-find-4 |
+| `s-find-4/main-a359ea0/` | `prefix-report.md`, `prefix-report.json`, `prefix-places.txt`, `mixed-catalog.md`, `places.md` and `commit.txt` of main a359ea0 with the gate (9d712bf) |
+| `s-find-4/s-find-3-gate/` | `mixed-catalog.md`, `places.md` and `commit.txt` of s-find-3 with the gate (3427c25) |

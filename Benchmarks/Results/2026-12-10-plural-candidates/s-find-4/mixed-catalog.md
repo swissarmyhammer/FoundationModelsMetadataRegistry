@@ -121,12 +121,12 @@ Each cell is: mean reciprocal rank / part of the targets that are found / items 
 
 Each cell is: mean reciprocal rank / part of the targets in the first 5; then the wrong orders.
 
-| catalog | embedder | form | all other queries | all words of the text | typo | common word | two words of the text, the target has no long text | wrong orders |
-|---|---|---|---|---|---|---|---|---:|
-| one half of the items has a long text | no | main | 0.86 / 0.94 | 1.00 / 1.00 | 0.56 / 0.75 | 0.54 / 0.75 | 0.79 / 0.79 | 0 |
-| one half of the items has a long text | yes | main | 0.80 / 0.97 | 1.00 / 1.00 | 0.61 / 0.86 | 0.60 / 0.87 | 0.53 / 0.79 | 0 |
-| each item has a long text | no | main | 0.89 / 0.94 | 1.00 / 1.00 | 0.63 / 0.75 | 0.63 / 0.75 | - | 0 |
-| each item has a long text | yes | main | 0.92 / 1.00 | 1.00 / 1.00 | 0.77 / 0.97 | 0.77 / 1.00 | - | 0 |
+| catalog | embedder | form | all other queries | all words of the text | typo | common word | two words of the text, the target has no long text | wrong orders, two words of the text, the target has no long text | wrong orders |
+|---|---|---|---|---|---|---|---|---:|---:|
+| one half of the items has a long text | no | main | 0.86 / 0.94 | 1.00 / 1.00 | 0.56 / 0.75 | 0.54 / 0.75 | 0.79 / 0.79 | 0 | 0 |
+| one half of the items has a long text | yes | main | 0.80 / 0.97 | 1.00 / 1.00 | 0.61 / 0.86 | 0.60 / 0.87 | 0.53 / 0.79 | 0 | 0 |
+| each item has a long text | no | main | 0.89 / 0.94 | 1.00 / 1.00 | 0.63 / 0.75 | 0.63 / 0.75 | - | - | 0 |
+| each item has a long text | yes | main | 0.92 / 1.00 | 1.00 / 1.00 | 0.77 / 0.97 | 0.77 / 1.00 | - | - | 0 |
 
 ### The rule of main: the cases
 
