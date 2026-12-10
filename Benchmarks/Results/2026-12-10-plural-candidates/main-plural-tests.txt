@@ -1,0 +1,4 @@
+PluralQueryTests on main (diag/43pw642 bc39fd3, the test file added and not committed; /tmp/sah-build-remote swift test --filter PluralQueryTests):
+✘ Test thePluralOfAnIdWordPutsTheItemWithTheSingularFirst() recorded an issue at PluralQueryTests.swift:27:5: Expectation failed: try await Self.hits("commits").first?.id == "gitCommit"
+✘ Test thePluralOfAnIdWordFindsTheItemByItsID() recorded an issue at PluralQueryTests.swift:33:5: Expectation failed: hit?.matchedKeys.contains(SearchMetadata.Key.id) == true
+✘ Test run with 2 tests in 1 suite failed after 0.009 seconds with 2 issues.

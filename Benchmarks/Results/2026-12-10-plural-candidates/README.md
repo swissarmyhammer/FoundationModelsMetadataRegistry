@@ -1,0 +1,494 @@
+# Plural candidates (card 01M9EANVKNS5TMAX3QH43PW642, step 2)
+
+This folder has the measurement of three candidates for set A (the plural of an id word). Each
+candidate is a local branch from `diag/43pw642` (bc39fd3, main 66e631a). The rule in `Sources`
+of `diag/43pw642` stays the rule of main. Nothing is merged or pushed. A fourth candidate,
+s-find-2 (`cand/43pw642-s-find-2`, from s-find), has the corrections of a review of s-find; its
+files are in `s-find-2/`, and each table has its column.
+
+The baseline is `../2026-12-09-typo-and-common-word/main-after-review/` (the step 1 run of
+`diag/43pw642` gives the same table and the same places file:
+`../2026-12-09-plural-diagnosis/README.md`).
+
+## The source of each rule
+
+All candidates use the S stemmer of Harman: Harman, "How effective is suffixing?", JASIS 42(1),
+7-15, 1991 (the same rules are in Harman, "Automatic Indexing", NIST IR 4873, 1992, Table 3).
+It is one function, `SStem.stem` (`Sources/FoundationModelsMetadataRegistry/Catalog/SStem.swift`),
+with a test for each rule and each exception (`SStemTests`):
+
+1. A word that ends in "ies", but not "eies" or "aies": "ies" becomes "y".
+2. A word that ends in "es", but not "aes", "ees" or "oes": "es" becomes "e".
+3. A word that ends in "s", but not "us" or "ss": "s" is removed.
+
+Only the first rule whose ending the word has is used: a word with an exception of that rule
+does not change ("trees" stays, rule 3 does not apply). A word of fewer than three characters
+does not change: this limit is from the step 1 README, which gives NIST IR 4873 as its source.
+On s-find, s-lexical and s-both, `MainRuleCopy.sStem` (`BenchmarkSupport`) is a copy for
+`MixedCatalogBenchmark` (`MainRuleCopyTests.theStemIsTheSStem`). On s-find-2 there is no copy:
+`SStem` is `@_spi(Measurement)` public, and `MainRuleCopy` calls `SStem.stem`.
+
+| Name | Branch (commit) | Change |
+|---|---|---|
+| s-find | `cand/43pw642-s-find` (0ecc4cc) | `ShortTextMatch` also finds a short-text word that is the S-stem of a query word |
+| s-lexical | `cand/43pw642-s-lexical` (4116c47) | the index terms, the BM25 terms of the query and the rare-word test use the S-stem of each word |
+| s-both | `cand/43pw642-s-both` (660de88) | s-find and s-lexical |
+| s-find-2 | `cand/43pw642-s-find-2` (59136a3, from s-find) | s-find with the corrections of a review: a stem finds a text word only when it shares a trigram with the query word, and the Dice value of the words counts each text word one time |
+
+The common commit of the stemmer is 043e761 (on each branch; on s-lexical it is cherry-picked
+as a new commit).
+
+### s-find: a find by the S-stem counts as a find by an equal word
+
+On main, an equal word gives no special value: each find gives the Dice value of the trigrams.
+Thus "counts as an equal word" means three things:
+
+- The find needs no shared trigram (a stem of fewer than three letters, such as `it` of `its`,
+  has no trigram).
+- The rule "a text word inside the query word is not found" does not stop it.
+- When the query and the text share no trigram, the stem is a shared word in the Dice value of
+  the words.
+
+Why: the S stemmer makes the plural and the singular one index term, so for Harman they are one
+word. The stem is inside the query word only by the plural ending. Another word inside the
+query word stays not found: `commits` does not find `MIT` or `comm` (`ShortTextStemTests`).
+
+A stem can share no trigram with its query word (`fly` of `flies`). The stored trigrams of a text
+cannot find it, so the scorer looks for it as a term
+(`ShortTextMatch.wordsWithNoSharedTrigram`, which replaces `wordsWithNoTrigram`).
+`ShortTextStemTests.theSearchFindsAStemThatSharesNoTrigramWithTheQuery` tests this.
+
+`RetrievalScorerReferenceTests`: the reference calls `ShortTextMatch.score(of:)`, so it changes
+with s-find and needs no edit. `MainRuleCopy.isFound` and `MainRuleCopy.shortValue` change in the
+same way; `MainRuleCopyTests.theFindRuleIsTheRuleOfShortTextMatch` now expects that `commits`
+finds `commit` (it expected the opposite on main).
+
+### s-find-2: the corrections of the review of s-find
+
+A review of s-find found two defects in `ShortTextMatch` (and the same in `MainRuleCopy`):
+
+1. The Dice value of the words can be more than 1. `shared` counted the query words, and two
+   query words of one stem find one text word: "it its" and the text "it" gave 1.333. s-find-2
+   uses the shared words of the two sets of words (as main), so each text word counts one time
+   and the value is from 0 to 1 (`ShortTextStemTests.theValueOfTwoQueryWordsOfOneStemIsAtMostOne`).
+2. A find by the stem skipped the shared-trigram check and the rule "a text word inside the query
+   word is not found". A stem of one or two letters has no trigram and gave wrong finds: "ios"
+   found `IO` (1.0) and `fileIO`, "its" found `it` (1.0), "has" found `ha` (1.0). s-find-2: a
+   stem finds a text word only when the stem shares a trigram with the query word (the trigram is
+   the unit of the rule already; no new constant). `fly` of `flies` shares no trigram, so it is
+   not found now, and `ShortTextMatch.wordsWithNoTrigram` replaces `wordsWithNoSharedTrigram`
+   again (a stem that finds shares a trigram with the query, so the stored trigrams find it).
+   `ShortTextStemTests.aStemThatSharesNoTrigramWithItsQueryWordIsNotFound` tests the five cases;
+   "pastas" still finds `cookBoilPasta`.
+
+A stem that shares a trigram with its query word also shares a trigram with a text that has the
+stem as one word, so the value of that text is the trigram Dice value; the Dice value of the
+words reads only equal words. A named limit stays: the S stemmer reads only the ending of a
+word, so "news" finds `createNew` and "lens" finds `strLen` (an error of the stemmer itself,
+Harman). There is no list of words for it.
+
+### s-lexical: what it changes and what it costs
+
+- `PreparedFeatures` keeps the S-stem of each token (long text and short texts) as the term.
+  The length of a long text does not change.
+- `RetrievalScorer.queryTerms` and `rareWordIDs` use the S-stem of each query word.
+- `SearchPlan` (`IndexedTextTest`, the plain word of a filter): the term is now the stem of more
+  than one word, so the term alone does not prove the token. The test looks up the stem and then
+  ALWAYS reads the text. On main, a filter of one word did not read the text. This is a cost for
+  each filter word. `StemmedTermTests.aFilterWordIsStillAWholeToken` tests that `commit` does not
+  pass an item with only `commits`.
+- `CatalogFileFormat.version` is 4: a stored catalog of version 3 has other terms, so it is
+  dropped and built again one time.
+- `RetrievalScorerReferenceTests`: the reference uses the S-stem of each token for BM25 and the
+  rare-word test (the same change). `MainRuleCopy.order` uses the S-stem for BM25 and the rare-word
+  key; "has each word" (the wrong orders) still reads the whole tokens.
+- Index cost (`ScaleBenchmark`, 100,000 items, one run each, on this Mac under load):
+
+| Measurement | main (`diag/43pw642`) | s-lexical |
+|---|---:|---:|
+| build, embed and merge of the catalog (stub embedder) | 5332 ms | 9167 ms |
+| first snapshot after the build | 2583 ms | 144 ms |
+| resident memory after the build | 1598 MiB | 1260 MiB |
+| stored catalog | 666 MiB | 666 MiB |
+
+  The stored catalog is the same size to 1 MiB: the vectors (768 floats for each item) are most of
+  it. The times are one run each with a load average from 14 to 28 (other builds), and the two
+  runs do not agree in the same direction (build slower, snapshot faster), so they do not show a
+  cost. A stem is one call for each token at the build; the lexicon has fewer or the same distinct
+  terms. A firm time needs a quiet Mac.
+
+  The run did not finish: on BOTH branches, the first search of `ScaleBenchmark` (limit = catalog
+  size) ran more than 8 minutes at one core in `MetadataSearcher.Ranked.cursors(after:of:)`
+  (`MetadataSearcher+Query.swift:402`, `cursor(afterFirst:of:)` :415, `keys(of:)` :377; a
+  `sample` of the process). I stopped the two runs (my own tasks). On 2026-12-07 the slowest search
+  was 170.7 ms (`../2026-12-07-scale/README.md`). This is code of main, not of a candidate. It is
+  not examined here.
+
+## The answer
+
+| Gate | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---|---|---|
+| PrefixBenchmark: a cell worse than main-after-review | none | B3 in each of the 3 conditions | B3 in each of the 3 conditions | none |
+| PrefixBenchmark: a cell better | A1 and A2, each condition (6) | A1, each condition (3) | A1 and A2, each condition (6) | A1 and A2, each condition (6) |
+| MixedCatalogBenchmark, the rule of main (labeled catalog and cases) | the same in each cell | worse: "all words of the text" and wrong orders (each item has a long text, embedder); case wrong orders 1 → 2 | the same 3 cells worse | the same in each cell |
+| MixedCatalogBenchmark, the table "trigram alone, over the short fields" | worse in 1 cell: "two words of the text", row "(main)", MRR 0.79 → 0.78 | the same as main | worse in the same 1 cell | worse in the same 1 cell (the same report as s-find) |
+| Registry suite | pass (542 tests) | FAIL: `ShortAndLongTextTests.anItemWithNoLongTextIsNotBehindItemsInMoreLists` (541 tests, 1 issue) | FAIL: the same test (546 tests, 1 issue) | pass (543 tests) |
+| Benchmarks tests | pass (94) | pass (94) | pass (94) | pass (94) |
+| The new product test "commits" puts gitCommit first | fails | passes | passes | not run (not on the branch, as s-find) |
+| The new product test "pastas" finds cookBoilPasta by its id | passes | fails | passes | passes |
+
+**No candidate is better in some cells and worse in NONE.** Thus main stays.
+
+- s-lexical and s-both are rejected: they are worse in B3 and in the mixed catalog, and they fail an
+  existing product test.
+- s-find is worse in no cell of the PrefixBenchmark table and in no cell of the rule of main in the
+  mixed catalog. It is worse in one cell of the mixed catalog report: the table "When a short
+  field is found: trigram alone, over the short fields", column "two words of the text", row "as
+  before, and not a field inside the query word (main)": MRR 0.79 → 0.78 (items found 1.2 → 1.3).
+  That table ranks the short fields by the trigram signal alone, with no BM25, cosine or rare-word
+  key. The gate says "no regression in the mixed catalog", so this cell counts, and I do not
+  release it. A person decides if this table is part of the gate. If it is not, s-find (source:
+  the S stemmer of Harman, JASIS 42(1), 7-15, 1991) is better in 6 cells and worse in none.
+- s-find-2 has the same tables as s-find in each cell: the same PrefixBenchmark report (each of
+  the 2718 lines of `prefix-places.txt` has the same place) and the same `mixed-catalog.md`. The
+  probes of the benchmarks do not reach the two corrected cases (a stem that shares no trigram
+  with its query word, or a Dice value of the words above 1). Thus s-find-2 is worse in the same one cell of the trigram-alone
+  table, and it has the same two losses of a target place (`fsCopyFile` 3 → 4, `fsMoveFile`
+  2 → 3, below). It does not have the wrong finds of s-find ("ios" → `IO`, "its" → `it`, "has" →
+  `ha`), and its value of a short text stays from 0 to 1.
+
+### Why each cell is worse
+
+- s-find, the trigram-alone cell. That table is a diagnostic: it ranks the found short fields
+  by the raw trigram Dice value alone (`MixedCatalogBenchmark/main.swift`, the `Trigram.dice` of
+  each field that `Found.passes`), with no BM25, cosine, rare-word key or Dice value of the
+  words. The probe that moves is "list files" (target `fsListDirectory`, the two rarest words of
+  its long text): place 1 → 5. On main, the query already finds all 9 fs items through the
+  domain field `fileSystem` (the two words "file system" with no space are "filesystem", which
+  contains "files"), and `musicMakePlaylist` ("playlist" contains "list"); `fsListDirectory` is
+  first at 0.26, each other fs item has 0.24 from the domain field. With s-find, "files" also
+  finds the id word `file` (its S-stem) of `fsCopyFile`, `fsMoveFile`, `fsDeleteFile`,
+  `fsFindFile` and `financeFileTaxes`, and the Dice value of "list files" and these fields is
+  higher ("fs find file" 0.35, "fs copy file" and "fs move file" 0.33, "fs delete file" 0.30,
+  against "fs list directory" 0.26). These values are from a check of the rule by a script, not
+  from a program output of the benchmark. The probe of `musicMixTracks` ("mix tracks") is not a
+  change: it finds `healthTrackSleep` on main too ("track sleep" with no space is "tracksleep",
+  which contains "tracks"), at a lower value than the target.
+- s-find, the losses of a target in PrefixBenchmark. No cell is worse, but two places of one
+  target are (from `prefix-places.txt` against main-after-review): the query "files", target
+  `fsCopyFile`, place 3 → 4 (no prefix), and target `fsMoveFile`, place 2 → 3 (query prefix).
+  The cause is the same as above: "files" now finds the id word `file` of the other fs items.
+- s-lexical and s-both, B3: the query "gardening plants" (target `gardenWaterRoots`, "Water plants
+  deeply ...") goes from place 1 to place 2 in each condition, behind `gardenTestSoil` ("... before
+  you plant."). On main, "plants" is a rare word of one item and gives the key to the target only.
+  With the S-stem, "plants" and "plant" are one term, so `gardenTestSoil` gets the key too.
+- s-lexical and s-both, the registry test: the item `short` (name "release notes") must be in the
+  first 2 for the query "release notes". On main, "notes" is in no long text, so it is a rare word
+  and only `short` has the key. With the S-stem, "notes" is "note", which each long text has
+  ("a release note about ..."), so no word is rare, no item has the key, and items in more lists
+  are first.
+- s-lexical and s-both, the mixed catalog: one more wrong order ("each item has a long text",
+  embedder: an item with each word of the query is behind an item with fewer). The report does not
+  name the probe; I did not find it. The case table counts one more wrong order in the column
+  "embedder"; each place of the right item is the same.
+
+These are the costs of a stemmer on the lexical side: two forms that named different items become
+one term, so a rare plural loses its key (the lesson of the last card: a change that helps one set
+breaks another).
+
+### What s-find does not fix
+
+s-find does not act on cause 2 of step 1: `commits` (gitRebase has "commits" in its long text and
+the rare-word key; gitCommit is at place 2 in each condition), `files`, `changes`. Only the
+lexical side (s-lexical) fixes them, with the costs above. A2 `create a new branches` (query
+prefix) stays at place 2: the S-stem of "branches" is "branche", not "branch" (step 1).
+
+## The new product tests
+
+`PluralQueryTests` (a catalog of 5 items with the texts of the benchmark catalog, `.retrieval`, no
+embedder):
+
+| Test | main (`diag/43pw642`) | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---|---|---|---|
+| `thePluralOfAnIdWordPutsTheItemWithTheSingularFirst` ("commits" puts `gitCommit` first) | fails (gitRebase first) | fails | passes | passes | not run (not on the branch) |
+| `thePluralOfAnIdWordFindsTheItemByItsID` ("pastas" finds `cookBoilPasta` with the matched key `id`) | fails | passes | fails (found by BM25, not by the id) | passes | passes |
+
+On main the tests ran on `diag/43pw642` with the test file added and not committed
+(`/tmp/sah-build-remote swift test --filter PluralQueryTests`: 2 tests, 2 issues). Each branch
+commits only the tests that pass on it. Other new tests: `SStemTests` (each branch),
+`ShortTextStemTests` (s-find, s-both, s-find-2), `StemmedTermTests` (s-lexical, s-both).
+
+## Monotony and the reference
+
+- `EmbeddingMonotonyTests` pass on each candidate. No candidate changes the fusion.
+- `RetrievalScorerReferenceTests` pass on each candidate (bit for bit, the same tolerances as
+  main). s-find: the reference reads `ShortTextMatch`, with no edit. s-lexical and s-both: the
+  reference uses the S-stem for BM25 and the rare-word test, as the scorer. s-find-2: as s-find.
+- `MainRuleCopyTests.theCopyHasTheOrderOfTheRegistry` passes on each candidate, and each
+  `mixed-catalog.md` has "the same order for 367 of 367 queries" in each round.
+
+## The full tables
+
+Each cell is the search cell of the report: mean reciprocal rank / part of the targets in the first "Recall at" places. A cell in **bold** is worse than main-after-review (a lower MRR or a lower recall). The cosine column of each candidate is the same as main (the cosine does not change).
+
+### PrefixBenchmark: the search cell (MRR / recall)
+
+#### no prefix
+
+| Kind | Catalog | Queries | main | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | plain | 10 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 |
+| multiStep | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, paraphrase | plain | 10 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 |
+| typo, multiStep | plain | 10 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 |
+| common word, lexical | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| common word, paraphrase | plain | 20 | 0.628 / 1.00 | 0.628 / 1.00 | 0.628 / 1.00 | 0.628 / 1.00 | 0.628 / 1.00 |
+| common word, multiStep | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| A1 plural of an id word | plain | 96 | 0.826 / 0.92 | 0.983 / 1.00 | 0.970 / 1.00 | 1.000 / 1.00 | 0.983 / 1.00 |
+| A2 plural, lexical | plain | 10 | 0.950 / 1.00 | 1.000 / 1.00 | 0.950 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B1 domain value alone | domain value | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, lexical | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, paraphrase | domain value | 10 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 | 0.653 / 1.00 |
+| B2 domain catalog, multiStep | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B3 domain value and rare word | domain value | 62 | 1.000 / 1.00 | 1.000 / 1.00 | **0.992 / 1.00** | **0.992 / 1.00** | 1.000 / 1.00 |
+| C partial, lexical, cut 1 | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2 | plain | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1 | plain | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2 | plain | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4 | plain | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1 | plain | 58 | 0.974 / 1.00 | 0.974 / 1.00 | 0.974 / 1.00 | 0.974 / 1.00 | 0.974 / 1.00 |
+| C partial, name, cut 2 | plain | 47 | 0.968 / 1.00 | 0.968 / 1.00 | 0.968 / 1.00 | 0.968 / 1.00 | 0.968 / 1.00 |
+| C partial, name, cut 3 | plain | 24 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 |
+| C partial, name, cut 4 | plain | 13 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 |
+| C partial, name, cut 5 | plain | 11 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 |
+| C partial, name, cut 6 | plain | 6 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 |
+| C partial, name, cut 7 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 1, no long text | no long text | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2, no long text | no long text | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1, no long text | no long text | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2, no long text | no long text | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4, no long text | no long text | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1, no long text | no long text | 58 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 2, no long text | no long text | 47 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 3, no long text | no long text | 24 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 4, no long text | no long text | 13 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 5, no long text | no long text | 11 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 6, no long text | no long text | 6 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 7, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+
+#### query prefix
+
+| Kind | Catalog | Queries | main | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | plain | 10 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 |
+| multiStep | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, paraphrase | plain | 10 | 0.675 / 1.00 | 0.675 / 1.00 | 0.675 / 1.00 | 0.675 / 1.00 | 0.675 / 1.00 |
+| typo, multiStep | plain | 10 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 |
+| common word, lexical | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| common word, paraphrase | plain | 20 | 0.662 / 1.00 | 0.662 / 1.00 | 0.662 / 1.00 | 0.662 / 1.00 | 0.662 / 1.00 |
+| common word, multiStep | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| A1 plural of an id word | plain | 96 | 0.893 / 0.95 | 0.983 / 1.00 | 0.977 / 1.00 | 1.000 / 1.00 | 0.983 / 1.00 |
+| A2 plural, lexical | plain | 10 | 0.900 / 1.00 | 0.950 / 1.00 | 0.900 / 1.00 | 0.950 / 1.00 | 0.950 / 1.00 |
+| B1 domain value alone | domain value | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, lexical | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, paraphrase | domain value | 10 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 | 0.683 / 1.00 |
+| B2 domain catalog, multiStep | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B3 domain value and rare word | domain value | 62 | 1.000 / 1.00 | 1.000 / 1.00 | **0.992 / 1.00** | **0.992 / 1.00** | 1.000 / 1.00 |
+| C partial, lexical, cut 1 | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2 | plain | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1 | plain | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2 | plain | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4 | plain | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1 | plain | 58 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 2 | plain | 47 | 0.989 / 1.00 | 0.989 / 1.00 | 0.989 / 1.00 | 0.989 / 1.00 | 0.989 / 1.00 |
+| C partial, name, cut 3 | plain | 24 | 0.958 / 1.00 | 0.958 / 1.00 | 0.958 / 1.00 | 0.958 / 1.00 | 0.958 / 1.00 |
+| C partial, name, cut 4 | plain | 13 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 |
+| C partial, name, cut 5 | plain | 11 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 |
+| C partial, name, cut 6 | plain | 6 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 |
+| C partial, name, cut 7 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 1, no long text | no long text | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2, no long text | no long text | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1, no long text | no long text | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2, no long text | no long text | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4, no long text | no long text | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1, no long text | no long text | 58 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 2, no long text | no long text | 47 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 3, no long text | no long text | 24 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 4, no long text | no long text | 13 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 5, no long text | no long text | 11 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 6, no long text | no long text | 6 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 7, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+
+#### query prefix and document prefix
+
+| Kind | Catalog | Queries | main | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| paraphrase | plain | 10 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 |
+| multiStep | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, lexical | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| typo, paraphrase | plain | 10 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 |
+| typo, multiStep | plain | 10 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 | 1.000 / 0.95 |
+| common word, lexical | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| common word, paraphrase | plain | 20 | 0.650 / 1.00 | 0.650 / 1.00 | 0.650 / 1.00 | 0.650 / 1.00 | 0.650 / 1.00 |
+| common word, multiStep | plain | 20 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| A1 plural of an id word | plain | 96 | 0.887 / 0.95 | 0.983 / 1.00 | 0.970 / 1.00 | 1.000 / 1.00 | 0.983 / 1.00 |
+| A2 plural, lexical | plain | 10 | 0.950 / 1.00 | 1.000 / 1.00 | 0.950 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B1 domain value alone | domain value | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, lexical | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B2 domain catalog, paraphrase | domain value | 10 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 | 0.658 / 1.00 |
+| B2 domain catalog, multiStep | domain value | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| B3 domain value and rare word | domain value | 62 | 1.000 / 1.00 | 1.000 / 1.00 | **0.992 / 1.00** | **0.992 / 1.00** | 1.000 / 1.00 |
+| C partial, lexical, cut 1 | plain | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2 | plain | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1 | plain | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2 | plain | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3 | plain | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4 | plain | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1 | plain | 58 | 0.983 / 1.00 | 0.983 / 1.00 | 0.983 / 1.00 | 0.983 / 1.00 | 0.983 / 1.00 |
+| C partial, name, cut 2 | plain | 47 | 0.979 / 1.00 | 0.979 / 1.00 | 0.979 / 1.00 | 0.979 / 1.00 | 0.979 / 1.00 |
+| C partial, name, cut 3 | plain | 24 | 0.938 / 1.00 | 0.938 / 1.00 | 0.938 / 1.00 | 0.938 / 1.00 | 0.938 / 1.00 |
+| C partial, name, cut 4 | plain | 13 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 | 0.923 / 1.00 |
+| C partial, name, cut 5 | plain | 11 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 | 0.955 / 1.00 |
+| C partial, name, cut 6 | plain | 6 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 | 0.917 / 1.00 |
+| C partial, name, cut 7 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8 | plain | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9 | plain | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 1, no long text | no long text | 10 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 2, no long text | no long text | 8 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 4, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, lexical, cut 5, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 1, no long text | no long text | 9 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 2, no long text | no long text | 7 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 3, no long text | no long text | 5 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, multiStep, cut 4, no long text | no long text | 3 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 1, no long text | no long text | 58 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 2, no long text | no long text | 47 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 3, no long text | no long text | 24 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 4, no long text | no long text | 13 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 5, no long text | no long text | 11 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 6, no long text | no long text | 6 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 7, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 8, no long text | no long text | 2 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+| C partial, name, cut 9, no long text | no long text | 1 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 | 1.000 / 1.00 |
+
+### MixedCatalogBenchmark: the rule of main (the copy of each rule)
+
+#### The rule of main: the labeled catalog
+
+| catalog | embedder | column | main | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---|---:|---:|---:|---:|---:|
+| one half of the items has a long text | no | all other queries | 0.86 / 0.94 | 0.86 / 0.94 | 0.86 / 0.94 | 0.86 / 0.94 | 0.86 / 0.94 |
+| one half of the items has a long text | no | all words of the text | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| one half of the items has a long text | no | typo | 0.56 / 0.75 | 0.56 / 0.75 | 0.56 / 0.75 | 0.56 / 0.75 | 0.56 / 0.75 |
+| one half of the items has a long text | no | common word | 0.54 / 0.75 | 0.54 / 0.75 | 0.54 / 0.75 | 0.54 / 0.75 | 0.54 / 0.75 |
+| one half of the items has a long text | no | wrong orders | 0 | 0 | 0 | 0 | 0 |
+| one half of the items has a long text | yes | all other queries | 0.80 / 0.97 | 0.80 / 0.97 | 0.80 / 0.97 | 0.80 / 0.97 | 0.80 / 0.97 |
+| one half of the items has a long text | yes | all words of the text | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| one half of the items has a long text | yes | typo | 0.61 / 0.86 | 0.61 / 0.86 | 0.61 / 0.86 | 0.61 / 0.86 | 0.61 / 0.86 |
+| one half of the items has a long text | yes | common word | 0.60 / 0.87 | 0.60 / 0.87 | 0.60 / 0.87 | 0.60 / 0.87 | 0.60 / 0.87 |
+| one half of the items has a long text | yes | wrong orders | 0 | 0 | 0 | 0 | 0 |
+| each item has a long text | no | all other queries | 0.89 / 0.94 | 0.89 / 0.94 | 0.89 / 0.94 | 0.89 / 0.94 | 0.89 / 0.94 |
+| each item has a long text | no | all words of the text | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| each item has a long text | no | typo | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 |
+| each item has a long text | no | common word | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 | 0.63 / 0.75 |
+| each item has a long text | no | wrong orders | 0 | 0 | 0 | 0 | 0 |
+| each item has a long text | yes | all other queries | 0.92 / 1.00 | 0.92 / 1.00 | 0.92 / 1.00 | 0.92 / 1.00 | 0.92 / 1.00 |
+| each item has a long text | yes | all words of the text | 1.00 / 1.00 | 1.00 / 1.00 | **0.99 / 1.00** | **0.99 / 1.00** | 1.00 / 1.00 |
+| each item has a long text | yes | typo | 0.77 / 0.97 | 0.77 / 0.97 | 0.77 / 0.97 | 0.77 / 0.97 | 0.77 / 0.97 |
+| each item has a long text | yes | common word | 0.77 / 1.00 | 0.77 / 1.00 | 0.77 / 1.00 | 0.77 / 1.00 | 0.77 / 1.00 |
+| each item has a long text | yes | wrong orders | 0 | 0 | **1** | **1** | 0 |
+
+#### The rule of main: the cases
+
+| case | query | right item | main (no embedder / embedder) | s-find | s-lexical | s-both | s-find-2 |
+|---|---|---|---|---|---|---|---|
+| Rules | `main branch` | user:no-push | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 |
+| Rules | `main` | user:no-push | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 |
+| Skills | `commit` | commit | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 | 1 / 1; 1 / 2 |
+| Multitool | `environment variable` | environment.variables | 1 / 3; 1 / 21 | 1 / 3; 1 / 21 | 1 / 3; 1 / 21 | 1 / 3; 1 / 21 | 1 / 3; 1 / 21 |
+| Multitool | `operating system` | environment.os | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 |
+| Multitool | `current date` | environment.now | 3 (git.branches) / 8; 1 / 21 | 3 (git.branches) / 8; 1 / 21 | 3 (git.branches) / 8; 1 / 21 | 3 (git.branches) / 8; 1 / 21 | 3 (git.branches) / 8; 1 / 21 |
+| Multitool | `what time is it` | environment.now | 2 (files.read) / 21; 2 (files.read) / 21 | 2 (files.read) / 21; 2 (files.read) / 21 | 2 (files.read) / 21; 2 (files.read) / 21 | 2 (files.read) / 21; 2 (files.read) / 21 | 2 (files.read) / 21; 2 (files.read) / 21 |
+| Multitool | `diff` | git.diff | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 |
+| Multitool | `blame` | git.blame | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 | 1 / 1; 1 / 21 |
+| Multitool | `branch` | git.branches | 1 / 7; 1 / 21 | 1 / 7; 1 / 21 | 1 / 7; 1 / 21 | 1 / 7; 1 / 21 | 1 / 7; 1 / 21 |
+| Multitool | `what is the date today` | environment.now | 2 (files.edit) / 21; 2 (files.edit) / 21 | 2 (files.edit) / 21; 2 (files.edit) / 21 | 2 (files.edit) / 21; 2 (files.edit) / 21 | 2 (files.edit) / 21; 2 (files.edit) / 21 | 2 (files.edit) / 21; 2 (files.edit) / 21 |
+| Multitool | `which operating system is this` | environment.os | 1 / 19; 1 / 21 | 1 / 19; 1 / 21 | 1 / 19; 1 / 21 | 1 / 19; 1 / 21 | 1 / 19; 1 / 21 |
+| Multitool | `show the current branch` | git.branches | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 |
+| Multitool | `who changed this line` | git.blame | 2 (git.changes) / 13; 2 (git.changes) / 21 | 2 (git.changes) / 13; 2 (git.changes) / 21 | 2 (git.changes) / 16; 2 (git.changes) / 21 | 2 (git.changes) / 16; 2 (git.changes) / 21 | 2 (git.changes) / 13; 2 (git.changes) / 21 |
+| Multitool | `list the files in a folder` | files.list | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 |
+| Multitool | `delete a file` | files.delete | 1 / 20; 1 / 21 | 1 / 20; 1 / 21 | 1 / 20; 1 / 21 | 1 / 20; 1 / 21 | 1 / 20; 1 / 21 |
+| Multitool | `search for text in files` | files.grep | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 |
+| Multitool | `write text to a file` | files.write | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 | 1 / 21; 1 / 21 |
+| all | mean reciprocal rank |  | 0.88; 0.92 | 0.88; 0.92 | 0.88; 0.92 | 0.88; 0.92 | 0.88; 0.92 |
+| all | wrong orders |  | 1; 1 | 1; 1 | **1; 2** | **1; 2** | 1; 1 |
+
+
+## Commands
+
+```sh
+# Each candidate, from the registry folder (a worktree folder named FoundationModelsMetadataRegistry):
+git checkout cand/43pw642-<candidate>
+SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test
+/tmp/sah-build-remote swift test --package-path Benchmarks
+/tmp/sah-build swift run -c release --package-path Benchmarks PrefixBenchmark \
+  --output <candidate> --signals bm25,trigram,cosine 2> prefix.log
+grep " | search " prefix.log > <candidate>/prefix-places.txt
+/tmp/sah-build swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+  --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml > <candidate>/mixed-catalog.md
+# The cost of s-lexical (stopped after the line "stored catalog", see above):
+/tmp/sah-build swift run -c release --package-path Benchmarks ScaleBenchmark <folder>
+```
+
+The embedder is `erjigit17/embeddinggemma-300m-ane-coreml` from the local cache (no download).
+Each candidate ran with the benchmark code of its branch (the benchmark code of `diag/43pw642`,
+with the change of `MainRuleCopy` of the candidate). Each test suite ran one time.
+
+s-find-2 ran with the same commands, with these differences: the Benchmarks tests ran with the
+same `SWIFT_BACKTRACE` value as the registry suite, and the place lines of PrefixBenchmark were
+on its standard output (not the standard error), so `prefix-places.txt` is the `grep` of the
+standard output. Its `prefix-places.txt` has 2718 lines, as main.
+
+## Files
+
+| File | Content |
+|---|---|
+| `<candidate>/prefix-report.md`, `prefix-report.json` | the full PrefixBenchmark table of the candidate |
+| `<candidate>/prefix-places.txt` | the log lines with a place (2718 lines, as main) |
+| `<candidate>/mixed-catalog.md` | the MixedCatalogBenchmark report, with the copy of the rule of the candidate |
+| `<candidate>/test-summary.txt` | the result line of the registry suite and of the Benchmarks tests |
+| `<candidate>/commit.txt` | the commit of the run |
+| `main-plural-tests.txt` | the result of `PluralQueryTests` on main |
