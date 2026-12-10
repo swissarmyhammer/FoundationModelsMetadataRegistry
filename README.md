@@ -134,7 +134,9 @@ let old = try await messages.search(query: archived, limit: 10, snippetLength: n
   parents with `parents:` and `update(parents:removing:)`. It is not stored, so give it at
   each start.
 - `SearchQuery.syntaxSummary` is the text for the query parameter of a tool, and
-  `SearchQuery.syntaxGuide` is the full guide. Do not write your own description.
+  `SearchQuery.syntaxGuide` is the full guide. `SearchQuery.syntaxText(keys:dateKeys:)` is
+  the text for the `filter` of one list, limited to the keys of its items. Do not write your
+  own description.
 - A result is an order with no score. Do not make a threshold of your own.
 
 ## Large catalogs, updates and persistence

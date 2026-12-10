@@ -39,6 +39,12 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchableMetadata.searchMetadata`: the metadata and the cross references of an item.
 - `SearchQuery(parsing:timeZone:)`: the one parser. `SearchQuery.syntaxSummary` and
   `SearchQuery.syntaxGuide` are the texts of the syntax for a tool.
+- `SearchQuery.syntaxText(keys:dateKeys:)`: the text of the syntax for the `filter` of one
+  list. It names only the terms that the items of the list can match: the general forms, `^<id>`,
+  and the forms of `tags`, `created` and `updated` when the keys contain them. It never names
+  `@<moniker or id>`. It has the date rule only when there is a date key. The text is the same
+  as the text of `CatalogListFilter.syntaxText(keys:dateKeys:)` of FoundationModelsMultitool
+  (commit 64d7618d), so that package can remove its copy.
 - `search(query:filter:limit:snippetLength:cursor:visible:)` and
   `searchGroups(query:filter:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
