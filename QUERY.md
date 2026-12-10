@@ -8,7 +8,7 @@ The decisions here are from the user, 2026-12-06. The contract of the tools and 
 
 State: `SearchQuery(parsing:timeZone:)` reads this syntax, and `MetadataSearcher.search(query:filter:limit:snippetLength:cursor:visible:)` applies it.
 
-The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, `SearchQuery.syntaxGuide` for the full guide, and `SearchQuery.syntaxText(keys:dateKeys:)` for the `filter` of one list, with only the terms of the keys of its items. The two come from one list of forms and rules. A test compares that list with the tables and the rules of this document, and parses an example of each form.
+The description of a tool takes the syntax from the code, and does not write its own text: `SearchQuery.syntaxSummary` for the query parameter, `SearchQuery.syntaxGuide` for the full guide, and `SearchQuery.syntaxText(keys:dateKeys:)` for the `filter` of one list, with only the terms of the keys of its items. Each text comes from one set of forms and rules. A test compares that set with the tables and the rules of this document, and parses an example of each form.
 
 ## The metadata of an item
 

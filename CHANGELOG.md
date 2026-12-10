@@ -42,9 +42,11 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `SearchQuery.syntaxText(keys:dateKeys:)`: the text of the syntax for the `filter` of one
   list. It names only the terms that the items of the list can match: the general forms, `^<id>`,
   and the forms of `tags`, `created` and `updated` when the keys contain them. It never names
-  `@<moniker or id>`. It has the date rule only when there is a date key. The text is the same
-  as the text of `CatalogListFilter.syntaxText(keys:dateKeys:)` of FoundationModelsMultitool
-  (commit 64d7618d), so that package can remove its copy.
+  `@<moniker or id>`. With no key, it has no part "Keys". It has the date rule when `dateKeys`
+  is not empty, or when the forms of `created` or `updated` are in the text (also for a key in
+  `keys`). For each other input, the text is the same as the text of
+  `CatalogListFilter.syntaxText(keys:dateKeys:)` of FoundationModelsMultitool (commit 64d7618d),
+  so that package can remove its copy. The two rules above are a decision of that package.
 - `search(query:filter:limit:snippetLength:cursor:visible:)` and
   `searchGroups(query:filter:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.

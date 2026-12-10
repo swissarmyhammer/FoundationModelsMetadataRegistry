@@ -7,7 +7,10 @@ import Testing
 ///
 /// Each expected text is the output of `CatalogListFilter.syntaxText(keys:dateKeys:)`
 /// of FoundationModelsMultitool at commit 64d7618d for the same input. That
-/// package removes its copy when the two texts are the same.
+/// package removes its copy when the two texts are the same. Two cases are a
+/// decision of Multitool (2026-12-10), and their expected texts are written
+/// here: a list with no key has no part "Keys", and a date key in `keys` gives
+/// the date rule.
 struct SearchQuerySyntaxTextTests {
   typealias Parsed = SearchQueryTests
 
@@ -42,12 +45,22 @@ struct SearchQuerySyntaxTextTests {
     #expect(SearchQuery.syntaxText(keys: ["name"], dateKeys: ["created", "updated"]) == expected)
   }
 
-  /// The text of a list with no key: the general forms and the id only.
+  /// The text of a list with no key: the general forms and the id only, and
+  /// no part "Keys" (a decision of Multitool).
   @Test
-  func aListWithNoKeyHasTheGeneralFormsAndTheId() {
+  func aListWithNoKeyHasNoKeysPart() {
     let expected =
-      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`. Keys: . Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and"."#
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and"."#
     #expect(SearchQuery.syntaxText(keys: []) == expected)
+  }
+
+  /// A date key of the syntax in `keys`, and not in `dateKeys`, gives its
+  /// date forms and the date rule (a decision of Multitool).
+  @Test
+  func aDateKeyOfTheSyntaxInTheKeysHasTheDateRule() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `updated:<date>`, `after:<date>`, `before:<date>`. Keys: `updated`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD."#
+    #expect(SearchQuery.syntaxText(keys: ["updated"]) == expected)
   }
 
   /// A date key with no term of its own gives the date rule and no date term.
@@ -56,6 +69,42 @@ struct SearchQuerySyntaxTextTests {
     let expected =
       #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `#<tag>`. Keys: `tags`, `sentAt`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD. In a tag, letter case does not count, and a space, - and _ are the same."#
     #expect(SearchQuery.syntaxText(keys: ["tags"], dateKeys: ["sentAt"]) == expected)
+  }
+
+  /// The text of a list with only a date key.
+  @Test
+  func aListWithOnlyADateKeyHasTheDateTermsAndTheDateRule() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `updated:<date>`, `after:<date>`, `before:<date>`. Keys: `updated`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD."#
+    #expect(SearchQuery.syntaxText(keys: [], dateKeys: ["updated"]) == expected)
+  }
+
+  /// A key two times gives its forms one time, and the list of the keys as
+  /// it is.
+  @Test
+  func aKeyTwoTimesGivesItsFormsOneTime() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `#<tag>`. Keys: `tags`, `tags`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". In a tag, letter case does not count, and a space, - and _ are the same."#
+    #expect(SearchQuery.syntaxText(keys: ["tags", "tags"]) == expected)
+  }
+
+  /// The forms come in the order of the table of the keys, and not in the
+  /// order of the input: the forms of `created` before the forms of
+  /// `updated`. The list of the keys keeps the order of the input.
+  @Test
+  func theFormsFollowTheOrderOfTheTableAndNotOfTheInput() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`, `created:<date>`, `updated:<date>`, `after:<date>`, `before:<date>`. Keys: `updated`, `created`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD."#
+    #expect(SearchQuery.syntaxText(keys: [], dateKeys: ["updated", "created"]) == expected)
+  }
+
+  /// A list whose keys have no forms of their own has the general forms and
+  /// the id only, and names its keys.
+  @Test
+  func keysWithNoFormsOfTheirOwnGiveTheGeneralFormsAndTheId() {
+    let expected =
+      #"Terms: `word`, `"two words"`, `<key>:<value>`, `is:<key>`, `not:<key>`, `^<id>`. Keys: `name`, `files`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and"."#
+    #expect(SearchQuery.syntaxText(keys: ["name", "files"]) == expected)
   }
 
   /// The summary of the syntax keeps its text when its rules become parts

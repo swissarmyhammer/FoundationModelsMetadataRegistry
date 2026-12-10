@@ -66,18 +66,27 @@ extension SearchQuery {
   /// "The rules" of `QUERY.md`, in short.
   static let tagRule = "In a tag, letter case does not count, and a space, - and _ are the same."
 
+  /// The rules of ``syntaxSummary``, in their order. A text of the syntax
+  /// that has a part of these rules keeps this order.
+  static let syntaxSummaryRules = [spaceRule, dateRule, tagRule]
+
   /// The forms of each key that has forms of its own, with the rule of its
   /// values. The order of the rows is the order of `SearchMetadata.Key`, and
-  /// the form `<key>:<date>` of a key comes before its ranges. A test parses
-  /// each form and finds its key.
+  /// the form `<key>:<date>` of a key comes before its ranges. The rule of a
+  /// date key is the date rule. A test parses each form and finds its key.
   static let syntaxKeyForms = [
     KeySyntax(key: SearchMetadata.Key.tags, forms: [tagForm], rule: tagRule),
-    KeySyntax(key: SearchMetadata.Key.created, forms: [createdForm], rule: nil),
-    KeySyntax(key: SearchMetadata.Key.updated, forms: [updatedForm, afterForm, beforeForm], rule: nil),
+    KeySyntax(key: SearchMetadata.Key.created, forms: [createdForm], rule: dateRule),
+    KeySyntax(key: SearchMetadata.Key.updated, forms: [updatedForm, afterForm, beforeForm], rule: dateRule),
   ]
 
   /// The forms of ``syntaxTerms`` that name no key of their own, in the
   /// order of the table: each list can match them.
+  ///
+  /// A general form is each form of ``syntaxTerms`` that is not a key form
+  /// (the id, the cross reference and the forms of ``syntaxKeyForms``). So
+  /// each new form that names a key needs a row in ``syntaxKeyForms``: with
+  /// no row, ``syntaxText(keys:dateKeys:)`` names it for each list.
   static let syntaxGeneralForms: [String] = {
     let keyForms = Set([idForm, referenceForm] + syntaxKeyForms.flatMap(\.forms))
     return syntaxTerms.flatMap(\.forms).filter { !keyForms.contains($0) }
@@ -93,7 +102,7 @@ extension SearchQuery {
   /// ```
   public static let syntaxSummary =
     "The query. Terms: \(code(of: syntaxTerms)). Operators: \(code(of: syntaxOperators)). "
-    + [spaceRule, dateRule, tagRule].joined(separator: " ")
+    + syntaxSummaryRules.joined(separator: " ")
 
   /// The text of the syntax for the `filter` of one list, limited to the keys
   /// of the items of that list. So the text names only the terms that an item
@@ -103,9 +112,15 @@ extension SearchQuery {
   /// item has an id), and the forms of each key that the keys contain and
   /// that has forms of its own: `tags`, `created` and `updated`. It then has
   /// the list of the keys, the operators, and the rules of ``syntaxSummary``.
-  /// It has the date rule only when there is a date key, and the tag rule
-  /// only when the keys contain `tags`. It never has the form of a cross
-  /// reference, because a cross reference is not a key.
+  /// It never has the form of a cross reference, because a cross reference
+  /// is not a key.
+  ///
+  /// - With no key (`keys` and `dateKeys` are both empty), the text has no
+  ///   part "Keys".
+  /// - The text has the date rule when `dateKeys` is not empty, or when the
+  ///   forms of `created` or `updated` are in the text (also for a key in
+  ///   `keys`).
+  /// - The text has the tag rule only when the keys contain `tags`.
   ///
   /// ```swift
   /// let text = SearchQuery.syntaxText(keys: ["tags", "name"], dateKeys: ["updated"])
@@ -119,8 +134,10 @@ extension SearchQuery {
     let allKeys = keys + dateKeys
     let rows = syntaxKeyForms.filter { allKeys.contains($0.key) }
     let terms = syntaxGeneralForms + [idForm] + rows.flatMap(\.forms)
-    let rules = [spaceRule] + (dateKeys.isEmpty ? [] : [dateRule]) + rows.compactMap(\.rule)
-    return "Terms: \(code(of: terms)). Keys: \(code(of: allKeys)). "
+    let usedRules = Set([spaceRule] + (dateKeys.isEmpty ? [] : [dateRule]) + rows.compactMap(\.rule))
+    let rules = syntaxSummaryRules.filter(usedRules.contains)
+    let keysPart = allKeys.isEmpty ? "" : "Keys: \(code(of: allKeys)). "
+    return "Terms: \(code(of: terms)). " + keysPart
       + "Operators: \(code(of: syntaxOperators)). " + rules.joined(separator: " ")
   }
 
