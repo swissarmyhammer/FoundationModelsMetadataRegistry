@@ -1,23 +1,31 @@
 /// The S stemmer of Harman: it changes an English plural into its singular.
 ///
-/// Source: Harman, "How effective is suffixing?", JASIS 42(1), 7-15, 1991. The
-/// same rules are in Harman, "Automatic Indexing", NIST IR 4873, 1992, Table 3:
+/// Source of the rules: Harman, "How effective is suffixing?", JASIS 42(1),
+/// 7-15, 1991. Lucene has the same stemmer in
+/// `org.apache.lucene.analysis.en.EnglishMinimalStemmer`, and its class doc
+/// names this paper.
 ///
 /// 1. A word that ends in "ies", but not "eies" or "aies": "ies" becomes "y".
 /// 2. A word that ends in "es", but not "aes", "ees" or "oes": "es" becomes "e".
 /// 3. A word that ends in "s", but not "us" or "ss": "s" is removed.
 ///
-/// Only the first rule whose ending the word has is used: a word with an
-/// exception of that rule does not change ("cherries" becomes "cherry"; "does"
-/// ends in "oes" and stays). A word of fewer than three characters does not
-/// change (NIST IR 4873, as card 01M9EANVKNS5TMAX3QH43PW642
-/// step 1 gives it).
+/// Only the first rule whose ending the word has is used. Rule 1 changes
+/// "cherries" into "cherry". "does" has the ending of rule 2 and its exception
+/// "oes". Thus "does" does not change, and rule 3 does not apply to it.
+///
+/// A word of fewer than three characters does not change. The source of this
+/// guard is Lucene `EnglishMinimalStemmer.stem`: `if (len < 3 || ...) return len`.
+/// Lucene also uses rule 1 only on a word of more than three characters
+/// (`len > 3`). This code does not have that second guard. Thus it changes the
+/// word "ies" into "y", and Lucene keeps "ies". Each other word gets the stem
+/// that Lucene gives.
 ///
 /// It is `@_spi(Measurement)` so that the copy of the `.retrieval` rule in the
 /// benchmarks (`MainRuleCopy`) calls this stemmer and has no copy of it.
 @_spi(Measurement)
 public enum SStem {
-  /// The fewest characters of a word that the rules change (NIST IR 4873).
+  /// The fewest characters of a word that the rules change (Lucene
+  /// `EnglishMinimalStemmer`, the guard `len < 3`).
   static let shortestWord = 3
 
   /// The S-stem of a word.

@@ -32,10 +32,18 @@ struct MainRuleCopyTests {
     #expect(MainRuleCopy.shortValue(query: "ios", text: "fileIO") == 0)
   }
 
-  /// The Dice coefficient of the words counts each text word one time, so the
-  /// value of two query words of one stem is not more than 1.
-  @Test func theValueOfTwoQueryWordsOfOneStemIsAtMostOne() {
+  /// Two query words and one text word with no shared trigram: the Dice
+  /// coefficient of the words counts each text word one time, so the value is not
+  /// more than 1 (`ShortTextStemTests`).
+  @Test func theWordDiceValueOfTwoQueryWordsAndOneTextWordIsAtMostOne() {
     #expect((0...1).contains(MainRuleCopy.shortValue(query: "it its", text: "it")))
+  }
+
+  /// Two query words with one stem (`query` of `queries` and of `querys`): only the
+  /// stem finds the text `query`, and its value is more than 0 and not more than 1.
+  @Test func twoQueryWordsWithOneStemFindATextWordWithAValueOfAtMostOne() {
+    let value = MainRuleCopy.shortValue(query: "queries querys", text: "query")
+    #expect(value > 0 && value <= 1)
   }
 
   /// The vectors of `LetterEmbedder` for the long texts and the queries.

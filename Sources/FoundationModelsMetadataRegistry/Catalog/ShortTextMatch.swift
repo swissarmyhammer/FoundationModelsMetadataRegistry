@@ -1,40 +1,54 @@
 /// When a short text is found by a query, and its value in the trigram list.
 ///
-/// A short text is found when, for one word of the query, a word of the text (or
-/// two words of the text with no space between them):
+/// A short text is found when one of its words matches one word of the query.
+/// Two words of the text with no space between them also count as one word. A
+/// text word matches a query word when the text word:
 ///
-/// - is the query word, or
-/// - is the S-stem of the query word (`SStem`): the singular of a plural, so
-///   `pastas` finds `cookBoilPasta` and `commits` finds `gitCommit`, or
-/// - contains the query word: the query word is also its start, or
-/// - is one edit from the query word: one letter that is absent, added or wrong,
-///   or two letters that change places. A word of the text that is inside the
-///   query word is not found, so the value `MIT` is not found by `commit`.
+/// - is the query word;
+/// - is the S-stem of the query word (`SStem`);
+/// - contains the query word, at its start or at another place; or
+/// - is one edit from the query word.
+///
+/// One edit is one letter that is absent, added or wrong, or two letters that
+/// change places. A text word that is inside the query word is not found. Thus
+/// the value `MIT` is not found by `commit`.
 ///
 /// For the second, the third and the fourth rule, the two words must share a
-/// trigram. The source of the stem is the S stemmer of Harman, which makes the
-/// plural and the singular one index term. The stem is inside the query word only
-/// by the plural ending, so the rule "inside the query word" does not stop it,
-/// and `commits` still does not find `MIT`. A stem that shares no trigram with
-/// its query word is not found: a stem of fewer than three letters has no
-/// trigram, so `ios` does not find `IO` or `fileIO`, and `its` does not find
-/// `it`; `fly` shares no trigram with `flies`. The source of the one edit is
-/// Damerau, "A technique for computer detection and correction of spelling
-/// errors", CACM 7(3), 1964: the method assumes that a misspelled word has at
-/// most one such error.
+/// trigram.
 ///
-/// Limit, an error of the S stemmer itself (Harman): its rules read only the
-/// ending of a word, so they also remove the "s" of a word that is not a plural.
-/// Thus `news` finds `createNew` and `lens` finds `strLen`. This rule keeps that
-/// error and adds no list of words.
+/// The source of the stem is the S stemmer of Harman. It makes the plural and the
+/// singular one index term. Thus `pastas` finds `cookBoilPasta`, and `commits`
+/// finds `gitCommit`. The stem is inside the query word only by the plural
+/// ending. Thus the rule "inside the query word" does not stop it. `commits`
+/// still does not find `MIT`.
+///
+/// A stem that shares no trigram with its query word is not found. A stem of
+/// fewer than three letters has no trigram. Thus `ios` does not find `IO` or
+/// `fileIO`, and `its` does not find `it`. Also, `fly` shares no trigram with
+/// `flies`.
+///
+/// Limits: the S-stem is not always the singular of a plural. These are errors
+/// of the S stemmer itself (Harman). This rule keeps them and adds no list of
+/// words.
+///
+/// - The rules read only the ending of a word. Thus they also remove the "s" of a
+///   word that is not a plural: `news` finds `createNew`, and `lens` finds
+///   `strLen`.
+/// - Rule 2 keeps the "e" of "es". Thus the stem of `boxes` is `boxe`, and the
+///   stem of `branches` is `branche`. `boxes` does not find `box`, and `branches`
+///   does not find `branch`.
+///
+/// The source of the one edit is Damerau, "A technique for computer detection
+/// and correction of spelling errors", CACM 7(3), 1964. The method assumes that
+/// a misspelled word has at most one such error.
 ///
 /// The value of a found text is the Dice coefficient of the trigrams of the query
 /// and of the text. A text with the stem as one word shares a trigram with the
 /// query, so it has this value. A text of fewer than three letters has no
-/// trigram: it is found only by an equal word. When the query and the text share
-/// no trigram, the value is the Dice coefficient of the words: the shared words
-/// are the words that are in the two sets of words, so each word of the text
-/// counts one time and the value is from 0 to 1.
+/// trigram: only an equal word finds it. When the query and the text share no
+/// trigram, the value is the Dice coefficient of the words. The shared words are
+/// the words that are in the two sets of words. Thus each word of the text counts
+/// one time, and the value is from 0 to 1.
 struct ShortTextMatch: Sendable {
   /// The distinct words of the query, with the S-stem that finds a text word (or
   /// `nil`, see `findingStem(of:trigrams:)`) and the trigrams.

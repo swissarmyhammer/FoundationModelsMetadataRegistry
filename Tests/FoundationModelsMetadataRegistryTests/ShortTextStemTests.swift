@@ -28,10 +28,47 @@ import Testing
     #expect(ShortTextMatch(query: query).score(of: text) == 0)
   }
 
-  /// Two query words of one stem and one text word: the Dice coefficient of the
-  /// words counts each text word one time, so the value is not more than 1.
-  @Test func theValueOfTwoQueryWordsOfOneStemIsAtMostOne() {
+  /// Two query words and one text word with no shared trigram: the Dice
+  /// coefficient of the words counts each text word one time. Thus the value is
+  /// not more than 1. The stem `it` of `its` has no trigram, so it finds nothing.
+  @Test func theWordDiceValueOfTwoQueryWordsAndOneTextWordIsAtMostOne() {
     #expect((0...1).contains(ShortTextMatch(query: "it its").score(of: "it")))
+  }
+
+  /// Two query words with one stem (`query` of `queries` and of `querys`) and the
+  /// text `query`: only the stem finds the text. The value is the trigram Dice
+  /// value, so it is more than 0 and not more than 1.
+  @Test func twoQueryWordsWithOneStemFindATextWordWithAValueOfAtMostOne() {
+    let value = ShortTextMatch(query: "queries querys").score(of: "query")
+    #expect(value > 0 && value <= 1)
+  }
+
+  /// A limit of the S stemmer: it reads only the ending of a word, so it also
+  /// removes the "s" of a word that is not a plural.
+  @Test(arguments: [("news", "createNew"), ("lens", "strLen")])
+  func aWordThatEndsInSFindsTheWordWithNoS(query: String, text: String) {
+    #expect(ShortTextMatch(query: query).score(of: text) > 0)
+  }
+
+  /// A limit of the S stemmer: rule 2 keeps the "e" of "es", so the stem of
+  /// `boxes` is `boxe` and the stem of `branches` is `branche`.
+  @Test(arguments: [("boxes", "box"), ("branches", "branch")])
+  func aPluralInEsDoesNotFindItsSingular(query: String, text: String) {
+    #expect(ShortTextMatch(query: query).score(of: text) == 0)
+  }
+
+  /// A stem find does not lower the item that gets it: it can only raise its
+  /// short value. Two items have the same block; only `cookBoilPasta` has the
+  /// stem `pasta` of the query word `pastas`. The other item is first in the
+  /// catalog and first by its id, so a tie puts it first.
+  @Test func anItemWithAStemFindIsNotBelowAnEqualItemWithNoFind() async throws {
+    let block = "Boil pastas in salted water."
+    let searcher = MetadataSearcher(
+      items: [QueryItem("cookBoilBeans", block), QueryItem("cookBoilPasta", block)],
+      mode: .retrieval, onDiagnostic: { _ in })
+    let ids = try await searcher.search(query: .gmt("pastas"), limit: 10, snippetLength: nil)
+      .hits.map(\.id)
+    #expect(ids.prefix(1) == ["cookBoilPasta"], "order: \(ids)")
   }
 
   /// The search does not find `fly` for `flies`: the stem shares no trigram with
