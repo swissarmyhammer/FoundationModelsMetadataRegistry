@@ -1,0 +1,1 @@
+load before the first timed run: 11:28  up 4 days,  5:46, 3 users, load averages: 4.90 9.30 14.58

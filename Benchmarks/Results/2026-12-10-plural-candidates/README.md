@@ -413,8 +413,8 @@ for "files". Each fs item has only the stem find (`file`), and the Dice value or
 each condition (its MRR reads the best target of the query). Of the 2718 place lines, 65 move (set A
 queries only): 63 to a better place, and the 2 lines above to a worse place.
 
-The cost (`ScaleBenchmark`) is not measured: the coordinator asked to measure it after card
-q9mpt0d merges.
+The cost (`ScaleBenchmark`) is in "s-find-4: the cost" below, after the rebase onto main 6d46310
+(card q9mpt0d).
 
 ### s-find-4 after the rebase onto main 6d46310 (card q9mpt0d)
 
@@ -457,6 +457,61 @@ The cell check, on m3u1 (`s-find-4/after-rebase/`). main 6d46310 is d714908: the
   `mixed-catalog.md` and the same `places.md`.
 - s-find-4 against main 6d46310: only the cells A1 and A2 differ, each one better, as in the table
   of s-find-4 above.
+
+### s-find-4: the cost (ScaleBenchmark), against main 6d46310
+
+One exclusive sitting on m5u1 (`SAH_REMOTE_EXCLUSIVE=1 /tmp/sah-build-remote sh sfind4-scale.sh`,
+the script is `s-find-4-cost/sfind4-scale.sh`):
+
+1. It built `ScaleBenchmark` in release for main (d714908: the `Sources` of main 6d46310, with the
+   benchmark commits, in a nested copy of the registry folder) and for s-find-4 (ad478bd).
+2. It recorded the load of m5u1 just before the first timed run, after the build: 4.90 / 9.30 /
+   14.58 (1 / 5 / 15 min). After the last run: 2.00 / 2.51 / 6.43.
+3. It ran main 3 times, then s-find-4 3 times, one after the other. No other run was on m5u1.
+
+Each run is a corpus of 100,000 items. Each search has a limit of the catalog size, and each one
+has 100,000 matches. `ScaleCorpus.queries` gives 3 queries of 1, 2, 3 and 4 random words, and 2
+fixed queries. Each cell below is the max / the median of the 3 queries of that word count in one
+run, in ms (`s-find-4-cost/scale_table.py`, from the table "Searches" of each `scale-report.md`).
+
+| Branch | Run | 1 words max / median | 2 words max / median | 4 words max / median |
+|---|---:|---:|---:|---:|
+| main | 1 | 159.5 / 158.4 | 169.0 / 163.8 | 163.9 / 162.3 |
+| main | 2 | 153.3 / 152.0 | 151.2 / 149.7 | 158.5 / 157.5 |
+| main | 3 | 158.7 / 152.2 | 153.2 / 147.3 | 161.1 / 156.0 |
+| s-find-4 | 1 | 159.6 / 152.0 | 154.8 / 151.1 | 163.7 / 161.1 |
+| s-find-4 | 2 | 157.1 / 155.8 | 154.3 / 152.8 | 160.0 / 159.5 |
+| s-find-4 | 3 | 162.7 / 153.9 | 159.8 / 157.7 | 167.4 / 162.9 |
+
+| Words | Value | main: min–max of the 3 runs (spread) | s-find-4: min–max (spread) | s-find-4 mean − main mean |
+|---|---|---|---|---:|
+| 1 | max | 153.3–159.5 (6.2) | 157.1–162.7 (5.6) | +2.6 |
+| 1 | median | 152.0–158.4 (6.4) | 152.0–155.8 (3.8) | -0.3 |
+| 2 | max | 151.2–169.0 (17.8) | 154.3–159.8 (5.5) | -1.5 |
+| 2 | median | 147.3–163.8 (16.5) | 151.1–157.7 (6.6) | +0.3 |
+| 4 | max | 158.5–163.9 (5.4) | 160.0–167.4 (7.4) | +2.5 |
+| 4 | median | 156.0–162.3 (6.3) | 159.5–162.9 (3.4) | +2.6 |
+
+The spread is the max minus the min of the 3 runs of one branch: the noise. In each row, s-find-4
+minus main (the mean of the 3 runs) is between −1.5 ms and +2.6 ms. That is less than the spread
+of main and less than the spread of s-find-4 in the same row (3.4 ms to 17.8 ms). The ranges of
+the two branches overlap in each row. **s-find-4 is not slower than main by more than the noise**
+for the queries of 1, 2 and 4 words.
+
+The gate values of the report (all 14 queries; `searchMaxMilliseconds` and
+`searchMedianMilliseconds` of `scale-report.json`):
+
+| Branch | Run 1 | Run 2 | Run 3 | Mean | Spread |
+|---|---:|---:|---:|---:|---:|
+| main, max | 195.9 | 196.5 | 197.2 | 196.5 | 1.3 |
+| s-find-4, max | 203.5 | 192.7 | 202.9 | 199.7 | 10.8 |
+| main, median | 158.4 | 152.0 | 153.2 | 154.5 | 6.4 |
+| s-find-4, median | 154.8 | 155.8 | 159.2 | 156.6 | 4.4 |
+
+The max of the 14 is the query `habriguJo failed` (3 words after the split of `habriguJo`) in
+each run. Its mean is 3.2 ms higher for s-find-4. That is more than the spread of main (1.3 ms)
+but less than the spread of s-find-4 (10.8 ms), and run 2 of s-find-4 (192.7 ms) is lower than
+each run of main. Each run passes the limit of 300 ms (`Result: pass`).
 
 ### The 2 place lines that go down
 
@@ -931,4 +986,5 @@ SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all SAH_REMOTE_HOST=runner@m3u
 | `s-find-4/places.md` | the places of `MixedCatalogBenchmark --places` (`MetadataSearcher`) for s-find-4 |
 | `s-find-4/main-a359ea0/` | `prefix-report.md`, `prefix-report.json`, `prefix-places.txt`, `mixed-catalog.md`, `places.md` and `commit.txt` of main a359ea0 with the gate (9d712bf) |
 | `s-find-4/after-rebase/main-6d46310/`, `s-find-4/after-rebase/s-find-4/` | the PrefixBenchmark, MixedCatalogBenchmark and `--places` files after the rebase onto main 6d46310 |
+| `s-find-4-cost/` | the cost of s-find-4: `scale-report.md` and `scale-report.json` of each run (`main-1` to `main-3`, `s-find-4-1` to `s-find-4-3`), the load before and after, `sfind4-scale.sh` and `scale_table.py` |
 | `s-find-4/s-find-3-gate/` | `mixed-catalog.md`, `places.md` and `commit.txt` of s-find-3 with the gate (3427c25) |
