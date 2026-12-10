@@ -44,7 +44,7 @@ struct ShortTextMatch: Sendable {
       ($0, Set(Tokenizer.charTrigrams(text: $0)))
     }
     queryTrigrams = Trigram.canonicalTrigramSet(text: query)
-    wordHashes = Set(words.flatMap { [$0.word] + $0.trigrams }.map(\.hashValue))
+    wordHashes = Self.hashes(of: words.map(\.word))
   }
 
   /// Whether this query can find a short text, from the stored hashes of the
@@ -96,6 +96,17 @@ struct ShortTextMatch: Sendable {
     }
   }
 
+  /// The hash of each word and of each trigram of a word: the one rule of the
+  /// hashes of `mayFind(_:)`, for the words of the query and for the candidate
+  /// words of a short text (`ShortTextHashes`). `mayFind(_:)` is exact only
+  /// because the two sides use this one rule.
+  ///
+  /// - Parameter words: the words.
+  /// - Returns: the hashes.
+  static func hashes(of words: [String]) -> Set<Int> {
+    Set(words.flatMap { [$0] + Tokenizer.charTrigrams(text: $0) }.map(\.hashValue))
+  }
+
   /// The words that `isFound` compares with a word of the query: each token of
   /// the text, and each two neighbor tokens written together.
   ///
@@ -121,7 +132,6 @@ struct ShortTextMatch: Sendable {
   }
 }
 
-
 /// The hashes of one short text that `ShortTextMatch.mayFind(_:)` reads: the hash
 /// of each candidate word of the text and of each trigram of a candidate.
 ///
@@ -138,8 +148,7 @@ struct ShortTextHashes: Sendable {
   ///
   /// - Parameter text: the short text.
   init(text: String) {
-    let candidates = ShortTextMatch.candidates(of: Tokenizer.tokenize(text: text))
     values = Array(
-      Set(candidates.flatMap { [$0] + Tokenizer.charTrigrams(text: $0) }.map(\.hashValue)))
+      ShortTextMatch.hashes(of: ShortTextMatch.candidates(of: Tokenizer.tokenize(text: text))))
   }
 }

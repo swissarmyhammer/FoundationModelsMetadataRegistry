@@ -149,7 +149,9 @@ struct SearchPlan: Sendable {
   ///
   /// Each filter has the default `not:trashed`. An item with no key of the
   /// Trash passes it, so only the items of `MetadataIndex.slotsWithTrashKey`
-  /// are tested for it (card 01M9FZAGF4NW01C7KKCQ9MPT0D).
+  /// are tested for it (card 01M9FZAGF4NW01C7KKCQ9MPT0D). The exception: when
+  /// the items take `trashed` from their parents (`keysFromParent`), an item
+  /// with no key of its own can be in the Trash, so each item is tested.
   ///
   /// - Parameters:
   ///   - index: the catalog.
@@ -164,22 +166,45 @@ struct SearchPlan: Sendable {
     let textTests = Dictionary(
       filterTerms.map { ($0.text, IndexedTextTest($0.text, in: index.lexicon)) },
       uniquingKeysWith: { first, _ in first })
-    return index.ids.indices.filter { position in
+    // The count costs one test of a constant when no measurement asks for it.
+    let countsTrashTests = work != nil && filterTerms.contains { $0.test == Self.trashTest }
+    let inheritsTrash = parents.keys.contains(SearchMetadata.Key.trashed)
+    var trashTests = 0
+    let positions = index.ids.indices.filter { position in
       let id = index.ids[position]
       let slot = index.slotOrder[position]
       guard visible?(id) ?? true, let entry = index.entries[slot] else { return false }
       let hasTrashKey = index.slotsWithTrashKey.contains(slot)
+      if countsTrashTests, hasTrashKey || inheritsTrash { trashTests += 1 }
       let facts = facts(of: entry)
-      var testsTrash = false
-      let byMetadata: (SearchQuery.Term) -> Bool? = { term in
-        if let value = passesNoTrashKey(term.test, hasTrashKey) { return value }
-        if term.test == Self.trashTest { testsTrash = true }
-        return tester.value(of: term.test, for: facts)
+      let byMetadata = filter.value {
+        metadataValue(of: $0.test, hasTrashKey: hasTrashKey, facts: facts, tester: tester)
       }
-      defer { if testsTrash { work?.add(trashTests: 1) } }
-      return filter.value(byMetadata)
-        ?? filter.value { byMetadata($0) ?? textTests[$0.text]?.passes(entry) } ?? false
+      return byMetadata
+        ?? filter.value {
+          metadataValue(of: $0.test, hasTrashKey: hasTrashKey, facts: facts, tester: tester)
+            ?? textTests[$0.text]?.passes(entry)
+        } ?? false
     }
+    work?.add(trashTests: trashTests)
+    return positions
+  }
+
+  /// The value of a metadata test for one item, or `nil` for a test of the
+  /// text. A test `not:trashed` of an item with no key of the Trash needs no
+  /// tester (`passesNoTrashKey`).
+  ///
+  /// - Parameters:
+  ///   - test: the test of a term.
+  ///   - hasTrashKey: whether the item is in `MetadataIndex.slotsWithTrashKey`.
+  ///   - facts: what the metadata tests read of the item.
+  ///   - tester: the tester of the query.
+  /// - Returns: the value, or `nil` when the text of the item decides.
+  private func metadataValue(
+    of test: SearchQuery.Test, hasTrashKey: Bool, facts: SearchFacts,
+    tester: SearchMetadataTester,
+  ) -> Bool? {
+    passesNoTrashKey(test, hasTrashKey) ?? tester.value(of: test, for: facts)
   }
 
   /// The value of a test `not:trashed` for an item whose own metadata has no

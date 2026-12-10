@@ -196,11 +196,7 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
       stored.append(entry)
     }
     let items = try decodeItems(stored)
-    // The hashes of a Swift string are not the same in two processes, so they
-    // are made again at each start, in parallel (`ShortTextHashes`).
-    let idHashes = MetadataIndex<Item>.parallelMap(stored.map(\.id)) {
-      ShortTextHashes(text: $0)
-    }
+    let idHashes = MetadataIndex<Item>.idHashes(of: stored.map(\.id))
     var index = MetadataIndex<Item>()
     index.lexicon = Lexicon(terms: terms, trigrams: trigrams)
     for ((entry, item), hashes) in zip(zip(stored, items), idHashes) {
@@ -357,14 +353,8 @@ final class CatalogStore<Item: SearchableMetadata & Codable>: CatalogSaving, @un
     for (entry, item) in zip(record.entries, items) where item.id != entry.id {
       throw CatalogReadError.damaged
     }
-    let prepared = MetadataIndex<Item>.parallelMap(Array(zip(record.entries, items))) {
-      (
-        features: PreparedFeatures(
-          shortTexts: $0.0.metadata.shortTexts(id: $0.0.id),
-          longText: $0.1.textForWords(from: $0.0.block)),
-        idHashes: ShortTextHashes(text: $0.0.id)
-      )
-    }
+    let prepared = MetadataIndex<Item>.prepare(
+      zip(record.entries, items).map { ($0.id, $0.metadata, $1.textForWords(from: $0.block)) })
     // No check after this line: each change below cannot fail.
     index.remove(Set(record.removed))
     for ((entry, item), prepared) in zip(zip(record.entries, items), prepared) {

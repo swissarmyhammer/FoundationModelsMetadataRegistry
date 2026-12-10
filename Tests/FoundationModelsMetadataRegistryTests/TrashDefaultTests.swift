@@ -94,6 +94,54 @@ import Testing
     #expect(page.hits.map(\.id) == expected)
   }
 
+  /// An item that takes `trashed` from its parent (`keysFromParent`). Its own
+  /// value, when it has one, wins.
+  struct InheritingItem: SearchableMetadata {
+    static let keysFromParent: Set<String> = [SearchMetadata.Key.trashed]
+
+    let id: String
+    let parentID: String
+    let ownTrashed: Bool?
+
+    func renderBlock() -> String { "note \(id)" }
+
+    var searchMetadata: SearchMetadata {
+      SearchMetadata(
+        ownTrashed.map { [SearchMetadata.Key.trashed: .bool($0)] } ?? [:],
+        references: [
+          MetadataReference(noun: "folder", id: parentID, role: MetadataReference.Role.parent)
+        ])
+    }
+
+    /// `binned` takes `trashed: true` from its parent, `plain` has a parent
+    /// with no key, and `kept` has `trashed: false` of its own under the parent
+    /// in the Trash.
+    static let items = [
+      InheritingItem(id: "binned", parentID: "bin", ownTrashed: nil),
+      InheritingItem(id: "plain", parentID: "desk", ownTrashed: nil),
+      InheritingItem(id: "kept", parentID: "bin", ownTrashed: false),
+    ]
+
+    /// A searcher of `items` with their parents.
+    static func searcher() -> MetadataSearcher<InheritingItem> {
+      MetadataSearcher(
+        items: items, mode: .retrieval,
+        parents: [
+          MetadataParent(
+            noun: "folder", id: "bin",
+            metadata: SearchMetadata([SearchMetadata.Key.trashed: true])),
+          MetadataParent(noun: "folder", id: "desk", metadata: SearchMetadata()),
+        ])
+    }
+  }
+
+  @Test func anItemInTheTrashOfItsParentIsHidden() async throws {
+    let page = try await InheritingItem.searcher().search(
+      query: .gmt("note"), limit: 10, snippetLength: nil)
+
+    #expect(Set(page.hits.map(\.id)) == ["plain", "kept"])
+  }
+
   @Test func theDefaultIsTheTermNotTrashed() {
     #expect(SearchQuery.trashDefault.terms.map(\.text) == ["not:trashed"])
   }

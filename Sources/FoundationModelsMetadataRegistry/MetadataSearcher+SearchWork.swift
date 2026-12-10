@@ -9,12 +9,15 @@ public struct SearchWork: Sendable, Equatable {
   /// The count of times that the search tokenized the id of a hit and made the
   /// trigrams of its parts, for the matched keys of the hit
   /// (`SearchHit.matchedKeys`). The stored hashes of the id
-  /// (`ShortTextHashes`) make it 0 for each id that the query cannot find.
+  /// (`ShortTextHashes`) add nothing for each id that the hashes rule out. An id
+  /// that shares a word or a trigram with the query is counted, also when the
+  /// query does not find it.
   public internal(set) var idTrigramSets = 0
 
-  /// The count of items that the search tested for the default `not:trashed`.
-  /// Only an item whose own metadata has the key of the Trash is tested
-  /// (`MetadataIndex.slotsWithTrashKey`).
+  /// The count of items that the search tested for the default `not:trashed`:
+  /// each item whose own metadata has the key of the Trash
+  /// (`MetadataIndex.slotsWithTrashKey`). When the items take the key from their
+  /// parents, each item is tested.
   public internal(set) var trashTests = 0
 }
 

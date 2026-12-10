@@ -41,9 +41,6 @@ extension MetadataIndex {
     /// The digests of the three rendered texts and of the metadata.
     let digests: RenderedTextDigests
 
-    /// The hashes of the id (`MetadataIndex.Entry.idHashes`).
-    let idHashes: ShortTextHashes
-
     /// Renders `item` one time.
     ///
     /// - Parameter item: the item to render.
@@ -55,7 +52,6 @@ extension MetadataIndex {
       metadata = item.searchMetadata
       digests = RenderedTextDigests(
         block: block, indexedText: indexedText, embeddedText: embeddedText, metadata: metadata)
-      idHashes = ShortTextHashes(text: item.id)
     }
   }
 
@@ -169,19 +165,16 @@ extension MetadataIndex {
   private mutating func store(_ rendered: [RenderedItem]) {
     for start in stride(from: 0, to: rendered.count, by: Self.preparationBatchSize) {
       let batch = Array(rendered[start..<min(start + Self.preparationBatchSize, rendered.count)])
-      let prepared = Self.parallelMap(batch) {
-        PreparedFeatures(
-          shortTexts: $0.metadata.shortTexts(id: $0.item.id), longText: $0.indexedText)
-      }
-      for (item, features) in zip(batch, prepared) {
+      let prepared = Self.prepare(batch.map { ($0.item.id, $0.metadata, $0.indexedText) })
+      for (item, prepared) in zip(batch, prepared) {
         store(
           Entry(
             item: item.item,
             block: item.block,
             metadata: item.metadata,
             digests: item.digests,
-            features: DocumentFeatures(features, interning: &lexicon),
-            idHashes: item.idHashes,
+            features: DocumentFeatures(prepared.features, interning: &lexicon),
+            idHashes: prepared.idHashes,
           ))
       }
     }
@@ -218,6 +211,41 @@ extension MetadataIndex {
   /// - Returns: the rendered items, in order.
   static func render(_ items: [Item]) -> [RenderedItem] {
     parallelMap(items) { RenderedItem($0) }
+  }
+
+  /// What the index makes from the texts of one added or changed entry.
+  struct PreparedEntry: Sendable {
+    /// The keyword statistics of the entry, as text.
+    let features: PreparedFeatures
+
+    /// The hashes of the id of the entry (`Entry.idHashes`).
+    let idHashes: ShortTextHashes
+  }
+
+  /// Prepares the texts of entries, in parallel: the one preparation of an
+  /// entry for a build, an update and a record of the journal.
+  ///
+  /// - Parameter entries: the id, the metadata and the long text of each entry.
+  /// - Returns: the prepared entries, in the same order.
+  static func prepare(_ entries: [(id: String, metadata: SearchMetadata, longText: String)])
+    -> [PreparedEntry]
+  {
+    let features = parallelMap(entries) {
+      PreparedFeatures(shortTexts: $0.metadata.shortTexts(id: $0.id), longText: $0.longText)
+    }
+    return zip(features, idHashes(of: entries.map(\.id))).map {
+      PreparedEntry(features: $0, idHashes: $1)
+    }
+  }
+
+  /// The hashes of each id, in parallel (`Entry.idHashes`): the one place that
+  /// makes them. A start makes them again for each stored entry, because a hash
+  /// of Swift is the same only in one process.
+  ///
+  /// - Parameter ids: the ids.
+  /// - Returns: the hashes of each id, in the same order.
+  static func idHashes(of ids: [String]) -> [ShortTextHashes] {
+    parallelMap(ids) { ShortTextHashes(text: $0) }
   }
 
   /// Maps `elements` with `transform`, in parallel when there are

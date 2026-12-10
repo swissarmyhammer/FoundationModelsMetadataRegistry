@@ -53,4 +53,12 @@ import Testing
 
     #expect(work.trashTests == Self.itemCount / Self.trashStep)
   }
+
+  @Test func eachItemIsTestedWhenTheItemsTakeTheKeyFromTheirParents() async throws {
+    let searcher = TrashDefaultTests.InheritingItem.searcher()
+
+    let work = try await searcher.searchWork(query: .gmt("note"), limit: 10)
+
+    #expect(work.trashTests == TrashDefaultTests.InheritingItem.items.count)
+  }
 }
