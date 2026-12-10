@@ -13,7 +13,10 @@ The baseline is `../2026-12-09-typo-and-common-word/main-after-review/` (the ste
 ## The source of each rule
 
 All candidates use the S stemmer of Harman: Harman, "How effective is suffixing?", JASIS 42(1),
-7-15, 1991 (the same rules are in Harman, "Automatic Indexing", NIST IR 4873, 1992, Table 3).
+7-15, 1991. Lucene has the same stemmer in `org.apache.lucene.analysis.en.EnglishMinimalStemmer`,
+and its class doc names this paper. (s-find to s-find-2 also gave Harman, "Automatic Indexing",
+NIST IR 4873, 1992, Table 3, as a second source. That source was second-hand, so s-find-3 does
+not give it.)
 It is one function, `SStem.stem` (`Sources/FoundationModelsMetadataRegistry/Catalog/SStem.swift`),
 with a test for each rule and each exception (`SStemTests`):
 
@@ -23,7 +26,12 @@ with a test for each rule and each exception (`SStemTests`):
 
 Only the first rule whose ending the word has is used: a word with an exception of that rule
 does not change ("trees" stays, rule 3 does not apply). A word of fewer than three characters
-does not change: this limit is from the step 1 README, which gives NIST IR 4873 as its source.
+does not change. Up to s-find-2, the source of this guard was second-hand (the step 1 README,
+which gives NIST IR 4873). On s-find-3 the source is Lucene `EnglishMinimalStemmer.stem`:
+`if (len < 3 || s[len - 1] != 's') return len`. Lucene also uses rule 1 only on a word of more
+than three characters (`len > 3`). `SStem` does not have that second guard: it changes the word
+"ies" into "y" (`SStemTests.rule1IesBecomesY`), and Lucene keeps "ies". Each other word gets the
+stem that Lucene gives. The code did not change; only its doc names the sources.
 On s-find, s-lexical and s-both, `MainRuleCopy.sStem` (`BenchmarkSupport`) is a copy for
 `MixedCatalogBenchmark` (`MainRuleCopyTests.theStemIsTheSStem`). On s-find-2 there is no copy:
 `SStem` is `@_spi(Measurement)` public, and `MainRuleCopy` calls `SStem.stem`.
@@ -70,7 +78,11 @@ A review of s-find found two defects in `ShortTextMatch` (and the same in `MainR
 1. The Dice value of the words can be more than 1. `shared` counted the query words, and two
    query words of one stem find one text word: "it its" and the text "it" gave 1.333. s-find-2
    uses the shared words of the two sets of words (as main), so each text word counts one time
-   and the value is from 0 to 1 (`ShortTextStemTests.theValueOfTwoQueryWordsOfOneStemIsAtMostOne`).
+   and the value is from 0 to 1 (`ShortTextStemTests.theWordDiceValueOfTwoQueryWordsAndOneTextWordIsAtMostOne`;
+   up to s-find-2 its name was `theValueOfTwoQueryWordsOfOneStemIsAtMostOne`, but "it its" does not
+   reach the stem: the stem `it` has no trigram. s-find-3 adds
+   `twoQueryWordsWithOneStemFindATextWordWithAValueOfAtMostOne`: "queries querys" and the text
+   "query", which only the stem finds).
 2. A find by the stem skipped the shared-trigram check and the rule "a text word inside the query
    word is not found". A stem of one or two letters has no trigram and gave wrong finds: "ios"
    found `IO` (1.0) and `fileIO`, "its" found `it` (1.0), "has" found `ha` (1.0). s-find-2: a
@@ -86,6 +98,133 @@ stem as one word, so the value of that text is the trigram Dice value; the Dice 
 words reads only equal words. A named limit stays: the S stemmer reads only the ending of a
 word, so "news" finds `createNew` and "lens" finds `strLen` (an error of the stemmer itself,
 Harman). There is no list of words for it.
+
+### s-find-3: s-find-2 on main 7bdb30f, with the corrections of a review of s-find-2
+
+`cand/43pw642-s-find-3` is s-find-2 rebased onto main 7bdb30f (which has the cursor fix
+548a3bb and b7c01c7). The rebase had no conflict. The rule of `ShortTextMatch` and of `SStem`
+does not change. The commits after the rebase:
+
+| Commit | Change |
+|---|---|
+| d335ac2 | The doc of `ShortTextMatch` names the limits of the S-stem: `news` finds `createNew`, `lens` finds `strLen`, and `boxes` does not find `box` (the stem is `boxe`). The long sentences are split. The doc of `SStem` gives "cherries" as an example of rule 1. The source of the guard of three characters is Lucene `EnglishMinimalStemmer` (see "The source of each rule"). New tests: the stem path with two query words of one stem, the limits, and the monotony of a stem find. |
+| eede967 | `ExplanationTable.facts(of:)` and `ExplanationTable.table(_:isTarget:)` replace the copies in `ParaphraseExplain` and `PrefixBenchmark`. `PrefixBenchmark` has no force unwrap. |
+| dc18a94 | `MixedCatalogBenchmark --places "query=target;..."` writes the place of each target in the order of `MetadataSearcher`. |
+
+The new monotony test is `ShortTextStemTests.anItemWithAStemFindIsNotBelowAnEqualItemWithNoFind`.
+Two items have the same block, and only `cookBoilPasta` has the stem `pasta` of "pastas". The
+other item is first in the catalog and first by its id. Thus a tie, or a stem find that lowers
+an item, puts the other item first. A check with the stem find turned off (`findingStem` gives
+`nil`, not committed) makes this test and the other three new stem tests fail (6 issues).
+
+Tests on s-find-3 (remote, `SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all`): registry
+552 tests pass; Benchmarks 99 tests pass.
+
+**s-find-3 gives the same files as s-find-2.** `PrefixBenchmark` ran on this Mac (the commands
+below). Each of the 2718 place lines is the same. The two reports differ only in the date and the
+load average:
+
+```
+$ diff s-find-2/prefix-places.txt s-find-3-run/prefix-places.txt
+(status 0)
+$ diff s-find-2/prefix-report.md s-find-3-run/prefix-report.md
+3c3
+< Date: 2026-12-10T13:14:56Z
+---
+> Date: 2026-12-10T14:27:22Z
+10c10
+< Load average (1 / 5 / 15 min): start 24.4 / 19.4 / 17.0, end 16.1 / 17.9 / 16.5.
+---
+> Load average (1 / 5 / 15 min): start 10.5 / 16.7 / 16.4, end 9.5 / 15.8 / 16.1.
+(status 1)
+$ diff s-find-2/prefix-report.json s-find-3-run/prefix-report.json
+2542c2542
+<   "date" : "2026-12-10T13:14:56Z",
+---
+>   "date" : "2026-12-10T14:27:22Z",
+2548,2550c2548,2550
+<     16.091796875,
+<     17.90283203125,
+<     16.52880859375
+---
+>     9.48388671875,
+>     15.796875,
+>     16.0810546875
+2553,2555c2553,2555
+<     24.3955078125,
+<     19.416015625,
+<     16.99267578125
+---
+>     10.49072265625,
+>     16.65234375,
+>     16.38427734375
+(status 1)
+$ diff s-find-2/mixed-catalog.md s-find-3-run/mixed-catalog.md
+(status 0)
+```
+
+`MixedCatalogBenchmark` of s-find-3 ran on m3u1 (32 cores). Its report is the same as
+`s-find-2/mixed-catalog.md`, byte for byte. Thus each cell of each table in this README is the
+same for s-find-3 as for s-find-2, and there is no `s-find-3/` folder.
+
+### s-find-3: the places under the rule that ships (MetadataSearcher)
+
+**Under the rule that ships, `fsListDirectory` leaves place 1 for "list files"**: in the round of
+the layout "one half of the items has a long text" where `fsListDirectory` has no long text,
+place 1 → 5 (no embedder) and 2 → 8 (embedder). In each other catalog it stays at place 1.
+
+These places are from `MetadataSearcher` (`MixedCatalogBenchmark --places`), not from the copy of
+the rule or from the trigram-alone table. The mixed catalog of `MixedCatalogBenchmark`, embedder
+`erjigit17/embeddinggemma-300m-ane-coreml`. main is 7bdb30f with the commit of `--places` added
+(dc18a94; it changes no rule). Both ran on m3u1 (32 cores, load 47 to 52 at the start).
+
+| Catalog | Round | Embedder | Query | Target | The target has its long text | main 7bdb30f | s-find-3 |
+|---|---:|---|---|---|---|---:|---:|
+| one half of the items has a long text | 1 | no | `list files` | `fsListDirectory` | yes | 1 | 1 |
+| one half of the items has a long text | 1 | yes | `list files` | `fsListDirectory` | yes | 1 | 1 |
+| one half of the items has a long text | 2 | no | `list files` | `fsListDirectory` | no | 1 | **5** |
+| one half of the items has a long text | 2 | yes | `list files` | `fsListDirectory` | no | 2 | **8** |
+| each item has a long text | 1 | no | `list files` | `fsListDirectory` | yes | 1 | 1 |
+| each item has a long text | 1 | yes | `list files` | `fsListDirectory` | yes | 1 | 1 |
+| one half of the items has a long text | 1 | no | `files` | `fsCopyFile` | no | 2 | 2 |
+| one half of the items has a long text | 1 | yes | `files` | `fsCopyFile` | no | 5 | 5 |
+| one half of the items has a long text | 2 | no | `files` | `fsCopyFile` | yes | 1 | 1 |
+| one half of the items has a long text | 2 | yes | `files` | `fsCopyFile` | yes | 1 | 1 |
+| each item has a long text | 1 | no | `files` | `fsCopyFile` | yes | 2 | 2 |
+| each item has a long text | 1 | yes | `files` | `fsCopyFile` | yes | 3 | 3 |
+| one half of the items has a long text | 1 | no | `files` | `fsMoveFile` | yes | 3 | 3 |
+| one half of the items has a long text | 1 | yes | `files` | `fsMoveFile` | yes | 2 | 2 |
+| one half of the items has a long text | 2 | no | `files` | `fsMoveFile` | no | 2 | 2 |
+| one half of the items has a long text | 2 | yes | `files` | `fsMoveFile` | no | 6 | 6 |
+| each item has a long text | 1 | no | `files` | `fsMoveFile` | yes | 3 | 3 |
+| each item has a long text | 1 | yes | `files` | `fsMoveFile` | yes | 2 | 2 |
+
+Why no gate table showed the move of `fsListDirectory`: "list files" is a probe of the kind "two
+words of the text". The tables of the rule of main leave out such a probe when its target has
+no long text (`MixedCatalogBenchmark/main.swift`, `longTextKinds`). The trigram-alone diagnostic
+table ranks a catalog in which no item has a long text, by the short fields alone. There the
+same probe moves from place 1 to place 5 (its cell 0.79 → 0.78 above).
+
+The query "files" in `PrefixBenchmark` (the search of `MetadataSearcher`, the labeled catalog),
+from the place lines of a run of each branch on m3u1. The places of main 7bdb30f are the same
+as those of main-after-review (66e631a, this Mac) for these rows. A place in **bold** is worse
+than main.
+
+| Condition | Target | main 7bdb30f | s-find-3 |
+|---|---|---:|---:|
+| no prefix | `fsCopyFile` | 3 | **4** |
+| no prefix | `fsMoveFile` | 2 | 2 |
+| query prefix | `fsCopyFile` | 5 | 4 |
+| query prefix | `fsMoveFile` | 2 | **3** |
+| query prefix and document prefix | `fsCopyFile` | 4 | 4 |
+| query prefix and document prefix | `fsMoveFile` | 2 | 2 |
+
+The runs on m3u1 and on this Mac give a few different cosine places (the same commit gives
+`cosine 5` here and `cosine 4` there for "commit my work and tag it as a relfase"). Thus this
+table compares the two branches on one Mac only.
+
+The cost (`ScaleBenchmark`) of s-find-3 is not measured here. The coordinator asked to measure it
+after the fix of card q9mpt0d merges, against that main. No timing run was made.
 
 ### s-lexical: what it changes and what it costs
 
@@ -139,6 +278,11 @@ Harman). There is no list of words for it.
 
 **No candidate is better in some cells and worse in NONE.** Thus main stays.
 
+s-find-3 has each cell of s-find-2 (the same files; see "s-find-3" above). Under the rule that
+ships, it moves `fsListDirectory` for "list files" from place 1 to place 5 (no embedder) and from
+place 2 to place 8 (embedder), in the round of the mixed catalog where that item has no long
+text. No gate table counts that round.
+
 - s-lexical and s-both are rejected: they are worse in B3 and in the mixed catalog, and they fail an
   existing product test.
 - s-find is worse in no cell of the PrefixBenchmark table and in no cell of the rule of main in the
@@ -156,6 +300,24 @@ Harman). There is no list of words for it.
   table, and it has the same two losses of a target place (`fsCopyFile` 3 → 4, `fsMoveFile`
   2 → 3, below). It does not have the wrong finds of s-find ("ios" → `IO`, "its" → `it`, "has" →
   `ha`), and its value of a short text stays from 0 to 1.
+
+### The trigram-alone diagnostic table: each cell that changes
+
+The table "When a short field is found: trigram alone, over the short fields" of
+`mixed-catalog.md`, row "as before, and not a field inside the query word (main)". Each cell of
+the report is: MRR / part of the targets that are found / items found. These are the only cells
+of that row that change (`diff` of `../2026-12-09-typo-and-common-word/main-after-review/mixed-catalog.md`
+and `s-find-2/mixed-catalog.md`). The cell in **bold** is worse than main. More items found is
+not a worse cell by itself. In the columns lexical, paraphrase and common word, the MRR and the
+part found stay the same.
+
+| Column | Value | main-after-review | s-find, s-find-2 |
+|---|---|---:|---:|
+| lexical | items found | 2.8 | 2.9 |
+| paraphrase | items found | 2.0 | 2.1 |
+| two words of the text | MRR | 0.79 | **0.78** |
+| two words of the text | items found | 1.2 | 1.3 |
+| common word | items found | 3.9 | 4.0 |
 
 ### Why each cell is worse
 
@@ -481,6 +643,25 @@ s-find-2 ran with the same commands, with these differences: the Benchmarks test
 same `SWIFT_BACKTRACE` value as the registry suite, and the place lines of PrefixBenchmark were
 on its standard output (not the standard error), so `prefix-places.txt` is the `grep` of the
 standard output. Its `prefix-places.txt` has 2718 lines, as main.
+
+s-find-3 (from the registry folder of the worktree):
+
+```sh
+SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test
+SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test --package-path Benchmarks
+/tmp/sah-build swift run -c release --package-path Benchmarks PrefixBenchmark \
+  --output s-find-3-run --signals bm25,trigram,cosine > prefix.out
+grep " | search " prefix.out > s-find-3-run/prefix-places.txt
+# On the remote Mac (one sh script through /tmp/sah-build-remote), for s-find-3 and for main
+# 7bdb30f + dc18a94 in a nested copy of the registry folder:
+swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+  --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml \
+  --places "list files=fsListDirectory;files=fsCopyFile;files=fsMoveFile"
+swift run -c release --package-path Benchmarks PrefixBenchmark --output <folder> \
+  --signals bm25,trigram,cosine | grep " | search "
+swift run -c release --package-path Benchmarks MixedCatalogBenchmark \
+  --coreml-embedder erjigit17/embeddinggemma-300m-ane-coreml > mixed-catalog.md   # s-find-3 only
+```
 
 ## Files
 
