@@ -23,6 +23,12 @@
 //     swift run -c release --package-path Benchmarks PrefixBenchmark \
 //       --output <folder> [--embedder <model ref>] [--signals bm25,trigram,cosine]
 //
+// `--explain <file>` writes the facts of `MetadataSearcher.explainRetrieval(query:)`
+// (`ExplanationTable`) for each query of the rows of `--explain-rows` whose first
+// hit is not a target: each item before the best target, in each condition. The
+// value of `--explain-rows` is a list of row names or starts of row names,
+// separated by commas; the default is `A1,A2` (set A, card 01M9EANVKNS5TMAX3QH43PW642).
+//
 // `--signals` gives the signals of the search, separated by commas. The default
 // is each signal. A run with a part of the signals shows which signal gives a
 // rank (card 01M9B0T8RX6H2K5AMBXN2FSHAF, the paraphrase rank).
@@ -32,10 +38,10 @@
 // `--embedder` (from the Hugging Face cache, or with a download). Each model ref
 // must be in `EmbedderPrefixes.byModelRef`.
 
-import BenchmarkSupport
+@_spi(Measurement) import BenchmarkSupport
 import Foundation
 import FoundationModelsExtras
-import FoundationModelsMetadataRegistry
+@_spi(Measurement) import FoundationModelsMetadataRegistry
 
 /// The count of first ranks in which a target counts as found.
 let cutoff = BenchmarkConfiguration.limit
@@ -361,6 +367,30 @@ struct BenchmarkArgumentError: Error, CustomStringConvertible {
   var description: String { text }
 }
 
+/// The file of the facts of the misses, or `nil` for no such file.
+let explainOutput = argument("--explain")
+
+/// The starts of the row names that `--explain` explains.
+let explainRows = (argument("--explain-rows") ?? "A1,A2").split(separator: ",").map(String.init)
+
+/// Whether `--explain` explains the queries of a row.
+///
+/// - Parameter row: the name of the row.
+/// - Returns: `true` when a start of `explainRows` starts the name.
+func isExplained(_ row: String) -> Bool {
+  explainOutput != nil && explainRows.contains { row.hasPrefix($0) }
+}
+
+/// The text of `--explain`: the facts of each query of `explainRows` whose first
+/// hit is not a target.
+var explainText = ""
+
+/// Whether the order of each explanation is the order of its search.
+var explainedInSearchOrder = true
+
+/// The count of the queries that `--explain` explains, and of their misses.
+var explainCounts = (queries: 0, misses: 0)
+
 var results: [ConditionResult] = []
 for condition in PrefixCondition.conditions(for: prefixes) {
   let queryPrefix = condition.queryPrefix(of: prefixes)
@@ -420,6 +450,37 @@ for condition in PrefixCondition.conditions(for: prefixes) {
         query: SearchQuery(parsing: query.intent.text, timeZone: .gmt), limit: items.count,
         snippetLength: nil)
       searchRanked.append((query, page.hits.map(\.id)))
+      if isExplained(query.row) {
+        explainCounts.queries += 1
+        let ids = page.hits.map(\.id)
+        let targets = query.intent.relevantIDs
+        guard let best = ids.firstIndex(where: targets.contains), best > 0 else {
+          if !ids.contains(where: targets.contains) {
+            explainCounts.misses += 1
+            explainText += "\n### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`\n\nNo target is ranked.\n"
+          }
+          continue
+        }
+        explainCounts.misses += 1
+        let explanation = await searcher.explainRetrieval(
+          query: try SearchQuery(parsing: query.intent.text, timeZone: .gmt))
+        let isSame = explanation.rows.map(\.id) == ids
+        explainedInSearchOrder = explainedInSearchOrder && isSame
+        explainText += """
+
+          ### \(condition.rawValue) | \(query.row) | `\(query.intent.text)`
+
+          Targets: \(targets.sorted().map { "`\($0)`" }.joined(separator: ", ")). Best target place: \
+          \(best + 1). The order is the order of the search: \(isSame ? "yes" : "NO").
+          BM25 terms of the query: \(ExplanationTable.terms(of: explanation)).
+          Rare words (the key): \(ExplanationTable.rareWords(of: explanation)).
+
+          """
+        explainText += "\n" + ExplanationTable.header
+        for row in explanation.rows.prefix(best + 1) {
+          explainText += ExplanationTable.row(row, isTarget: targets.contains(row.id)) + "\n"
+        }
+      }
     }
     // With no long text, no item has a vector, so the search may embed no query.
     if catalog != .noLongText {
@@ -591,4 +652,23 @@ try encoder.encode(
     queryPrefixTokens: prefixTokens.query, documentPrefixTokens: prefixTokens.document, itemCount: items.count, intentCount: intents.count,
     loadAverageAtStart: loadAtStart, loadAverageAtEnd: loadAtEnd, conditions: results)
 ).write(to: folder.appendingPathComponent("prefix-report.json"))
+if let explainOutput {
+  let head = """
+    # The misses of the rows \(explainRows.joined(separator: ", "))
+
+    Date: \(ISO8601DateFormatter().string(from: startDate))
+    Embedder: `\(embedderRef)`. Signals: \(searchSignals.map { "\($0)" }.sorted().joined(separator: ", ")).
+    Queries explained (the sum over the conditions): \(explainCounts.queries); first hit not a target: \
+    \(explainCounts.misses). Each explanation has the order of the search: \
+    \(explainedInSearchOrder ? "yes" : "NO").
+
+    Columns: place in the fused order; id; rare-word key (isFirst); fused value; evidence; value of \
+    the short kind, of the long kind, of the meaning kind; each raw signal (its place in its own \
+    list); the BM25 terms that the item has (the BM25 score of each term alone); the short text of \
+    the trigram value. The rows end at the best target.
+
+    """
+  try (head + explainText).write(
+    to: URL(fileURLWithPath: explainOutput), atomically: true, encoding: .utf8)
+}
 log("\n" + markdown)

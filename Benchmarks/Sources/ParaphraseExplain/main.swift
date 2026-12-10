@@ -15,7 +15,7 @@
 //
 // The run loads the model from the Hugging Face cache, or with a download.
 
-import BenchmarkSupport
+@_spi(Measurement) import BenchmarkSupport
 import Foundation
 import FoundationModelsExtras
 @_spi(Measurement) import FoundationModelsMetadataRegistry
@@ -37,30 +37,8 @@ guard let output = argument("--output") else {
   exit(EXIT_FAILURE)
 }
 
-/// A number with 3 decimals, the format of the MRR of the other reports
-/// (`PrefixBenchmark`). 3 decimals show each place value: the value of the place
-/// `r` (from 0) is `RRF.k / (RRF.k + r)`, and in a catalog of 62 items the
-/// smallest difference of two places is `60 / 120 - 60 / 121 = 0.0041` (the
-/// places 60 and 61, with `RRF.k = 60`). Two raw values of a signal can be equal
-/// at 3 decimals, so each raw value has its place next to it.
-func number(_ value: Double) -> String { String(format: "%.3f", value) }
-
-/// A place from 1, or "-" for no place.
-func place(_ value: Int?) -> String { value.map(String.init) ?? "-" }
-
-/// One row of the facts table, in Markdown.
-func row(_ row: RetrievalExplanation.Row, isTarget: Bool) -> String {
-  let terms = row.bm25Terms.map { "\($0.text) \(number($0.score))" }.joined(separator: ", ")
-  let cells = [
-    "\(row.place)", isTarget ? "**\(row.id)** (target)" : row.id, row.hasRareWords ? "yes" : "no",
-    number(row.value), number(row.evidence), number(row.shortValue), number(row.longValue),
-    number(row.meaningValue), "\(number(row.bm25)) (\(place(row.bm25Place)))",
-    "\(number(row.trigram)) (\(place(row.trigramPlace)))",
-    "\(number(row.cosine)) (\(place(row.cosinePlace)))", terms.isEmpty ? "-" : terms,
-    row.shortText.map { "`\($0)`" } ?? "-",
-  ]
-  return "| " + cells.joined(separator: " | ") + " |"
-}
+/// A place from 1, or "-" for no place (`ExplanationTable.place`).
+func place(_ value: Int?) -> String { ExplanationTable.place(value) }
 
 let startDate = Date()
 let loadAtStart = loadAverage()
@@ -98,8 +76,6 @@ for intent in paraphrases {
       text += "\n## \(intent.text)\n\nTarget `\(target)`: not ranked.\n"
       continue
     }
-    let terms = explanation.terms.map { "\($0.text) (idf \(number($0.idf)))" }
-      .joined(separator: ", ")
     text += """
 
       ## \(intent.text)
@@ -107,22 +83,17 @@ for intent in paraphrases {
       Ranking text: `\(explanation.rankingText)`. Target: `\(target)`, place \(targetRow.place), \
       cosine place \(place(targetRow.cosinePlace)). The order is the order of the search: \
       \(isSame ? "yes" : "NO").
-      BM25 terms of the query: \(terms.isEmpty ? "none" : terms).
-      Rare words (the key): \(explanation.rareWords.isEmpty ? "none" : explanation.rareWords.sorted().joined(separator: ", ")).
+      BM25 terms of the query: \(ExplanationTable.terms(of: explanation)).
+      Rare words (the key): \(ExplanationTable.rareWords(of: explanation)).
 
       """
     guard targetRow.place > 1 else {
       text += "\nThe target is at place 1.\n"
       continue
     }
-    text += """
-
-      | Place | Id | Key | Value | Evidence | Short | Long | Meaning | BM25 (place) | Trigram (place) | Cosine (place) | BM25 terms | Short text |
-      |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
-
-      """
+    text += "\n" + ExplanationTable.header
     for before in explanation.rows.prefix(targetRow.place) {
-      text += row(before, isTarget: before.id == target) + "\n"
+      text += ExplanationTable.row(before, isTarget: before.id == target) + "\n"
     }
   }
 }
