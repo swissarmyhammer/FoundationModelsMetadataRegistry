@@ -193,7 +193,7 @@ enum RetrievalScorer {
     let rareIDs = signals.isSuperset(of: [.bm25, .trigram]) ? rareWordIDs(query, in: index) : nil
     let shortMatch = ShortTextMatch(query: query)
     let trigramSet = shortMatch.queryTrigrams
-    let shortWordIDs = shortMatch.wordsWithNoSharedTrigram.compactMap { index.lexicon.termID($0) }
+    let shortWordIDs = shortMatch.wordsWithNoTrigram.compactMap { index.lexicon.termID($0) }
     let trigramIDs = trigramSet.compactMap { index.lexicon.trigramID($0) }.sorted()
     let queryTrigramCount = trigramSet.count
 

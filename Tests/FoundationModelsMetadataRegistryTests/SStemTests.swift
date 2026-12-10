@@ -1,6 +1,6 @@
 import Testing
 
-@testable import FoundationModelsMetadataRegistry
+@_spi(Measurement) @testable import FoundationModelsMetadataRegistry
 
 /// Each rule and each exception of the S stemmer of Harman (`SStem`).
 @Suite struct SStemTests {

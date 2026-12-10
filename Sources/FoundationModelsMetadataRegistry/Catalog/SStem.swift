@@ -12,7 +12,11 @@
 /// ends in "oes" and stays). A word of fewer than three characters does not
 /// change (NIST IR 4873, as card 01M9EANVKNS5TMAX3QH43PW642
 /// step 1 gives it).
-enum SStem {
+///
+/// It is `@_spi(Measurement)` so that the copy of the `.retrieval` rule in the
+/// benchmarks (`MainRuleCopy`) calls this stemmer and has no copy of it.
+@_spi(Measurement)
+public enum SStem {
   /// The fewest characters of a word that the rules change (NIST IR 4873).
   static let shortestWord = 3
 
@@ -20,7 +24,7 @@ enum SStem {
   ///
   /// - Parameter word: a lowercased token.
   /// - Returns: the word with the first rule that applies, or the word.
-  static func stem(_ word: String) -> String {
+  public static func stem(_ word: String) -> String {
     guard word.count >= shortestWord else { return word }
     if word.hasSuffix("ies") {
       if !word.hasSuffix("eies"), !word.hasSuffix("aies") { return String(word.dropLast(3)) + "y" }

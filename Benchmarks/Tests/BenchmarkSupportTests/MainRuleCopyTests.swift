@@ -21,23 +21,21 @@ struct MainRuleCopyTests {
 
   /// The find rule of `ShortTextMatch`: `commit` does not find `MIT`, and a plural
   /// finds its singular by the S-stem (card 01M9EANVKNS5TMAX3QH43PW642), but not a
-  /// word inside it.
+  /// word inside it, and not a stem that shares no trigram with the query word.
   @Test func theFindRuleIsTheRuleOfShortTextMatch() {
     #expect(MainRuleCopy.shortValue(query: "commit", text: "MIT") == 0)
     #expect(MainRuleCopy.shortValue(query: "commits", text: "MIT") == 0)
     #expect(MainRuleCopy.shortValue(query: "comit", text: "commit") > 0)
     #expect(MainRuleCopy.shortValue(query: "go", text: "go") == 1)
     #expect(MainRuleCopy.shortValue(query: "commits", text: "commit") > 0)
-    #expect(MainRuleCopy.shortValue(query: "its", text: "it") == 1)
+    #expect(MainRuleCopy.shortValue(query: "its", text: "it") == 0)
+    #expect(MainRuleCopy.shortValue(query: "ios", text: "fileIO") == 0)
   }
 
-  /// The copy of the S stemmer has the rules of `SStem`.
-  @Test func theStemIsTheSStem() {
-    let pairs = [
-      ("cherries", "cherry"), ("zeies", "zeies"), ("changes", "change"), ("trees", "trees"),
-      ("commits", "commit"), ("status", "status"), ("compress", "compress"), ("is", "is"),
-    ]
-    for (word, stem) in pairs { #expect(MainRuleCopy.sStem(word) == stem, "\(word)") }
+  /// The Dice coefficient of the words counts each text word one time, so the
+  /// value of two query words of one stem is not more than 1.
+  @Test func theValueOfTwoQueryWordsOfOneStemIsAtMostOne() {
+    #expect((0...1).contains(MainRuleCopy.shortValue(query: "it its", text: "it")))
   }
 
   /// The vectors of `LetterEmbedder` for the long texts and the queries.

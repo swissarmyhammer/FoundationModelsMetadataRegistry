@@ -1,6 +1,6 @@
 import Foundation
 import FoundationModelsExtras
-import FoundationModelsMetadataRegistry
+@_spi(Measurement) import FoundationModelsMetadataRegistry
 
 /// One item of a mixed catalog: items with a long text, and items with only short
 /// metadata (plan.md decision #18).
@@ -175,7 +175,7 @@ public enum MixedCatalog {
 /// so it uses this copy, not a `MetadataSearcher` for each catalog. The copy has:
 ///
 /// - the find rule and the value of a short text of `ShortTextMatch`, with the
-///   S-stem of a query word (`sStem`, the copy of `SStem`) as an equal word;
+///   S-stem of a query word (`SStem.stem`) when it shares a trigram with the word;
 /// - BM25 over the long texts, with the terms of the query in the order of their
 ///   first occurrence (`RetrievalScorer.queryTerms` and `bm25Score`);
 /// - the cosine of `CosineScoring.cosineSimilarity` for each item with a long text;
@@ -268,36 +268,10 @@ public enum MainRuleCopy {
       && x.dropFirst(2).elementsEqual(y.dropFirst(2))
   }
 
-  /// The S-stem of a word (`SStem`): the S stemmer of Harman, "How effective is
-  /// suffixing?", JASIS 42(1), 7-15, 1991. "ies" becomes "y" (not after "e" or
-  /// "a"); else "es" becomes "e" (not after "a", "e" or "o"); else "s" is removed
-  /// (not after "u" or "s"). Only the first rule whose ending the word has is used.
-  /// A word of fewer than three characters does not change.
-  ///
-  /// - Parameter word: a lowercased token.
-  /// - Returns: the stem.
-  public static func sStem(_ word: String) -> String {
-    guard word.count >= 3 else { return word }
-    if word.hasSuffix("ies") {
-      if !word.hasSuffix("eies"), !word.hasSuffix("aies") { return String(word.dropLast(3)) + "y" }
-      return word
-    }
-    if word.hasSuffix("es") {
-      if !word.hasSuffix("aes"), !word.hasSuffix("ees"), !word.hasSuffix("oes") {
-        return String(word.dropLast(1))
-      }
-      return word
-    }
-    if word.hasSuffix("s"), !word.hasSuffix("us"), !word.hasSuffix("ss") {
-      return String(word.dropLast(1))
-    }
-    return word
-  }
-
   /// Whether a short text is found by a word of the query (`ShortTextMatch`): a
-  /// word of the text, or two words of the text with no space, is the query word
-  /// or its S-stem; or it shares a trigram with it and contains it, or is one edit
-  /// from it and is not inside it.
+  /// word of the text, or two words of the text with no space, is the query word;
+  /// or it shares a trigram with it and is its S-stem (`SStem.stem`), or contains
+  /// it, or is one edit from it and is not inside it.
   ///
   /// - Parameters:
   ///   - queryWords: the distinct words of the query.
@@ -307,9 +281,10 @@ public enum MainRuleCopy {
     let candidates = tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }
     return queryWords.contains { word in
       let trigrams = Set(Tokenizer.charTrigrams(text: word))
-      let stem = sStem(word)
+      let stem = SStem.stem(word)
+      let stemFinds = !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: stem))
       return candidates.contains { candidate in
-        if candidate == word || candidate == stem { return true }
+        if candidate == word || stemFinds && candidate == stem { return true }
         guard !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: candidate)) else {
           return false
         }
@@ -321,7 +296,7 @@ public enum MainRuleCopy {
   /// The value of a short text in the trigram list (`ShortTextMatch.score(of:)`):
   /// 0 when it is not found; else the Dice coefficient of the trigrams of the query
   /// and of the text; for a text with no shared trigram, the Dice coefficient of the
-  /// words, where a query word whose S-stem the text has is a shared word.
+  /// words, where each word of the text counts one time.
   ///
   /// - Parameters:
   ///   - query: the query.
@@ -333,9 +308,8 @@ public enum MainRuleCopy {
     guard isFound(queryWords: queryWords, tokens: tokens) else { return 0 }
     let dice = Trigram.dice(query: query, target: text)
     guard dice == 0 else { return dice }
-    let target = Set(tokens)
-    let shared = queryWords.count { target.contains($0) || target.contains(sStem($0)) }
-    return 2 * Double(shared) / Double(queryWords.count + target.count)
+    let (words, target) = (Set(queryWords), Set(tokens))
+    return 2 * Double(words.intersection(target).count) / Double(words.count + target.count)
   }
 
   /// The distinct words of a text, in the order of their first occurrence.

@@ -11,43 +11,46 @@
 ///   or two letters that change places. A word of the text that is inside the
 ///   query word is not found, so the value `MIT` is not found by `commit`.
 ///
-/// A find by the S-stem counts as a find by an equal word: it needs no shared
-/// trigram, the rule "inside the query word" does not stop it, and the stem is a
-/// shared word in the Dice coefficient of the words. The source of the stem is
-/// the S stemmer of Harman, which makes the plural and the singular one index
-/// term: thus the two are the same word for this rule. The stem is inside the
-/// query word only by the plural ending, so `commits` still does not find `MIT`.
+/// For the second, the third and the fourth rule, the two words must share a
+/// trigram. The source of the stem is the S stemmer of Harman, which makes the
+/// plural and the singular one index term. The stem is inside the query word only
+/// by the plural ending, so the rule "inside the query word" does not stop it,
+/// and `commits` still does not find `MIT`. A stem that shares no trigram with
+/// its query word is not found: a stem of fewer than three letters has no
+/// trigram, so `ios` does not find `IO` or `fileIO`, and `its` does not find
+/// `it`; `fly` shares no trigram with `flies`. The source of the one edit is
+/// Damerau, "A technique for computer detection and correction of spelling
+/// errors", CACM 7(3), 1964: the method assumes that a misspelled word has at
+/// most one such error.
 ///
-/// For the third and the fourth rule, the two words must share a trigram. The
-/// source of the one edit is Damerau, "A technique for computer detection and
-/// correction of spelling errors", CACM 7(3), 1964: the method assumes that a
-/// misspelled word has at most one such error.
+/// Limit, an error of the S stemmer itself (Harman): its rules read only the
+/// ending of a word, so they also remove the "s" of a word that is not a plural.
+/// Thus `news` finds `createNew` and `lens` finds `strLen`. This rule keeps that
+/// error and adds no list of words.
 ///
 /// The value of a found text is the Dice coefficient of the trigrams of the query
-/// and of the text. A text of fewer than three letters has no trigram: it is
-/// found only by an equal word or an S-stem. When the query and the text share
-/// no trigram, the value is the Dice coefficient of the words.
+/// and of the text. A text with the stem as one word shares a trigram with the
+/// query, so it has this value. A text of fewer than three letters has no
+/// trigram: it is found only by an equal word. When the query and the text share
+/// no trigram, the value is the Dice coefficient of the words: the shared words
+/// are the words that are in the two sets of words, so each word of the text
+/// counts one time and the value is from 0 to 1.
 struct ShortTextMatch: Sendable {
-  /// The distinct words of the query, with their S-stems and their trigrams.
-  private let words: [(word: String, stem: String, trigrams: Set<String>)]
+  /// The distinct words of the query, with the S-stem that finds a text word (or
+  /// `nil`, see `findingStem(of:trigrams:)`) and the trigrams.
+  private let words: [(word: String, stem: String?, trigrams: Set<String>)]
 
   /// The canonical trigram set of the query.
   let queryTrigrams: Set<String>
 
-  /// The hash of each word and of each S-stem of the query, and of each trigram of
-  /// them, for `mayFind(_:)`.
+  /// The hash of each word of the query and of each trigram of a word, for
+  /// `mayFind(_:)`.
   private let wordHashes: Set<Int>
 
-  /// The words and the S-stems of the query that share no trigram with the query:
-  /// a word of fewer than three letters, or a stem such as `fly` of `flies`. The
-  /// stored trigrams of a text cannot find them, so the scorer looks for them as
-  /// terms.
-  var wordsWithNoSharedTrigram: [String] {
-    var seen: Set<String> = []
-    return words.flatMap { [$0.word, $0.stem] }.filter {
-      queryTrigrams.isDisjoint(with: Tokenizer.charTrigrams(text: $0))
-        && seen.insert($0).inserted
-    }
+  /// The words of the query of fewer than three letters: only an equal word finds
+  /// them.
+  var wordsWithNoTrigram: [String] {
+    words.filter { $0.trigrams.isEmpty }.map(\.word)
   }
 
   /// Makes the match of a query.
@@ -55,11 +58,12 @@ struct ShortTextMatch: Sendable {
   /// - Parameter query: the ranking text of the query.
   init(query: String) {
     var seen: Set<String> = []
-    words = Tokenizer.tokenize(text: query).filter { seen.insert($0).inserted }.map {
-      ($0, SStem.stem($0), Set(Tokenizer.charTrigrams(text: $0)))
+    words = Tokenizer.tokenize(text: query).filter { seen.insert($0).inserted }.map { word in
+      let trigrams = Set(Tokenizer.charTrigrams(text: word))
+      return (word, Self.findingStem(of: word, trigrams: trigrams), trigrams)
     }
     queryTrigrams = Trigram.canonicalTrigramSet(text: query)
-    wordHashes = Self.hashes(of: words.flatMap { [$0.word, $0.stem] })
+    wordHashes = Self.hashes(of: words.map(\.word))
   }
 
   /// Whether this query can find a short text, from the stored hashes of the
@@ -68,8 +72,11 @@ struct ShortTextMatch: Sendable {
   ///
   /// The query finds a text only when a word of the query is a candidate word of
   /// the text, or when the two share a trigram (see `isFound`). Each of the two
-  /// puts one equal hash in `wordHashes` and in `text.values`. Two different
-  /// texts can have the same hash, so an equal hash proves nothing.
+  /// puts one equal hash in `wordHashes` and in `text.values`. A stem find needs no
+  /// hash of its own: the candidate word is the stem, and the stem shares a
+  /// trigram with its query word (`findingStem(of:trigrams:)`), so the hash of that
+  /// trigram is in the two sets. Two different texts can have the same hash, so an
+  /// equal hash proves nothing.
   ///
   /// - Parameter text: the hashes of the short text.
   /// - Returns: whether `score(of:)` can be more than 0.
@@ -87,9 +94,20 @@ struct ShortTextMatch: Sendable {
     let dice = Trigram.dice(
       querySet: queryTrigrams, targetSet: PreparedFeatures.canonicalTrigrams(of: tokens))
     guard dice == 0 else { return dice }
-    let target = Set(tokens)
-    let shared = words.count { target.contains($0.word) || target.contains($0.stem) }
-    return 2 * Double(shared) / Double(words.count + target.count)
+    let (query, target) = (Set(words.map(\.word)), Set(tokens))
+    return 2 * Double(query.intersection(target).count) / Double(query.count + target.count)
+  }
+
+  /// The S-stem of a query word, when it can find a text word: the stem shares a
+  /// trigram with the word.
+  ///
+  /// - Parameters:
+  ///   - word: a word of the query.
+  ///   - trigrams: the trigrams of the word.
+  /// - Returns: the stem, or `nil` when it shares no trigram with the word.
+  private static func findingStem(of word: String, trigrams: Set<String>) -> String? {
+    let stem = SStem.stem(word)
+    return trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: stem)) ? nil : stem
   }
 
   /// Whether the words of a short text find the text (see `ShortTextMatch`).
