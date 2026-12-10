@@ -19,6 +19,37 @@ comments:
     - Found, not examined: ScaleBenchmark (main code) spends >8 min in the first search, in MetadataSearcher.Ranked.cursors(after:of:) (MetadataSearcher+Query.swift:402); 2026-12-07 was 170.7 ms.
     - Data: Benchmarks/Results/2026-12-10-plural-candidates/README.md.
   timestamp: 2026-12-10T12:09:35.421080+00:00
+- actor: claude-code
+  id: 01m9g1q1qjmm70v035qxyc6nfz
+  text: |-
+    ### s-find-2: the review findings of s-find (branch cand/43pw642-s-find-2, local only, not merged, not pushed)
+    Commits: 59136a3 fix(retrieval): a stem finds a text word only with a shared trigram; 9216fbc measure(benchmarks): s-find-2 against main-after-review.
+    1. Word Dice above 1 ("it its" vs "it" = 1.333): the value uses the intersection of the two word sets again (each text word counts one time, 0...1). A valid stem always shares a trigram with a text that has it as a word, so the word Dice needs no stem. Test: ShortTextStemTests.theValueOfTwoQueryWordsOfOneStemIsAtMostOne (+ the copy in MainRuleCopyTests).
+    2. A stem finds a text word only when it shares a trigram with the query word (`findingStem`). Not found now: ios→IO, its→it, has→ha, ios→fileIO, flies→fly (parameterized test); pastas→cookBoilPasta still found. wordsWithNoSharedTrigram → wordsWithNoTrigram again (RetrievalScorer as main). Named limit in the doc comment: news→createNew, lens→strLen (error of the S stemmer, Harman), no word list.
+    3. SStem is @_spi(Measurement) public (added to PublicNameClashTests); MainRuleCopy calls SStem.stem; the copy sStem and theStemIsTheSStem are deleted. MainRuleCopy parity 367/367 in each round.
+    4. README corrected: main already finds the 9 fs items via domain `fileSystem` ("filesystem" contains "files") + musicMakePlaylist; "mix tracks" finds healthTrackSleep on main via "tracksleep". Trigram-alone table named a diagnostic (raw Dice only); moved probe "list files"→fsListDirectory 1→5; per-target losses fsCopyFile 3→4 (no prefix), fsMoveFile 2→3 (query prefix). Checked with a script reimplementation of the rule and the places files.
+    5. Measured (PrefixBenchmark and MixedCatalogBenchmark locally): every s-find-2 cell = s-find; 2718/2718 places equal; mixed-catalog.md identical. vs main-after-review: better A1/A2 x3 conditions; worse in NO PrefixBenchmark cell and no rule-of-main cell; worse in the trigram-alone diagnostic cell "two words of the text" (main) 0.79→0.78. Tests: registry 543 pass (incl. EmbeddingMonotonyTests, RetrievalScorerReferenceTests, NoLostHitTests, Agents search repro), Benchmarks 94 pass.
+    Results: Benchmarks/Results/2026-12-10-plural-candidates/s-find-2/ and the README column.
+  timestamp: 2026-12-10T13:19:06.482847+00:00
+- actor: claude-code
+  id: 01m9g1q3807h3m6h6j1vt2fph7
+  text: |-
+    ### implement — changed
+    - evidence: cand/43pw642-s-find-2 59136a3 + 9216fbc — ShortTextMatch.swift, SStem.swift, RetrievalScorer.swift, MixedCatalog.swift, ShortTextStemTests, SStemTests, PublicNameClashTests, MainRuleCopyTests, Results/2026-12-10-plural-candidates (README + s-find-2/). Registry 543 pass, Benchmarks 94 pass.
+    - next: a person decides on the trigram-alone diagnostic cell; then /review.
+  timestamp: 2026-12-10T13:19:08.032925+00:00
+- actor: claude-code
+  id: 01m9g5cpxtj99zem4b4j903xgk
+  text: |-
+    ### s-find-3 (branch cand/43pw642-s-find-3, local only): progress
+    - Rebased s-find-2 onto origin/main 7bdb30f with no conflict (910cd20 = s-find-2 measure commit after the rebase).
+    - d335ac2 docs(retrieval): ShortTextMatch doc names the S-stem limits (news→createNew, lens→strLen found; boxes→box, branches→branch not found); long sentences split; SStem doc: cherries is rule 1, "does" is the exception example; guard source = Lucene org.apache.lucene.analysis.en.EnglishMinimalStemmer (`len < 3`, checked in the Lucene source). Found: Lucene uses rule 1 only when len > 3, so Lucene keeps "ies"; SStem gives "y". Doc states it; code not changed. The second-hand NIST IR 4873 reference is removed from the doc.
+    - Tests: rename to theWordDiceValueOfTwoQueryWordsAndOneTextWordIsAtMostOne (both suites); new twoQueryWordsWithOneStemFindATextWordWithAValueOfAtMostOne ("queries querys" vs "query", only the stem finds it), limit tests, monotony test anItemWithAStemFindIsNotBelowAnEqualItemWithNoFind. Mutation check (findingStem → nil): the 4 new stem-path tests fail, 6 issues; the boxes test passes both ways (it is a limit).
+    - eede967 refactor(benchmarks): ExplanationTable.facts(of:) / table(_:isTarget:); PrefixBenchmark guard; 3 force unwraps of PrefixBenchmark replaced by Dictionary.value(forKey:in:) that throws MissingKeyError.
+    - dc18a94 feat(benchmarks): MixedCatalogBenchmark --places "query=target;..." (registry places, coordinator item A).
+    - Registry suite 552 pass, Benchmarks 99 pass (remote, SWIFT_BACKTRACE set).
+    - Running: PrefixBenchmark + MixedCatalogBenchmark local on s-find-3; ScaleBenchmark x3 exclusive on m5u1.
+  timestamp: 2026-12-10T14:23:22.042576+00:00
 position_column: doing
 position_ordinal: '80'
 title: 'Plural of a name word: the weakest query kind of the retrieval rank'

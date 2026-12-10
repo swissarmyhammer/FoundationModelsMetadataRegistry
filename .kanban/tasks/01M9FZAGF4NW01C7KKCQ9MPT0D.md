@@ -6,6 +6,39 @@ comments:
   id: 01m9fzx9kbqb12ghj53gf24m2v
   text: 'Research (profile, not bisect). Branch fix/q9mpt0d-search-time from fix/sjfdn90-hit-cursors (548a3bb), worktree wt-q9mpt0d. Profile: release ScaleBenchmark on remote m3u1, `sample` of my own child process for 12 s during the 14 searches (limit = catalog size, 100,000 matches each). Main thread 7,895 samples: 6,792 (86 %) in `SearchPlan.matchedKeys(of:)` -> `SearchMetadata.shortTextKeys(foundBy:id:)` -> `ShortTextMatch.score(of: id)` for EACH hit, serial on the actor; inside it `ShortTextMatch.isFound` makes `Tokenizer.charTrigrams` of each candidate again for EACH query word (4,269 samples), so the time grows with the count of words. The rank itself (positions + scorer) is ~256 samples. Cause commit: d498023 (2026-12-08, "a search hit gives its matched keys"), `matchedKeys: plan.matchedKeys(of: entry)` in `Ranked.hit` (MetadataSearcher+Query.swift) and `SearchPlan.matchedKeys` (Query/SearchPlan.swift). Second suspect for the limit-10 `text` search (1.7 -> 67.7 ms): 78b1a3b (trash default `not:trashed` in each filter), which makes `SearchPlan.positions` test each of 100,000 items serially; a second profile of that phase runs now.'
   timestamp: 2026-12-10T12:47:33.995079+00:00
+- actor: claude-code
+  id: 01m9g51gejtqjc8450815cbkwx
+  text: |-
+    Result. Fix commit b2756d3 on branch fix/q9mpt0d-search-time (from 548a3bb), not merged, not pushed.
+
+    Causes (two profiles, `sample` of my own ScaleBenchmark child process on remote m3u1):
+    1. d498023: `matchedKeys: plan.matchedKeys(of: entry)` in `Ranked.hit` (Sources/FoundationModelsMetadataRegistry/MetadataSearcher+Query.swift) -> `SearchPlan.matchedKeys` (Query/SearchPlan.swift) -> `SearchMetadata.shortTextKeys(foundBy:id:)` -> `ShortTextMatch.score(of: id)` for each hit, serial; `ShortTextMatch.isFound` (Catalog/ShortTextMatch.swift) made `Tokenizer.charTrigrams` of each candidate again for each query word. 86 % of the search samples at limit = catalog size.
+    2. 78b1a3b: the default `not:trashed` in each filter, so `SearchPlan.positions(in:visible:)` tests each of 100,000 items serially (`SearchMetadataTester.has` -> case-insensitive compare of each reference). This is the `text` limit-10 regression (1.7 -> 67.7 ms).
+
+    Fix (same order and values; no cache): `Ranked.hits(_:snippet:)` makes the hits of a page with `ParallelWork.map` (search and searchGroups); `positions` tests the items with `ParallelWork.map`; `isFound` makes the trigrams of each candidate one time. The callbacks `visible` and `canSeeTarget` (both already `@Sendable`) are now called from many threads at the same time. `positions` now takes `(@Sendable (String) -> Bool)?`.
+
+    ScaleBenchmark, release, SAH_REMOTE_EXCLUSIVE on m5u1 (30 cores, the machine class of f02427f):
+    | Measurement | f02427f (12-07) | 548a3bb (card) | b2756d3 | Limit |
+    |---|---:|---:|---:|---:|
+    | search max of 14 | 170.7 | 2469.5 | 245.7 (pass) | 300 |
+    | search median | 88.2 | 2047.2 | 210.8 | |
+    | `text` limit 10, canSeeTarget nil | 1.7 | 67.7 | 17.3 | |
+    | `text` limit = catalog | 39.5 | 755.2 | 179.3 | |
+    | `not:archived` own key, median | 48.9 | 105.4 | 22.7 | |
+    | first search after start | 101.0 | 1067.2 | 215.6 | |
+    | update of 20, max | 6.0 | 27.8 | 5.2 | 100 |
+    | start | 944.7 | 993.8 | 719.8 | 5000 |
+    Time no longer grows with the word count (1 word 206-210 ms, 4 words 205-220 ms). A normal (shared, loaded) m3u1 run of the same commit gave search max 496.3 ms (FAIL): with load, the parallel work has few free cores. Margin to the limit is 54 ms, and the median is still 2.4 times that of f02427f, because the matched keys of each hit still cost CPU. An exact further cut needs a precomputed token list of the id at index build, or a rule change for `matchedKeys`; not done here.
+
+    Tests: root `swift test` 534 tests in 60 suites pass (remote, SWIFT_BACKTRACE set), 0 compiler warnings in .swift files; `swift test --package-path Benchmarks` 93 tests in 9 suites pass, including "The copy of the rule of main" (MainRuleCopyTests); RetrievalScorerReferenceTests, EmbeddingMonotonyTests, SearchHitFactsTests, ShortTextDirectionTests pass. New test: ShortTextDirectionTests.aLaterQueryWordFindsTwoWordsOfAValueWrittenTogether (guard of the isFound change; it passed before the change too, as a refactor guard).
+  timestamp: 2026-12-10T14:17:14.962899+00:00
+- actor: claude-code
+  id: 01m9g51j5g4axmxmtj5m7gkxfs
+  text: |-
+    ### implement — changed
+    - evidence: b2756d3 — 4 files: Sources/FoundationModelsMetadataRegistry/MetadataSearcher+Query.swift, Sources/FoundationModelsMetadataRegistry/Query/SearchPlan.swift, Sources/FoundationModelsMetadataRegistry/Catalog/ShortTextMatch.swift, Tests/FoundationModelsMetadataRegistryTests/ShortTextDirectionTests.swift; ScaleBenchmark pass (exclusive m5u1, max 245.7 ms); 534 + 93 tests pass
+    - next: /review of branch fix/q9mpt0d-search-time
+  timestamp: 2026-12-10T14:17:16.720616+00:00
 position_column: doing
 position_ordinal: '8280'
 title: 'ScaleBenchmark search 2469.5 ms (limit 300 ms) after the cursor fix: a second regression since f02427f'
