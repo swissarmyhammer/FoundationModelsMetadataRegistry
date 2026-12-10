@@ -90,8 +90,53 @@ comments:
     - evidence: cand/43pw642-s-find-4 9d712bf (gate), 31de994 (s-find-4), dadc1f9 (results) — MixedCatalog.swift, MixedCatalogBenchmark/main.swift, MixedCatalogColumnTests.swift, MainRuleCopyTests.swift, ShortTextMatch.swift, RetrievalScorer.swift, RetrievalExplanation.swift, ShortTextStemTests.swift, RetrievalScorerReferenceTests.swift, Results/2026-12-10-plural-candidates (README + s-find-4/). Registry 569 pass, Benchmarks 104 pass (m3u1).
     - next: a person decides on s-find-4 (the 2 "files" per-target places of PrefixBenchmark) and on merging the gate (measure/43pw642-gate); timing after q9mpt0d; then /review.
   timestamp: 2026-12-10T15:57:50.142266+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m9gctc6q7f7hx5bma5sqn4wb
+  text: |-
+    ### Review of s-find-4: engine findings NOT done, by the coordinator's decision (2026-12-10)
+    - The print() calls in MixedCatalogBenchmark/main.swift: these calls are the output of a benchmark command-line tool.
+    - MainRuleCopy repeats the ranking of RetrievalScorer: this is on purpose. It is an independent copy, and the parity test (367/367 in each round, MainRuleCopyTests.theCopyHasTheOrderOfTheRegistry) checks it.
+    - The magic-number findings: these lines are lines of main, or the Dice formula of a named source.
+    Done: 47ab0e5 (a second count, the wrong orders of the gate probes; it is 0 for main a359ea0 and for s-find-4 on m3u1, with and without the embedder), aa0dd94 (literal expected values in ExplanationTableTests; IDF 3.738 computed by hand from the BM25 formula; labels isFirst/score/position in MainRuleCopy.places), b16c8ec (README: intro, candidates table, The answer column, Monotony, Commands, Files, the section on the 2 lines that go down and 3 of the 63 that go up).
+  timestamp: 2026-12-10T16:33:09.847385+00:00
+- actor: claude-code
+  id: 01m9gf4h6ekpkpyfkv472gby8y
+  text: |-
+    ### Review fixes, rebase onto main 6d46310, timing BLOCKED (exit 73)
+    Review fixes (before the rebase; registry 569 pass, Benchmarks 104 pass on b16c8ec): the gate wrong-order count (0 for main a359ea0 and for s-find-4, with and without the embedder, m3u1), literal ExplanationTableTests, labeled tuple in MainRuleCopy.places, and the README items (intro, table, The answer, Monotony, Commands, Files, the 2 down lines + 3 of the 63 up lines).
+    Rebase: cand/43pw642-s-find-4 is now ad478bd on origin/main 6d46310. There were 3 conflicts in ShortTextMatch.swift (mayFind/hashes/candidates of q9mpt0d against the stem/Find code). The intermediate s-find commit 6105e2e puts the stems in the query hashes (its stem needs no shared trigram). From 4ec88f9 on, the words alone are exact. Proof: the candidate is the stem, and the stem shares a trigram with its query word, so the hash of that trigram is in both sets. New test a4ccaf9 ShortTextStemTests.theHashesDoNotRuleOutAStemFind (pastas/cookBoilPasta, cherries, commits, news). matchedKeys id via isIDFound/mayFind is checked by PluralQueryTests. Tests on a4ccaf9: registry 589 pass, Benchmarks 104 pass (m3u1, SWIFT_BACKTRACE set).
+    Cell check (m3u1): s-find-4 after the rebase = before (2718 place lines, report cells, mixed-catalog.md, places.md are identical). main 6d46310 = main a359ea0 (the same files). s-find-4 vs main 6d46310: only A1/A2 differ, and each one is better. Files: s-find-4/after-rebase/ (8c5513b). A README table maps the old shas to the new ones (ad478bd).
+    TIMING NOT RUN: the build run on m5u1 (SAH_REMOTE_HOST=m5u1.local, needed before the exclusive sitting) returned status 73, "m5u1.local is held by an EXCLUSIVE run". By the rule, I stopped. The scripts are ready (scratchpad sfind4-scale-build.sh / sfind4-scale-run.sh: a nested copy of main d714908 in the s-find-4 folder; 3 runs of main, then 3 runs of s-find-4; load recorded before). Option: do the build inside the exclusive sitting (an exclusive run waits for m5u1 and does not return 73).
+    Worktrees removed. Branches stay: cand/43pw642-s-find-4 ad478bd, measure/43pw642-gate 9d712bf (on a359ea0; the rebased gate is 330a00d).
+  timestamp: 2026-12-10T17:13:39.790998+00:00
+- actor: claude-code
+  id: 01m9gf4jyez2kytjrpac3rcw0x
+  text: |-
+    ### implement — stuck
+    - evidence: cand/43pw642-s-find-4 ad478bd (review fixes a790b61, 52c123a, b6a1f44; rebase test a4ccaf9; results 8c5513b, ad478bd). Registry 589 pass, Benchmarks 104 pass. Cell check after the rebase: the same. The timing (ScaleBenchmark on m5u1) is not run: the build returned status 73 (m5u1 held by an exclusive run).
+    - next: a person decides how to get m5u1 for the timing (for example, the build inside the exclusive sitting); then the timing step; then /review.
+  timestamp: 2026-12-10T17:13:41.582804+00:00
+- actor: claude-code
+  id: 01m9ggz04tpxv8e1dnvwdgxhm4
+  text: |-
+    ### s-find-4 cost (ScaleBenchmark), commit 74b8c73 on cand/43pw642-s-find-4 (not merged, not pushed)
+    One exclusive sitting on m5u1 (the build is inside it, by the coordinator's decision): release builds of main d714908 (Sources = main 6d46310, a nested copy) and of s-find-4 ad478bd. The load just before the first timed run was 4.90/9.30/14.58; after, 2.00/2.51/6.43. Then 3 runs of main and 3 runs of s-find-4, one after the other. All 6 runs pass (limit 300 ms).
+    Max / median in ms of the 3 queries of each word count:
+    - main runs: 1w 159.5/158.4, 153.3/152.0, 158.7/152.2; 2w 169.0/163.8, 151.2/149.7, 153.2/147.3; 4w 163.9/162.3, 158.5/157.5, 161.1/156.0
+    - s-find-4 runs: 1w 159.6/152.0, 157.1/155.8, 162.7/153.9; 2w 154.8/151.1, 154.3/152.8, 159.8/157.7; 4w 163.7/161.1, 160.0/159.5, 167.4/162.9
+    The spread of the runs of one branch (noise) is 3.4 to 17.8 ms per row. s-find-4 minus main (mean) is -1.5 to +2.6 ms. → **s-find-4 is not slower than main by more than the noise.** For the max of all 14 queries (habriguJo failed): main 196.5 (spread 1.3), s-find-4 199.7 (spread 10.8). +3.2 is more than main's spread but less than s-find-4's spread, and s-find-4 run 2 (192.7) is below each main run.
+    Found: the first exclusive attempt failed in the build in seconds (before any timed run). The nested copy must be in a folder named FoundationModelsMetadataRegistry (the package identity), and I corrected that. A stale folder sah-remote/4551893bad/FoundationModelsMetadataRegistry/sfind4-main-copy/Benchmarks (.build of the failed build) stays on m5u1 because rsync could not delete it.
+    Files: Benchmarks/Results/2026-12-10-plural-candidates/s-find-4-cost/ and the README section "s-find-4: the cost". The worktree is removed.
+  timestamp: 2026-12-10T17:45:35.642917+00:00
+- actor: claude-code
+  id: 01m9ggz1qp9at4g021v6vkj1b3
+  text: |-
+    ### implement — changed
+    - evidence: cand/43pw642-s-find-4 74b8c73 (on main 6d46310): review fixes a790b61, 52c123a, b6a1f44; rebase test a4ccaf9; results 8c5513b, ad478bd, 74b8c73. Registry 589 pass, Benchmarks 104 pass (m3u1). The cells after the rebase are the same. The cost is within the noise (m5u1, 3+3 runs).
+    - next: a person decides on s-find-4 and on the gate; then /review.
+  timestamp: 2026-12-10T17:45:37.270702+00:00
+position_column: done
+position_ordinal: e880
 title: 'Plural of a name word: the weakest query kind of the retrieval rank'
 ---
 The benchmark set A (BenchmarkProbes, diag/8adawv4 b517fd4) shows that the plural of a name word is the weakest query kind on main: A1 (96 queries) MRR 0.821 / top-5 0.92 with no prefix, 0.886 / 0.95 with the query prefix; A2 (a plural in a lexical intent) 0.950 / 0.900.
