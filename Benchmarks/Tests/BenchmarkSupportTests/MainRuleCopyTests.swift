@@ -20,12 +20,15 @@ struct MainRuleCopyTests {
   }
 
   /// The find rule of `ShortTextMatch`: `commit` does not find `MIT`, and a plural
-  /// does not find its word through the last-letter rule of an old candidate.
+  /// finds its singular by the S-stem (card 01M9EANVKNS5TMAX3QH43PW642), but not a
+  /// word inside it.
   @Test func theFindRuleIsTheRuleOfShortTextMatch() {
     #expect(MainRuleCopy.shortValue(query: "commit", text: "MIT") == 0)
+    #expect(MainRuleCopy.shortValue(query: "commits", text: "MIT") == 0)
     #expect(MainRuleCopy.shortValue(query: "comit", text: "commit") > 0)
     #expect(MainRuleCopy.shortValue(query: "go", text: "go") == 1)
-    #expect(MainRuleCopy.shortValue(query: "commits", text: "commit") == 0)
+    #expect(MainRuleCopy.shortValue(query: "commits", text: "commit") > 0)
+    #expect(MainRuleCopy.shortValue(query: "its", text: "it") == 1)
   }
 
   /// The copy of the S stemmer has the rules of `SStem`.

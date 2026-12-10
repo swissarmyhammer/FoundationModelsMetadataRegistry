@@ -174,7 +174,8 @@ public enum MixedCatalog {
 /// `MixedCatalogBenchmark` runs the rule many times over catalogs that it makes,
 /// so it uses this copy, not a `MetadataSearcher` for each catalog. The copy has:
 ///
-/// - the find rule and the value of a short text of `ShortTextMatch`;
+/// - the find rule and the value of a short text of `ShortTextMatch`, with the
+///   S-stem of a query word (`sStem`, the copy of `SStem`) as an equal word;
 /// - BM25 over the long texts, with the terms of the query in the order of their
 ///   first occurrence (`RetrievalScorer.queryTerms` and `bm25Score`);
 /// - the cosine of `CosineScoring.cosineSimilarity` for each item with a long text;
@@ -294,9 +295,9 @@ public enum MainRuleCopy {
   }
 
   /// Whether a short text is found by a word of the query (`ShortTextMatch`): a
-  /// word of the text, or two words of the text with no space, is the query word;
-  /// or it shares a trigram with it and contains it, or is one edit from it and is
-  /// not inside it.
+  /// word of the text, or two words of the text with no space, is the query word
+  /// or its S-stem; or it shares a trigram with it and contains it, or is one edit
+  /// from it and is not inside it.
   ///
   /// - Parameters:
   ///   - queryWords: the distinct words of the query.
@@ -306,8 +307,9 @@ public enum MainRuleCopy {
     let candidates = tokens + zip(tokens, tokens.dropFirst()).map { $0 + $1 }
     return queryWords.contains { word in
       let trigrams = Set(Tokenizer.charTrigrams(text: word))
+      let stem = sStem(word)
       return candidates.contains { candidate in
-        if candidate == word { return true }
+        if candidate == word || candidate == stem { return true }
         guard !trigrams.isDisjoint(with: Tokenizer.charTrigrams(text: candidate)) else {
           return false
         }
@@ -319,7 +321,7 @@ public enum MainRuleCopy {
   /// The value of a short text in the trigram list (`ShortTextMatch.score(of:)`):
   /// 0 when it is not found; else the Dice coefficient of the trigrams of the query
   /// and of the text; for a text with no shared trigram, the Dice coefficient of the
-  /// words.
+  /// words, where a query word whose S-stem the text has is a shared word.
   ///
   /// - Parameters:
   ///   - query: the query.
@@ -331,8 +333,9 @@ public enum MainRuleCopy {
     guard isFound(queryWords: queryWords, tokens: tokens) else { return 0 }
     let dice = Trigram.dice(query: query, target: text)
     guard dice == 0 else { return dice }
-    let (a, b) = (Set(queryWords), Set(tokens))
-    return 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
+    let target = Set(tokens)
+    let shared = queryWords.count { target.contains($0) || target.contains(sStem($0)) }
+    return 2 * Double(shared) / Double(queryWords.count + target.count)
   }
 
   /// The distinct words of a text, in the order of their first occurrence.

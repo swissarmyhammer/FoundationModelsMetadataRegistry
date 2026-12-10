@@ -4,35 +4,50 @@
 /// two words of the text with no space between them):
 ///
 /// - is the query word, or
+/// - is the S-stem of the query word (`SStem`): the singular of a plural, so
+///   `pastas` finds `cookBoilPasta` and `commits` finds `gitCommit`, or
 /// - contains the query word: the query word is also its start, or
 /// - is one edit from the query word: one letter that is absent, added or wrong,
 ///   or two letters that change places. A word of the text that is inside the
 ///   query word is not found, so the value `MIT` is not found by `commit`.
 ///
-/// For the second and the third rule, the two words must share a trigram. The
+/// A find by the S-stem counts as a find by an equal word: it needs no shared
+/// trigram, the rule "inside the query word" does not stop it, and the stem is a
+/// shared word in the Dice coefficient of the words. The source of the stem is
+/// the S stemmer of Harman, which makes the plural and the singular one index
+/// term: thus the two are the same word for this rule. The stem is inside the
+/// query word only by the plural ending, so `commits` still does not find `MIT`.
+///
+/// For the third and the fourth rule, the two words must share a trigram. The
 /// source of the one edit is Damerau, "A technique for computer detection and
 /// correction of spelling errors", CACM 7(3), 1964: the method assumes that a
 /// misspelled word has at most one such error.
 ///
 /// The value of a found text is the Dice coefficient of the trigrams of the query
-/// and of the text, as before. A text of fewer than three letters has no
-/// trigram: it is found only by an equal word, and its value is the Dice
-/// coefficient of the words.
+/// and of the text. A text of fewer than three letters has no trigram: it is
+/// found only by an equal word or an S-stem. When the query and the text share
+/// no trigram, the value is the Dice coefficient of the words.
 struct ShortTextMatch: Sendable {
-  /// The distinct words of the query, with their trigrams.
-  private let words: [(word: String, trigrams: Set<String>)]
+  /// The distinct words of the query, with their S-stems and their trigrams.
+  private let words: [(word: String, stem: String, trigrams: Set<String>)]
 
   /// The canonical trigram set of the query.
   let queryTrigrams: Set<String>
 
-  /// The hash of each word of the query and of each trigram of a word, for
-  /// `mayFind(_:)`.
+  /// The hash of each word and of each S-stem of the query, and of each trigram of
+  /// them, for `mayFind(_:)`.
   private let wordHashes: Set<Int>
 
-  /// The words of the query of fewer than three letters: only an equal word finds
-  /// them.
-  var wordsWithNoTrigram: [String] {
-    words.filter { $0.trigrams.isEmpty }.map(\.word)
+  /// The words and the S-stems of the query that share no trigram with the query:
+  /// a word of fewer than three letters, or a stem such as `fly` of `flies`. The
+  /// stored trigrams of a text cannot find them, so the scorer looks for them as
+  /// terms.
+  var wordsWithNoSharedTrigram: [String] {
+    var seen: Set<String> = []
+    return words.flatMap { [$0.word, $0.stem] }.filter {
+      queryTrigrams.isDisjoint(with: Tokenizer.charTrigrams(text: $0))
+        && seen.insert($0).inserted
+    }
   }
 
   /// Makes the match of a query.
@@ -41,10 +56,10 @@ struct ShortTextMatch: Sendable {
   init(query: String) {
     var seen: Set<String> = []
     words = Tokenizer.tokenize(text: query).filter { seen.insert($0).inserted }.map {
-      ($0, Set(Tokenizer.charTrigrams(text: $0)))
+      ($0, SStem.stem($0), Set(Tokenizer.charTrigrams(text: $0)))
     }
     queryTrigrams = Trigram.canonicalTrigramSet(text: query)
-    wordHashes = Self.hashes(of: words.map(\.word))
+    wordHashes = Self.hashes(of: words.flatMap { [$0.word, $0.stem] })
   }
 
   /// Whether this query can find a short text, from the stored hashes of the
@@ -72,8 +87,9 @@ struct ShortTextMatch: Sendable {
     let dice = Trigram.dice(
       querySet: queryTrigrams, targetSet: PreparedFeatures.canonicalTrigrams(of: tokens))
     guard dice == 0 else { return dice }
-    let (query, target) = (Set(words.map(\.word)), Set(tokens))
-    return 2 * Double(query.intersection(target).count) / Double(query.count + target.count)
+    let target = Set(tokens)
+    let shared = words.count { target.contains($0.word) || target.contains($0.stem) }
+    return 2 * Double(shared) / Double(words.count + target.count)
   }
 
   /// Whether the words of a short text find the text (see `ShortTextMatch`).
@@ -86,9 +102,9 @@ struct ShortTextMatch: Sendable {
     let candidates = Self.candidates(of: tokens).map {
       (text: $0, trigrams: Tokenizer.charTrigrams(text: $0))
     }
-    return words.contains { word, trigrams in
+    return words.contains { word, stem, trigrams in
       candidates.contains { candidate, candidateTrigrams in
-        if candidate == word { return true }
+        if candidate == word || candidate == stem { return true }
         guard !trigrams.isDisjoint(with: candidateTrigrams) else { return false }
         return candidate.contains(word)
           || !word.contains(candidate) && Self.isOneEdit(word, candidate)
