@@ -119,4 +119,15 @@ import Testing
       .hits.map(\.id)
     #expect(ids.prefix(2) == ["fsCopyFile", "fsListFiles"], "order: \(ids)")
   }
+
+  /// The stored hashes of an id do not rule out a stem find
+  /// (`ShortTextMatch.mayFind(_:)`): the stem shares a trigram with its query word,
+  /// so the hash of that trigram is in the hashes of the query and of the id.
+  @Test(arguments: [
+    ("pastas", "cookBoilPasta"), ("cherries", "cookPickCherry"), ("commits", "gitCommit"),
+    ("news", "createNew"),
+  ])
+  func theHashesDoNotRuleOutAStemFind(query: String, id: String) {
+    #expect(ShortTextMatch(query: query).mayFind(ShortTextHashes(text: id)))
+  }
 }
