@@ -263,6 +263,138 @@ after the fix of card q9mpt0d merges, against that main. No timing run was made.
   was 170.7 ms (`../2026-12-07-scale/README.md`). This is code of main, not of a candidate. It is
   not examined here.
 
+### The gate: two words of the text, the target has no long text
+
+Before this gate, the tables of the rule of main in `MixedCatalogBenchmark` left out each probe
+of the kind "two words of the text" whose target has no long text. Thus no gate cell counted the
+move of `fsListDirectory` above. Commit 9d712bf adds a permanent column to the table "The rule
+of main: the labeled catalog": "two words of the text, the target has no long text". Only the
+layout "one half of the items has a long text" has such probes (one half of the targets in each
+round); the layout "each item has a long text" shows `-`. These probes do not count in "wrong
+orders", so that count has the probes of before. `MixedCatalog.mainRuleColumn(of:targetHasLongText:)`
+gives the column of a probe (`MixedCatalogColumnTests`). The gate commit changes no rule. It is
+on the branch directly after the benchmark commits and before the rule commits, so the commit
+9d712bf has the `Sources` of main a359ea0.
+
+The gate cell (MRR / part in the first 5), each on m3u1, embedder
+`erjigit17/embeddinggemma-300m-ane-coreml`. A cell in **bold** is worse than main.
+
+| Embedder | main a359ea0 (9d712bf) | s-find-3 (3427c25) | s-find-4 (31de994) |
+|---|---:|---:|---:|
+| no | 0.79 / 0.79 | **0.78** / 0.79 | 0.79 / 0.79 |
+| yes | 0.53 / 0.79 | 0.53 / **0.77** | 0.53 / 0.79 |
+
+Files: `s-find-4/main-a359ea0/mixed-catalog.md`, `s-find-4/s-find-3-gate/mixed-catalog.md`,
+`s-find-4/mixed-catalog.md`.
+
+### s-find-4: a word find is before a stem find in the trigram list
+
+`cand/43pw642-s-find-4` is s-find-3 rebased onto main a359ea0 (the commits of `syntaxText` are
+on main; they do not touch the rank), with the gate commit, and commit 31de994. A stem find still
+counts as a find: the item is in the trigram list, so the recall of s-find stays. But
+`ShortTextMatch` now tells how the query finds a text (`Find`: `none`, `stem`, `word`). `word` is
+a rule of main: the query word, a word that contains it, or a word one edit from it. The value of
+a text is its find, then its Dice value, and the best text of an item is the best value. The
+trigram list puts each item whose best text a word finds before each item whose best text only
+the stem finds. There is no weight and no new number.
+
+**Where the key is.** The key is before the Dice value in the trigram list only. It is NOT before
+the fused value. A key before the fused value (as the rare-word key `rareWordIDs`) would put an
+item whose short text only the stem finds below an item with a word find, also when its long
+text or its embedding gives it the better value. That would lower an item that the long list or
+the cosine list ranks. In the trigram list, the key changes only the short kind, and the value of
+an item is the best value of its kinds, so the long kind and the meaning kind of an item do not
+change. For each item that a rule of main finds, the place in the trigram list is the place of
+main, so no item has a lower value than on main. Tests:
+`ShortTextStemTests.anItemWithAWordFindIsBeforeAnItemWithOnlyAStemFind` ("list files",
+`fsListDirectory` before `fsCopyFile`; it fails with the rule of s-find-3, `fsCopyFile` first),
+`theStemKeyDoesNotLowerAnItemThatItsLongTextRanks` (an item with a stem-only id and "files" in its
+long text stays first; a key before the fused value puts it second),
+`aTextThatAWordFindsIsBeforeATextThatOnlyTheStemFinds`, and the existing monotony tests
+(`EmbeddingMonotonyTests`, `anItemWithAStemFindIsNotBelowAnEqualItemWithNoFind`). The reference
+(`RetrievalScorerReferenceTests`) and `MainRuleCopy` have the same key; `MainRuleCopy` has the
+same order as `MetadataSearcher` for 367 of 367 queries in each round. The row "(main)" of the
+trigram-alone table uses the key too.
+
+Tests on s-find-4 (remote m3u1, `SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all`):
+registry 569 tests pass; Benchmarks 104 tests pass (`s-find-4/test-summary.txt`).
+
+**Each cell that moves against main** (main a359ea0 with the gate, 9d712bf; both on m3u1).
+PrefixBenchmark, all 3 conditions, all rows: only A1 and A2 move, and each one is better. Each
+other row has the same cell.
+
+| Condition | Row | main a359ea0 | s-find-4 |
+|---|---|---:|---:|
+| no prefix | A1 plural of an id word | 0.826 / 0.92 | 0.983 / 1.00 |
+| no prefix | A2 plural, lexical | 0.950 / 1.00 | 1.000 / 1.00 |
+| query prefix | A1 plural of an id word | 0.893 / 0.95 | 0.983 / 1.00 |
+| query prefix | A2 plural, lexical | 0.900 / 1.00 | 0.950 / 1.00 |
+| query prefix and document prefix | A1 plural of an id word | 0.887 / 0.95 | 0.983 / 1.00 |
+| query prefix and document prefix | A2 plural, lexical | 0.950 / 1.00 | 1.000 / 1.00 |
+
+These are the A1 and A2 cells of s-find-2 and s-find-3: the gain is kept in full.
+
+MixedCatalogBenchmark: each cell of the rule of main (the labeled catalog with the gate column,
+and the cases) is the same as main. Two lines of the diagnostic tables move, and neither is
+worse:
+
+| Table | Line | Cell | main a359ea0 | s-find-4 |
+|---|---|---|---|---|
+| trigram alone | (main) | lexical | 1.00 / 1.00 / 2.8 | 1.00 / 1.00 / 2.9 |
+| trigram alone | (main) | paraphrase | 0.10 / 0.10 / 2.0 | 0.10 / 0.10 / 2.1 |
+| trigram alone | (main) | two words of the text | 0.79 / 0.79 / 1.2 | 0.79 / 0.79 / 1.3 |
+| trigram alone | (main) | common word | 0.63 / 0.75 / 3.9 | 0.63 / 0.75 / 4.0 |
+| single cases | `commits` / `commit` | (main) | no | yes |
+
+Only the count of items found changes in the trigram-alone row (the stem finds more items); its
+MRR and its part found are the same. s-find-3 had MRR 0.78 in "two words of the text"; s-find-4
+has 0.79, as main. The single case is the stem find itself.
+
+**The places under the rule that ships** (`MixedCatalogBenchmark --places`, `MetadataSearcher`,
+m3u1). Each place of s-find-4 is the place of main. A place in **bold** is worse than main.
+
+| Catalog | Round | Embedder | Query | Target | Long text | main a359ea0 | s-find-3 | s-find-4 |
+|---|---:|---|---|---|---|---:|---:|---:|
+| one half has a long text | 1 | no | `list files` | `fsListDirectory` | yes | 1 | 1 | 1 |
+| one half has a long text | 1 | yes | `list files` | `fsListDirectory` | yes | 1 | 1 | 1 |
+| one half has a long text | 2 | no | `list files` | `fsListDirectory` | no | 1 | **5** | 1 |
+| one half has a long text | 2 | yes | `list files` | `fsListDirectory` | no | 2 | **8** | 2 |
+| each item has a long text | 1 | no | `list files` | `fsListDirectory` | yes | 1 | 1 | 1 |
+| each item has a long text | 1 | yes | `list files` | `fsListDirectory` | yes | 1 | 1 | 1 |
+| one half has a long text | 1 | no | `files` | `fsCopyFile` | no | 2 | 2 | 2 |
+| one half has a long text | 1 | yes | `files` | `fsCopyFile` | no | 5 | 5 | 5 |
+| one half has a long text | 2 | no | `files` | `fsCopyFile` | yes | 1 | 1 | 1 |
+| one half has a long text | 2 | yes | `files` | `fsCopyFile` | yes | 1 | 1 | 1 |
+| each item has a long text | 1 | no | `files` | `fsCopyFile` | yes | 2 | 2 | 2 |
+| each item has a long text | 1 | yes | `files` | `fsCopyFile` | yes | 3 | 3 | 3 |
+| one half has a long text | 1 | no | `files` | `fsMoveFile` | yes | 3 | 3 | 3 |
+| one half has a long text | 1 | yes | `files` | `fsMoveFile` | yes | 2 | 2 | 2 |
+| one half has a long text | 2 | no | `files` | `fsMoveFile` | no | 2 | 2 | 2 |
+| one half has a long text | 2 | yes | `files` | `fsMoveFile` | no | 6 | 6 | 6 |
+| each item has a long text | 1 | no | `files` | `fsMoveFile` | yes | 3 | 3 | 3 |
+| each item has a long text | 1 | yes | `files` | `fsMoveFile` | yes | 2 | 2 | 2 |
+
+The query "files" in PrefixBenchmark (the place lines, both on m3u1):
+
+| Condition | Target | main a359ea0 | s-find-4 |
+|---|---|---:|---:|
+| no prefix | `fsCopyFile` | 3 | **4** |
+| no prefix | `fsMoveFile` | 2 | 2 |
+| query prefix | `fsCopyFile` | 5 | 4 |
+| query prefix | `fsMoveFile` | 2 | **3** |
+| query prefix and document prefix | `fsCopyFile` | 4 | 4 |
+| query prefix and document prefix | `fsMoveFile` | 2 | 2 |
+
+These are the places of s-find-3. The key does not change them. The cause: in the catalog of
+PrefixBenchmark the only short text of an item is its id (no domain), so no item has a word find
+for "files". Each fs item has only the stem find (`file`), and the Dice value orders them:
+`fsFindFile` ("fs find file") moves before `fsCopyFile` and `fsMoveFile`. The row A1 is better in
+each condition (its MRR reads the best target of the query). Of the 2718 place lines, 65 move (set A
+queries only): 63 to a better place, and the 2 lines above to a worse place.
+
+The cost (`ScaleBenchmark`) is not measured: the coordinator asked to measure it after card
+q9mpt0d merges.
+
 ## The answer
 
 | Gate | s-find | s-lexical | s-both | s-find-2 |
@@ -277,6 +409,12 @@ after the fix of card q9mpt0d merges, against that main. No timing run was made.
 | The new product test "pastas" finds cookBoilPasta by its id | passes | fails | passes | passes |
 
 **No candidate is better in some cells and worse in NONE.** Thus main stays.
+
+s-find-4 (31de994, see above) is better in A1 and A2 in each condition, and the same as main in
+each other cell of PrefixBenchmark and of the rule of main, with the new gate column. In the
+trigram-alone table only the count of items found grows. Its only worse numbers are two places of
+one target in PrefixBenchmark ("files": `fsCopyFile` 3 → 4, `fsMoveFile` 2 → 3), the same as
+s-find-3; their cells (A1) are better.
 
 s-find-3 has each cell of s-find-2 (the same files; see "s-find-3" above). Under the rule that
 ships, it moves `fsListDirectory` for "list files" from place 1 to place 5 (no embedder) and from

@@ -1,0 +1,8 @@
+commit: 31de994 cand/43pw642-s-find-4
+registry (remote m3u1, SWIFT_BACKTRACE=enable=yes,interactive=no,threads=all /tmp/sah-build-remote swift test):
+✔ Test run with 569 tests in 64 suites passed after 27.016 seconds.
+Benchmarks (the same SWIFT_BACKTRACE, /tmp/sah-build-remote swift test --package-path Benchmarks):
+✔ Test run with 104 tests in 12 suites passed after 41.045 seconds.
+The runs include EmbeddingMonotonyTests, ShortTextStemTests (with the three new s-find-4 tests),
+RetrievalScorerReferenceTests, NoLostHitTests, "Agents search repro", MainRuleCopyTests and
+MixedCatalogColumnTests (the gate).
