@@ -61,7 +61,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsRanker.git",
       "state" : {
         "branch" : "main",
-        "revision" : "ddb39a17e6bd9b1a3104e3a49f8e2dd180c8e169"
+        "revision" : "0bb616b4591d52ad50bcb810a824bd71135b9d50"
       }
     },
     {
@@ -97,7 +97,7 @@
       "location" : "https://github.com/swissarmyhammer/mlx-swift",
       "state" : {
         "branch" : "stable",
-        "revision" : "4256565239f1fa86bf8fb96b216d9245d2ee5eae"
+        "revision" : "6ba624b30bf0f555660fb08c0e35912f38d9d485"
       }
     },
     {
