@@ -78,20 +78,16 @@ import Testing
   }
 
   /// A reference whose role is the key and whose target is `true` puts the item
-  /// in the Trash, until the viewer cannot see the target.
-  @Test(arguments: [(true, [String]()), (false, ["ref"])])
-  func aReferenceToTheTrashCountsOnlyWhenTheViewerSeesIt(seesTarget: Bool, expected: [String])
-    async throws
-  {
+  /// in the Trash.
+  @Test func aReferenceToTheTrashHidesTheItem() async throws {
     let item = QueryItem(
       "ref", "note ref",
       references: [MetadataReference(noun: "bin", id: "true", role: SearchMetadata.Key.trashed)])
     let searcher = MetadataSearcher(items: [item], mode: .retrieval)
 
-    let page = try await searcher.search(
-      query: .gmt("note"), limit: 10, snippet: nil, canSeeTarget: { _ in seesTarget })
+    let page = try await searcher.search(query: .gmt("note"), limit: 10, snippet: nil)
 
-    #expect(page.hits.map(\.id) == expected)
+    #expect(page.hits.isEmpty)
   }
 
   /// An item that takes `trashed` from its parent (`keysFromParent`). Its own

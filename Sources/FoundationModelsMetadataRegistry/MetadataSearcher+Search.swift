@@ -159,7 +159,7 @@ extension MetadataSearcher {
   /// Searches the catalog for `intent` with the tier of the mode, and gives at
   /// most `limit` matches with their scores. It is internal: a public search
   /// result has no score (decision of the user, 2026-12-06), and a caller uses
-  /// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`. The
+  /// `search(query:filter:limit:snippet:cursor:visible:)`. The
   /// tests of this package read the scores of a ranking here.
   ///
   /// The first call on a new searcher with an embedder starts the embed of the

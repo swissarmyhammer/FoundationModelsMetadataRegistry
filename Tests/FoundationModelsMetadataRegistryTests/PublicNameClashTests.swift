@@ -62,7 +62,6 @@ import Testing
     "SharedCatalogEmbedding": SharedCatalogEmbedding<Item>.self,
     "SStem": SStem.self,
     "StoredCatalogDropReason": StoredCatalogDropReason.self,
-    "TargetVisibility": TargetVisibility.self,
   ]
 
   /// The deprecated public types of the registry, by their names. They are

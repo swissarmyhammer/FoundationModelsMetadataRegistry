@@ -27,10 +27,7 @@ public struct SearchHit<Item: SearchableMetadata>: Sendable {
   /// The rendered block of the item, verbatim from the catalog.
   public let block: String
 
-  /// The metadata of the item with no reference to a target that the caller
-  /// cannot see (`TargetVisibility`). The registry cannot change a value of the
-  /// type of the caller, so `item` still has each reference, and the block can
-  /// name a hidden target: show the references from here.
+  /// The metadata of the item, with its cross references.
   public let metadata: SearchMetadata
 
   /// The metadata keys that made the item a match, sorted: the key of each
@@ -63,7 +60,7 @@ public struct SearchPage<Item: SearchableMetadata>: Sendable {
   public let next: SearchCursor?
 
   /// The metadata keys of the query that no item has, in lower case and in the
-  /// order of the query. Only the items that the viewer can see count.
+  /// order of the query. Only the items that `visible` lets in count.
   ///
   /// A caller can use them to say why a search found nothing: `error:x` is a
   /// test of the key `error`, and `"error:x"` searches for the text.
@@ -109,7 +106,7 @@ public struct SearchGroupPage<Item: SearchableMetadata>: Sendable {
   public let next: SearchCursor?
 
   /// The metadata keys of the query that no item has, in lower case and in the
-  /// order of the query. Only the items that the viewer can see count.
+  /// order of the query. Only the items that `visible` lets in count.
   ///
   /// A caller can use them to say why a search found nothing: `error:x` is a
   /// test of the key `error`, and `"error:x"` searches for the text.

@@ -9,7 +9,7 @@ extension SearchQuery {
   /// - A filter that is not blank (trimmed at the ends) is parsed with
   ///   `init(parsing:timeZone:)`. A filter that does not parse throws
   ///   `SearchQueryError`, a `CodedError` with the code `INVALID_QUERY`.
-  /// - Each item that passes `matches(_:defaultQuery:parent:canSeeTarget:)`
+  /// - Each item that passes `matches(_:defaultQuery:parent:)`
   ///   with no default query stays in the list. So the default of each
   ///   catalog applies: an item in the Trash is hidden, and only a filter that
   ///   names `trashed` (`is:trashed`) shows it. A filter that is `nil` or blank
@@ -36,8 +36,6 @@ extension SearchQuery {
   ///   - timeZone: the time zone in which a day of the filter starts.
   ///   - parent: the metadata of the parent of an item, or `nil`. The item takes
   ///     the keys of `SearchableMetadata.keysFromParent` from it.
-  ///   - canSeeTarget: whether the caller can see the target of a reference, or
-  ///     `nil` when it can see each one.
   /// - Returns: the page.
   /// - Throws: `SearchQueryError` for a filter that does not parse;
   ///   `PageError.invalidCursor` for a cursor of another list.
@@ -49,15 +47,14 @@ extension SearchQuery {
     list name: String,
     parts: [String] = [],
     timeZone: TimeZone = .current,
-    parent: (Item) -> SearchMetadata? = { _ in nil },
-    canSeeTarget: TargetVisibility? = nil
+    parent: (Item) -> SearchMetadata? = { _ in nil }
   ) throws -> Page<Item> {
     let text = Self.filterText(filter)
     let query =
       try text.map { try SearchQuery(parsing: $0, timeZone: timeZone) }
       ?? SearchQuery(expression: .and([]), timeZone: timeZone)
     let kept = items.filter {
-      query.matches($0, defaultQuery: nil, parent: parent($0), canSeeTarget: canSeeTarget)
+      query.matches($0, defaultQuery: nil, parent: parent($0))
     }
     let page = try ListPaging.page(
       of: kept, id: \.id, order: order, request: request,
@@ -67,7 +64,7 @@ extension SearchQuery {
     guard text != nil, kept.isEmpty else { return page }
     return page.withUnknownKeys(
       query.unknownKeys(in: items) {
-        SearchFacts(of: $0, parent: parent($0), canSeeTarget: canSeeTarget)
+        SearchFacts(of: $0, parent: parent($0))
       })
   }
 

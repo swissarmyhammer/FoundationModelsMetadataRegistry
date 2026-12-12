@@ -72,15 +72,10 @@ struct MetadataParents: Sendable {
   /// - Parameters:
   ///   - id: the id of the item.
   ///   - item: the metadata of the item.
-  ///   - canSeeTarget: whether the caller can see the target of a reference, or
-  ///     `nil`. A hidden reference is removed, also a hidden parent.
   /// - Returns: the facts of the item.
-  func facts(id: String, metadata: SearchMetadata, canSeeTarget: TargetVisibility? = nil)
-    -> SearchFacts
-  {
-    let item = metadata.visible(to: canSeeTarget)
-    return SearchFacts(id: id, metadata: item, keysFromParent: keys) {
-      item.parent.flatMap { self.metadata[MetadataParent.ID(noun: $0.noun, id: $0.id)] }
+  func facts(id: String, metadata: SearchMetadata) -> SearchFacts {
+    SearchFacts(id: id, metadata: metadata, keysFromParent: keys) {
+      metadata.parent.flatMap { self.metadata[MetadataParent.ID(noun: $0.noun, id: $0.id)] }
     }
   }
 }

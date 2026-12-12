@@ -47,7 +47,7 @@ final class SearchWorkCounter: Sendable {
 
 /// The measurement door of the work of a search.
 extension MetadataSearcher {
-  /// Searches the catalog as `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`
+  /// Searches the catalog as `search(query:filter:limit:snippet:cursor:list:visible:)`
   /// does with no filter, no snippet and no cursor, and counts its work.
   ///
   /// Only for a measurement of the cost of a search: an app uses `search`.
@@ -62,7 +62,7 @@ extension MetadataSearcher {
     let counter = SearchWorkCounter()
     _ = try await hitPage(
       query: query, filter: nil, limit: limit, snippet: nil, cursor: nil, list: nil, visible: nil,
-      canSeeTarget: nil, makesCursors: false, work: counter)
+      makesCursors: false, work: counter)
     return counter.work
   }
 }

@@ -3,7 +3,7 @@ import FoundationModelsExtras
 /// Searches a catalog of `SearchableMetadata` on behalf of a Foundation Models session (plan.md §3).
 ///
 /// An in-memory `MetadataIndex` plus the `SearchSignal`s that retrieval
-/// uses, exposed through `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`
+/// uses, exposed through `search(query:filter:limit:snippet:cursor:visible:)`
 /// and `searchGroups`.
 ///
 /// `.retrieval` (character trigrams over the short metadata, BM25 and, when an

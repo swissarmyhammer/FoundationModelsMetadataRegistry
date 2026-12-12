@@ -155,6 +155,10 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 
 ### Removed
 
+- `canSeeTarget:` of `search`, `searchGroups`, `searchPage`, `matches`, `unknownKeys` and
+  `listPage`, the type `TargetVisibility` and `SearchMetadata.visible(to:)`: the per-caller
+  filter of the targets of references. A search gives each reference. `visible:` stays: it is a
+  grouping and paging filter, not a test of who may see an item.
 - `MetadataIndex.rankedDocument(forID:)`.
 - `MetadataSearcher.search(intent:limit:)` and the type `Match`, with `Match.score`,
   `Match.signals` and the initializer of `Match`. A search result has no score. Use

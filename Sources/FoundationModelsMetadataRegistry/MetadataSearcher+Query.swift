@@ -20,7 +20,7 @@ extension MetadataSearcher {
   ///
   /// **This is a ranking, not a filter.** With an embedder, it ranks each item that has
   /// a vector and excludes none of them for a plain word. A list with a filter uses
-  /// `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)` and `SearchQuery.unknownKeys(in:parents:canSeeTarget:)`.
+  /// `SearchQuery.matches(_:defaultQuery:parent:)` and `SearchQuery.unknownKeys(in:parents:)`.
   ///
   /// With `.auto`, a model tier that fails gives the order of the retrieval
   /// tier, and `SearchPage.tier` says so. A retrieval page is an order only.
@@ -30,7 +30,7 @@ extension MetadataSearcher {
   /// - Parameters:
   ///   - query: the query.
   ///   - filter: a query that is only a test, as in
-  ///     `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`: an item that does not pass
+  ///     `SearchQuery.matches(_:defaultQuery:parent:)`: an item that does not pass
   ///     it is not in the result, and its plain words do not rank. Defaults to
   ///     none.
   ///   - limit: the maximum number of matches of the page. `limit <= 0` gives
@@ -42,10 +42,8 @@ extension MetadataSearcher {
   ///   - list: the identity of the list of this search, for example
   ///     `PageList("searchTasks", parts: [boardKey])`, or `nil`. A cursor opens
   ///     only the list that made it. Defaults to none.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
-  ///   - canSeeTarget: whether the viewer can see the target of a reference
-  ///     (`TargetVisibility`), or `nil`, the default, when it can see each one.
+  ///   - visible: a grouping and paging filter: whether the item with an id is
+  ///     in the group or page being read, or `nil` when each item is.
   /// - Returns: the page.
   /// - Throws: `SearchCursorMismatch` (`INVALID_CURSOR`) for a cursor of
   ///   another search or another list;
@@ -60,11 +58,10 @@ extension MetadataSearcher {
     cursor: SearchCursor? = nil,
     list: PageList? = nil,
     visible: (@Sendable (String) -> Bool)? = nil,
-    canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchPage<Item> {
     try await hitPage(
       query: query, filter: filter, limit: limit, snippet: snippet, cursor: cursor, list: list,
-      visible: visible, canSeeTarget: canSeeTarget, makesCursors: false
+      visible: visible, makesCursors: false
     ).page
   }
 
@@ -72,7 +69,7 @@ extension MetadataSearcher {
   /// a list of FoundationModelsExtras: the standard `search` field of each noun.
   ///
   /// The order, the tests and the errors are those of
-  /// `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
+  /// `search(query:filter:limit:snippet:cursor:list:visible:)`.
   /// The page has the hits, `nextCursor`, a cursor after each hit (so
   /// `Page.cursor(afterShowing:)` names the last hit that a caller shows),
   /// `unknownKeys` and `total` (`SearchPage.total`: a search counts its matches
@@ -100,10 +97,8 @@ extension MetadataSearcher {
   ///     `PageList("searchSkills")`. A cursor opens only the list that made it.
   ///   - snippet: the form of the snippets, or `nil` for no snippets. Defaults
   ///     to `.sentence`.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
-  ///   - canSeeTarget: whether the viewer can see the target of a reference,
-  ///     or `nil` when it can see each one.
+  ///   - visible: a grouping and paging filter: whether the item with an id is
+  ///     in the group or page being read, or `nil` when each item is.
   /// - Returns: the page.
   /// - Throws: `PageError.pageSizeBelowOne` (`INVALID_PAGE_SIZE`) for `first`
   ///   below 1; `PageError.invalidCursor` (`INVALID_CURSOR`), the error of each
@@ -117,7 +112,6 @@ extension MetadataSearcher {
     list: PageList,
     snippet: SearchSnippet.Form? = .sentence,
     visible: (@Sendable (String) -> Bool)? = nil,
-    canSeeTarget: TargetVisibility? = nil,
   ) async throws -> Page<SearchHit<Item>> {
     let size = first ?? ListPaging.defaultSize
     guard size >= 1 else { throw PageError.pageSizeBelowOne }
@@ -130,7 +124,7 @@ extension MetadataSearcher {
     do {
       (page, cursors) = try await hitPage(
         query: query, filter: filter, limit: size, snippet: snippet, cursor: cursor, list: list,
-        visible: visible, canSeeTarget: canSeeTarget, makesCursors: true)
+        visible: visible, makesCursors: true)
     } catch is SearchCursorMismatch {
       // The error of each list, so that no package maps the error of a search.
       throw PageError.invalidCursor
@@ -158,20 +152,20 @@ extension MetadataSearcher {
   /// - Parameters:
   ///   - makesCursors: whether to make the cursor after each hit. With
   ///     `false`, `cursors` is empty. Each other parameter is that of
-  ///     `search(query:filter:limit:snippet:cursor:list:visible:canSeeTarget:)`.
+  ///     `search(query:filter:limit:snippet:cursor:list:visible:)`.
   ///   - work: counts the work of the search (`searchWork(query:limit:)`), or
   ///     `nil`, the default, for no count.
   /// - Returns: the page, and the cursor after each hit of the page.
   func hitPage(
     query: SearchQuery, filter: SearchQuery?, limit: Int, snippet: SearchSnippet.Form?,
     cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
-    canSeeTarget: TargetVisibility?, makesCursors: Bool, work: SearchWorkCounter? = nil,
+    makesCursors: Bool, work: SearchWorkCounter? = nil,
   ) async throws -> (page: SearchPage<Item>, cursors: [SearchCursor]) {
     let namesTrash = try refuseTrash(query, filter: filter)
     return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
         query, filter: filter, limit: limit, isGrouped: false, cursor: cursor, list: list,
-        visible: visible, canSeeTarget: canSeeTarget, work: work)
+        visible: visible, work: work)
       let units = ranked.slots.map { Unit(parent: nil, slots: [$0]) }
       let (page, next) = ranked.page(of: units, limit: limit)
       let cursors = makesCursors ? ranked.cursors(after: page, of: units) : nil
@@ -193,7 +187,7 @@ extension MetadataSearcher {
 
   /// Searches the catalog with a query, with a snippet of at most
   /// `snippetLength` characters. The same as
-  /// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)` with
+  /// `search(query:filter:limit:snippet:cursor:visible:)` with
   /// `.characters(snippetLength)`.
   public func search(
     query: SearchQuery,
@@ -211,7 +205,7 @@ extension MetadataSearcher {
 
   /// Searches the catalog with a query, with a snippet of at most
   /// `snippetLength` characters, and groups the matches. The same as
-  /// `searchGroups(query:filter:limit:hitsPerGroup:snippet:cursor:visible:canSeeTarget:)`
+  /// `searchGroups(query:filter:limit:hitsPerGroup:snippet:cursor:visible:)`
   /// with `.characters(snippetLength)`.
   public func searchGroups(
     query: SearchQuery,
@@ -247,10 +241,8 @@ extension MetadataSearcher {
   ///     first page.
   ///   - list: the identity of the list of this search, or `nil`. A cursor
   ///     opens only the list that made it. Defaults to none.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
-  ///   - canSeeTarget: whether the viewer can see the target of a reference, or
-  ///     `nil`. An item with a hidden parent is a group of its own.
+  ///   - visible: a grouping and paging filter: whether the item with an id is
+  ///     in the group or page being read, or `nil` when each item is.
   /// - Returns: the page.
   /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
   ///   throws.
@@ -263,13 +255,12 @@ extension MetadataSearcher {
     cursor: SearchCursor? = nil,
     list: PageList? = nil,
     visible: (@Sendable (String) -> Bool)? = nil,
-    canSeeTarget: TargetVisibility? = nil,
   ) async throws -> SearchGroupPage<Item> {
     let namesTrash = try refuseTrash(query, filter: filter)
     return try await recordedSearch(limit: limit) {
       let ranked = try await self.ranked(
         query, filter: filter, limit: limit, isGrouped: true, cursor: cursor, list: list,
-        visible: visible, canSeeTarget: canSeeTarget)
+        visible: visible)
       let (groups, next) = ranked.page(of: ranked.groups, limit: limit)
       let results = groups.map { group in
         SearchGroup(
@@ -343,9 +334,6 @@ extension MetadataSearcher {
     /// Whether the units are groups.
     let isGrouped: Bool
 
-    /// Whether the viewer can see the target of a reference, or `nil`.
-    let canSeeTarget: TargetVisibility?
-
     /// The digest for the next cursor.
     let fingerprint: Data
 
@@ -369,7 +357,7 @@ extension MetadataSearcher {
     /// match first. An item whose id is the id of such a parent is in its group.
     var groups: [Unit] {
       let parents = slots.map { slot in
-        index.entries[slot].flatMap { $0.metadata.visible(to: canSeeTarget).parent }
+        index.entries[slot].flatMap { $0.metadata.parent }
       }
       var parentByID: [String: MetadataReference] = [:]
       for parent in parents.compactMap(\.self) where parentByID[parent.id] == nil {
@@ -458,7 +446,7 @@ extension MetadataSearcher {
       index.entries[slot].map { entry in
         SearchHit(
           id: entry.item.id, item: entry.item, block: entry.block,
-          metadata: entry.metadata.visible(to: canSeeTarget),
+          metadata: entry.metadata,
           matchedKeys: plan.matchedKeys(of: entry),
           snippet: snippet.map { form in
             let longText = entry.item.textForWords(from: entry.block)
@@ -499,7 +487,7 @@ extension MetadataSearcher {
   ///   - isGrouped: whether the page has groups.
   ///   - cursor: the cursor of the page, or `nil`.
   ///   - list: the identity of the list of the search, or `nil`.
-  ///   - visible: whether the viewer can see an item, or `nil`.
+  ///   - visible: a grouping and paging filter, or `nil`.
   ///   - work: counts the work of the search, or `nil` for no count.
   /// - Returns: the order.
   /// - Throws: what `search(query:filter:limit:snippetLength:cursor:visible:)`
@@ -507,15 +495,14 @@ extension MetadataSearcher {
   private func ranked(
     _ query: SearchQuery, filter: SearchQuery?, limit: Int, isGrouped: Bool,
     cursor: SearchCursor?, list: PageList?, visible: (@Sendable (String) -> Bool)?,
-    canSeeTarget: TargetVisibility?, work: SearchWorkCounter? = nil,
+    work: SearchWorkCounter? = nil,
   ) async throws -> Ranked {
     let fingerprint = try SearchCursor.fingerprint(
       of: query, filter: filter, isGrouped: isGrouped, list: list)
     guard cursor == nil || cursor?.fingerprint == fingerprint else { throw SearchCursorMismatch() }
     reportMissingParents()
     let plan = SearchPlan(
-      query, filter: filter, defaultQuery: defaultQuery, parents: parents,
-      canSeeTarget: canSeeTarget, work: work)
+      query, filter: filter, defaultQuery: defaultQuery, parents: parents, work: work)
     let queryTokens = Set(Tokenizer.tokenize(text: plan.rankingText))
     var given: [String] = []
     if case .given(let keys) = cursor?.place { given = keys }
@@ -527,9 +514,7 @@ extension MetadataSearcher {
       return positions.filter { position in
         guard let entry = index.entries[index.slotOrder[position]] else { return false }
         if givenKeys.contains(Ranked.itemKey(entry.item.id)) { return false }
-        guard isGrouped, let parent = entry.metadata.visible(to: canSeeTarget).parent else {
-          return true
-        }
+        guard isGrouped, let parent = entry.metadata.parent else { return true }
         return !givenKeys.contains(Ranked.groupKey(of: parent))
       }
     }
@@ -540,7 +525,7 @@ extension MetadataSearcher {
     ) -> Ranked {
       Ranked(
         tier: tier, signals: signals, index: index, slots: slots, given: given,
-        isGrouped: isGrouped, canSeeTarget: canSeeTarget,
+        isGrouped: isGrouped,
         fingerprint: fingerprint, queryTokens: queryTokens, queryVectors: queryVectors,
         unknownKeys: plan.unknownKeys(in: index, visible: visible), plan: plan,
         total: total ?? slots.count)

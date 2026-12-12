@@ -4,7 +4,7 @@
 ///
 /// It is internal. A public search result has no score (decision of the user,
 /// 2026-12-06): a caller reads `SearchPage` and `SearchHit` of
-/// `search(query:filter:limit:snippet:cursor:visible:canSeeTarget:)`. The tests
+/// `search(query:filter:limit:snippet:cursor:visible:)`. The tests
 /// of this package read the scores through `matches(intent:limit:)`.
 struct Match<Item: SearchableMetadata>: Sendable {
   /// The id of the matched item. The same as `item.id`.

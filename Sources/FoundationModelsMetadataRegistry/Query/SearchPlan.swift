@@ -34,9 +34,6 @@ struct SearchPlan: Sendable {
   /// The parents of the items, as they are at the start of the search.
   private let parents: MetadataParents
 
-  /// Whether the caller can see the target of a reference, or `nil`.
-  private let canSeeTarget: TargetVisibility?
-
   /// Counts the work of the search (`SearchWork`), or `nil` for no count.
   private let work: SearchWorkCounter?
 
@@ -48,17 +45,14 @@ struct SearchPlan: Sendable {
   ///   - defaultQuery: the default query of the catalog, or `nil`. A key that the
   ///     query or the filter names stops its part.
   ///   - parents: the parents of the items.
-  ///   - canSeeTarget: whether the caller can see the target of a reference, or
-  ///     `nil` when it can see each target.
   ///   - work: counts the work of the search, or `nil`, the default, for no
   ///     count.
   init(
     _ query: SearchQuery, filter: SearchQuery? = nil, defaultQuery: SearchQuery?,
-    parents: MetadataParents, canSeeTarget: TargetVisibility? = nil,
+    parents: MetadataParents,
     work: SearchWorkCounter? = nil,
   ) {
     self.parents = parents
-    self.canSeeTarget = canSeeTarget
     self.work = work
     rankingText = query.rankingText
     keepsEachItem = !query.hasRankingOnlyWord
@@ -83,7 +77,7 @@ struct SearchPlan: Sendable {
 
   /// What the metadata tests read of an entry.
   private func facts<Item>(of entry: MetadataIndex<Item>.Entry) -> SearchFacts {
-    parents.facts(id: entry.item.id, metadata: entry.metadata, canSeeTarget: canSeeTarget)
+    parents.facts(id: entry.item.id, metadata: entry.metadata)
   }
 
   /// The metadata keys that made an item a match, for `SearchHit.matchedKeys`:
@@ -125,13 +119,13 @@ struct SearchPlan: Sendable {
   /// The keys of the query that no item has, in the order of the query. An item
   /// has a key that it takes from its parent.
   ///
-  /// Only the items that the viewer can see count, so the keys say nothing
+  /// Only the items that `visible` lets in count, so the keys say nothing
   /// about the other items.
   ///
   /// - Parameters:
   ///   - index: the catalog.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
+  ///   - visible: a grouping and paging filter: whether the item with an id is
+  ///     in the group or page being read, or `nil` when each item is.
   /// - Returns: the keys.
   func unknownKeys<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [String] {
     keys.filter { key in
@@ -155,8 +149,8 @@ struct SearchPlan: Sendable {
   ///
   /// - Parameters:
   ///   - index: the catalog.
-  ///   - visible: whether the viewer can see the item with an id, or `nil`
-  ///     when the viewer can see each item.
+  ///   - visible: a grouping and paging filter: whether the item with an id is
+  ///     in the group or page being read, or `nil` when each item is.
   /// - Returns: the positions in `index.ids`.
   func positions<Item>(in index: MetadataIndex<Item>, visible: ((String) -> Bool)?) -> [Int] {
     // With no test, each item passes.
