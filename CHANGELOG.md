@@ -18,9 +18,9 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   message suffix " The place in the query is <start>..<end>.". The message is one line: it
   quotes the part of the query as a JSON string, so a line break or a quote in it is escaped. The library target links
   the `GraphQL` product (the pin of FoundationModelsExtras) for the `Map` values.
-- `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:canSeeTarget:)`:
+- `SearchQuery.listPage(of:filter:order:request:list:parts:timeZone:parent:)`:
   the one list with a filter of each noun. It parses the filter, tests each item with
-  `matches(_:defaultQuery:parent:canSeeTarget:)`, puts the filter into the identity of the
+  `matches(_:defaultQuery:parent:)`, puts the filter into the identity of the
   list, and pages with `ListPaging.page`. An empty page of a filter gives the
   `unknownKeys` of the filter (`Page.withUnknownKeys(_:)`), with the rule of
   `SearchPage.unknownKeys`.
@@ -33,7 +33,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   refused.
 - Each catalog hides an item in the Trash by default: the registry adds `not:trashed` to
   the default of each catalog, in `search`, `searchGroups` and
-  `matches(_:defaultQuery:parent:canSeeTarget:)`. A query that names `trashed` turns it
+  `matches(_:defaultQuery:parent:)`. A query that names `trashed` turns it
   off: `is:trashed` lists the Trash. `SearchQuery.matches(_:)` (a change feed) has no such
   default. The key is `SearchMetadata.Key.trashed`, a bool. The stored format is the same.
 - `SearchableMetadata.searchMetadata`: the metadata and the cross references of an item.
@@ -51,7 +51,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
 - `search(query:filter:limit:snippetLength:cursor:visible:)` and
   `searchGroups(query:filter:limit:hitsPerGroup:snippetLength:cursor:visible:)`: pages with
   snippets and a cursor, and no score.
-- `SearchQuery.matches(_:defaultQuery:parent:canSeeTarget:)`: the test of one item with no index.
+- `SearchQuery.matches(_:defaultQuery:parent:)`: the test of one item with no index.
 - `SearchQuery.Expression`: a flat list and not a tree, so a very deep query cannot stop the
   process. Make one with `.term`, `.and`, `.or` and `.not`. Read it with `terms`,
   `termsBelowNot`, `replacingTerms(with:)` (one new term for each term) and `conjuncts`.
@@ -73,7 +73,7 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   contains it, also passes as the start of a word: `rev` finds `review`. Each other word, a
   negated word, a word in a phrase, a structured last term (`rev #bug`), a term of the default
   query, and the id of the item stay whole words.
-- `searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:)`: the one form of
+- `searchPage(query:filter:first:after:list:snippet:visible:)`: the one form of
   the standard `search` field of each noun. It gives a `Page<SearchHit<Item>>` of
   FoundationModelsExtras with a search cursor after each hit, so `Page.cursor(afterShowing:)`
   works, and `Page.total`, the count of the matches. A text that is not a search cursor, and a
@@ -96,11 +96,8 @@ The one search for each noun. [`QUERY.md`](QUERY.md) defines the query syntax.
   `PageError.invalidCursor` (`INVALID_CURSOR`), the same as a list cursor.
 - `defaultQuery:` of a searcher.
 - `filter:` of `search` and `searchGroups`: a query that is only a test.
-- `SearchQuery.unknownKeys(in:parents:canSeeTarget:)`: the unknown keys of a query in a list
+- `SearchQuery.unknownKeys(in:parents:)`: the unknown keys of a query in a list
   of items.
-- `canSeeTarget:` (`TargetVisibility`) of `search`, `searchGroups`, `matches` and
-  `unknownKeys`: a reference to a hidden target is the same as no reference.
-  `SearchHit.metadata` has the references that the caller can show.
 - `snippet: .sentence` of `search` and `searchGroups`: one sentence, with no count.
   `snippetLength:` stays.
 - `keysFromParent`, `MetadataParent`, `parents:` and `update(parents:removing:)`: the items
